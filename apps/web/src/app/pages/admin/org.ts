@@ -1,17 +1,93 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { OrgUnitItem, OrgUnitKind } from '@nova/shared';
+import type { OrgUnitKind } from '@nova/shared';
 import { api, errorMessage, query, QueryRegistry } from '../../core/api';
 import { I18n } from '../../core/i18n';
-import { CHILD_KINDS, flattenTree } from '../../core/org';
+import { buildChart, CHILD_KINDS, unitPath, type ChartNode } from '../../core/org';
 import { Session } from '../../core/session';
 import { Empty, Notice, PageHeader, type Msg } from '../../ui/ui';
+import { Side } from './people';
 import { AdminTabs } from './tabs';
 
-/** The company's tree, with who sits where. Add units under any unit, rename them, remove empty ones. */
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
+}
+
+/** One box in the chart, then its children underneath. Renders itself for each child. */
+@Component({
+  selector: 'nv-org-node',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'contents' },
+  template: `
+    @let n = node();
+    <button
+      type="button"
+      class="org-card panel relative z-[1] block cursor-pointer p-3 text-start transition-shadow hover:shadow-md"
+      [class]="selected() === n.unit.id ? 'border-action! ring-2 ring-action' : !n.unit.parentId ? 'border-action!' : ''"
+      [attr.aria-pressed]="selected() === n.unit.id"
+      (click)="pick($event, n.unit.id)"
+    >
+      <span class="flex items-start justify-between gap-2">
+        <span class="min-w-0 font-semibold leading-snug break-words" [class.text-base]="!n.unit.parentId">{{ n.unit.name }}</span>
+        <span class="chip shrink-0">{{ i.t('kinds.' + n.unit.kind) }}</span>
+      </span>
+      @if (n.head; as h) {
+        <span class="mt-2.5 flex items-center gap-2">
+          <span aria-hidden="true" class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-action-soft text-xs font-semibold text-action">{{ ini(h.name) }}</span>
+          <span class="min-w-0">
+            <span class="block truncate text-sm font-medium">{{ h.name }}</span>
+            <span class="block truncate text-xs text-ink-muted">{{ i.t('roles.' + h.role) }}</span>
+          </span>
+        </span>
+      } @else {
+        <span class="mt-2.5 block text-sm text-ink-muted italic">{{ i.t('admin.noHead') }}</span>
+      }
+      <span class="mt-2 flex flex-wrap gap-x-3 text-xs text-ink-muted">
+        @if (n.people.length) {
+          <span>{{ i.t('admin.here', { n: i.num(n.people.length) }) }}</span>
+        }
+        @if (n.children.length) {
+          <span>{{ i.t('admin.inAll', { n: i.num(n.total) }) }}</span>
+        }
+        @if (!n.people.length && !n.children.length) {
+          <span>{{ i.t('admin.empty') }}</span>
+        }
+      </span>
+    </button>
+    @if (n.children.length) {
+      <ul [class.org-stack]="n.stack">
+        @for (c of n.children; track c.unit.id) {
+          <li><nv-org-node [node]="c" [selected]="selected()" (picked)="picked.emit($event)" /></li>
+        }
+      </ul>
+    }
+  `,
+})
+export class OrgNode {
+  protected readonly i = inject(I18n);
+  readonly node = input.required<ChartNode>();
+  readonly selected = input<string | null>(null);
+  readonly picked = output<string>();
+  protected ini = initials;
+
+  protected pick(e: Event, id: string) {
+    this.picked.emit(id);
+    // The details panel narrows the chart, so keep the picked box in view.
+    const box = e.currentTarget as HTMLElement;
+    setTimeout(() => box.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }), 50);
+  }
+}
+
+/** The company's org chart. Pick a box to see who is in it, rename it, add a unit under it, or remove it. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, AdminTabs, Empty, Notice, PageHeader],
+  imports: [FormsModule, AdminTabs, Empty, Notice, OrgNode, PageHeader, Side],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('nav.admin')" [subtitle]="i.t('admin.orgSubtitle', { company: s.companyName() })" />
@@ -19,70 +95,81 @@ import { AdminTabs } from './tabs';
     @if (msg(); as m) {
       <nv-notice [tone]="m.tone">{{ m.text }}</nv-notice>
     }
-    <section class="panel overflow-hidden">
-      @if (!tree.data()) {
-        <nv-empty>{{ i.t('common.loading') }}</nv-empty>
-      } @else {
-        <ul class="m-0 list-none p-0">
-          @for (u of rows(); track u.id) {
-            <li class="border-b border-line last:border-b-0">
-              <div class="flex flex-wrap items-start gap-3 py-3 pe-5" [style.padding-inline-start.px]="20 + u.depth * 28">
-                <div class="min-w-0 flex-[1_1_260px]">
-                  @if (editing() === u.id) {
-                    <form class="flex flex-wrap items-center gap-2" (submit)="$event.preventDefault(); rename(u)">
-                      <input class="input" name="name" required maxlength="80" [attr.aria-label]="i.t('admin.unitName')" [(ngModel)]="draft" />
-                      <button type="submit" class="btn btn-secondary btn-sm" [disabled]="!draft.trim() || busy()">{{ i.t('common.save') }}</button>
-                      <button type="button" class="btn btn-ghost btn-sm" (click)="editing.set(null)">{{ i.t('common.cancel') }}</button>
-                    </form>
-                  } @else {
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="font-semibold" [class.text-lg]="u.depth === 0">{{ u.name }}</span>
-                      <span class="chip">{{ i.t('kinds.' + u.kind) }}</span>
-                    </div>
-                  }
-                  <div class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] text-ink-muted">
-                    @for (p of peopleIn(u.id); track p.membershipId) {
-                      <span>{{ p.name }} <span class="text-xs">({{ i.t('roles.' + p.role) }})</span></span>
-                    } @empty {
-                      @if (u.depth > 0) {
-                        <span>{{ i.t('admin.empty') }}</span>
-                      }
-                    }
-                  </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-1">
-                  @if (kindsUnder(u.kind).length) {
-                    <button type="button" class="btn btn-ghost btn-sm" (click)="startAdd(u)">+ {{ i.t('admin.addUnit') }}</button>
-                  }
-                  <button type="button" class="btn btn-ghost btn-sm" (click)="startRename(u)">{{ i.t('admin.rename') }}</button>
-                  @if (u.parentId) {
-                    <button type="button" class="btn btn-ghost btn-sm text-urgent! hover:bg-urgent-soft!" [disabled]="busy()" (click)="remove(u)">{{ i.t('admin.removeUnit') }}</button>
-                  }
-                </div>
-              </div>
-              @if (addingUnder() === u.id) {
-                <form
-                  class="flex flex-wrap items-end gap-3 border-t border-dashed border-line bg-sunken/50 py-3 pe-5"
-                  [style.padding-inline-start.px]="20 + (u.depth + 1) * 28"
-                  (submit)="$event.preventDefault(); add(u)"
-                >
-                  <label class="field">{{ i.t('admin.kind') }}
-                    <select class="input" name="kind" [(ngModel)]="newKind">
-                      @for (k of kindsUnder(u.kind); track k) {
-                        <option [value]="k">{{ i.t('kinds.' + k) }}</option>
-                      }
-                    </select>
-                  </label>
-                  <label class="field">{{ i.t('admin.unitName') }}<input class="input" name="newName" required maxlength="80" [(ngModel)]="newName" /></label>
-                  <button type="submit" class="btn btn-primary" [disabled]="!newName.trim() || busy()">{{ i.t('admin.addUnit') }}</button>
-                  <button type="button" class="btn btn-ghost" (click)="addingUnder.set(null)">{{ i.t('common.cancel') }}</button>
-                </form>
+    <div class="grid items-start gap-6" [class]="current() ? 'xl:grid-cols-[minmax(0,1fr)_360px]' : ''">
+      <section class="panel min-w-0 overflow-hidden">
+        @if (!tree.data()) {
+          <nv-empty>{{ i.t('common.loading') }}</nv-empty>
+        } @else {
+          <p class="m-0 border-b border-line px-5 py-3 text-sm text-ink-muted">{{ i.t('admin.chartHint') }}</p>
+          <div class="overflow-x-auto p-6">
+            <div class="org-tree mx-auto w-max min-w-full">
+              <ul>
+                @for (r of chart(); track r.unit.id) {
+                  <li><nv-org-node [node]="r" [selected]="selectedId()" (picked)="pick($event)" /></li>
+                }
+              </ul>
+            </div>
+          </div>
+        }
+      </section>
+
+      @if (current(); as n) {
+        <nv-side [heading]="n.unit.name" (closed)="pick(null)">
+          <div class="px-5 py-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="chip">{{ i.t('kinds.' + n.unit.kind) }}</span>
+              @if (n.unit.parentId) {
+                <span class="text-sm text-ink-muted">{{ path() }}</span>
               }
-            </li>
+            </div>
+            @if (editing()) {
+              <form class="mt-3 flex flex-wrap items-center gap-2" (submit)="$event.preventDefault(); rename(n)">
+                <input class="input min-w-0 flex-1" name="name" required maxlength="80" [attr.aria-label]="i.t('admin.unitName')" [(ngModel)]="draft" />
+                <button type="submit" class="btn btn-secondary btn-sm" [disabled]="!draft.trim() || busy()">{{ i.t('common.save') }}</button>
+                <button type="button" class="btn btn-ghost btn-sm" (click)="editing.set(false)">{{ i.t('common.cancel') }}</button>
+              </form>
+            } @else {
+              <div class="mt-3 flex flex-wrap gap-2">
+                <button type="button" class="btn btn-secondary btn-sm" (click)="startRename(n)">{{ i.t('admin.rename') }}</button>
+                @if (n.unit.parentId) {
+                  <button type="button" class="btn btn-ghost btn-sm text-urgent! hover:bg-urgent-soft!" [disabled]="busy()" (click)="remove(n)">{{ i.t('admin.removeUnit') }}</button>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="px-5 py-4">
+            <h3 class="m-0 mb-2 text-sm font-semibold">{{ i.t('admin.whoIsHere') }}</h3>
+            <ul class="m-0 flex list-none flex-col gap-2 p-0">
+              @for (p of n.people; track p.membershipId) {
+                <li class="flex items-center gap-2">
+                  <span aria-hidden="true" class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sunken text-[11px] font-semibold text-ink-muted">{{ ini(p.name) }}</span>
+                  <span class="min-w-0 flex-1 truncate text-sm">{{ p.name }}</span>
+                  <span class="text-xs text-ink-muted">{{ i.t('roles.' + p.role) }}</span>
+                </li>
+              } @empty {
+                <li class="text-sm text-ink-muted">{{ i.t('admin.empty') }}</li>
+              }
+            </ul>
+          </div>
+
+          @if (kindsUnder(n.unit.kind).length) {
+            <form class="flex flex-col gap-3 px-5 py-4" (submit)="$event.preventDefault(); add(n)">
+              <h3 class="m-0 text-sm font-semibold">{{ i.t('admin.addUnderThis') }}</h3>
+              <label class="field">{{ i.t('admin.kind') }}
+                <select class="input" name="kind" [(ngModel)]="newKind">
+                  @for (k of kindsUnder(n.unit.kind); track k) {
+                    <option [value]="k">{{ i.t('kinds.' + k) }}</option>
+                  }
+                </select>
+              </label>
+              <label class="field">{{ i.t('admin.unitName') }}<input class="input" name="newName" required maxlength="80" [(ngModel)]="newName" /></label>
+              <button type="submit" class="btn btn-primary" [disabled]="!newName.trim() || busy()">{{ i.t('admin.addUnit') }}</button>
+            </form>
           }
-        </ul>
+        </nv-side>
       }
-    </section>
+    </div>
   `,
 })
 export class OrgPage {
@@ -90,32 +177,53 @@ export class OrgPage {
   protected readonly s = inject(Session);
   private readonly registry = inject(QueryRegistry);
   protected readonly tree = query(() => ['tree'], () => api.org.tree());
-  protected readonly rows = computed(() => flattenTree(this.tree.data()?.units ?? []));
+  protected readonly chart = computed(() => {
+    const t = this.tree.data();
+    return t ? buildChart(t.units, t.people) : [];
+  });
+  private readonly nodes = computed(() => {
+    const map = new Map<string, ChartNode>();
+    const walk = (n: ChartNode) => {
+      map.set(n.unit.id, n);
+      n.children.forEach(walk);
+    };
+    this.chart().forEach(walk);
+    return map;
+  });
+  protected readonly selectedId = signal<string | null>(null);
+  protected readonly current = computed(() => {
+    const id = this.selectedId();
+    return id ? (this.nodes().get(id) ?? null) : null;
+  });
+  protected readonly path = computed(() => {
+    const n = this.current();
+    return n ? unitPath(this.tree.data()?.units ?? [], n.unit.id) : '';
+  });
   protected readonly msg = signal<Msg>(null);
   protected readonly busy = signal(false);
-  protected readonly editing = signal<string | null>(null);
-  protected readonly addingUnder = signal<string | null>(null);
+  protected readonly editing = signal(false);
   protected draft = '';
   protected newName = '';
   protected newKind: OrgUnitKind = 'TEAM';
+  protected ini = initials;
 
-  protected peopleIn(unitId: string) {
-    return (this.tree.data()?.people ?? []).filter((p) => p.orgUnitId === unitId && p.isActive);
-  }
   protected kindsUnder(kind: OrgUnitKind) {
     return CHILD_KINDS[kind];
   }
-  protected startRename(u: OrgUnitItem) {
-    this.draft = u.name;
-    this.addingUnder.set(null);
-    this.editing.set(u.id);
+  protected pick(id: string | null) {
+    this.selectedId.set(this.selectedId() === id ? null : id);
+    this.editing.set(false);
+    this.msg.set(null);
+    const n = this.current();
+    if (n) {
+      const kinds = CHILD_KINDS[n.unit.kind];
+      this.newKind = n.unit.kind === 'SALES_UNIT' ? 'TEAM' : (kinds[0] ?? 'TEAM');
+      this.newName = '';
+    }
   }
-  protected startAdd(u: OrgUnitItem) {
-    const kinds = CHILD_KINDS[u.kind];
-    this.newKind = kinds.includes('TEAM') && u.kind === 'SALES_UNIT' ? 'TEAM' : kinds[0];
-    this.newName = '';
-    this.editing.set(null);
-    this.addingUnder.set(u.id);
+  protected startRename(n: ChartNode) {
+    this.draft = n.unit.name;
+    this.editing.set(true);
   }
 
   private async run(fn: () => Promise<unknown>, ok: string) {
@@ -135,14 +243,18 @@ export class OrgPage {
     }
   }
 
-  async rename(u: OrgUnitItem) {
-    if (await this.run(() => api.org.renameUnit(u.id, this.draft.trim()), this.i.t('admin.saved'))) this.editing.set(null);
+  async rename(n: ChartNode) {
+    if (await this.run(() => api.org.renameUnit(n.unit.id, this.draft.trim()), this.i.t('admin.saved'))) this.editing.set(false);
   }
-  async add(parent: OrgUnitItem) {
-    const ok = await this.run(() => api.org.createUnit({ parentId: parent.id, kind: this.newKind, name: this.newName.trim() }), this.i.t('admin.unitAdded'));
-    if (ok) this.addingUnder.set(null);
+  async add(parent: ChartNode) {
+    const ok = await this.run(
+      () => api.org.createUnit({ parentId: parent.unit.id, kind: this.newKind, name: this.newName.trim() }),
+      this.i.t('admin.unitAdded'),
+    );
+    if (ok) this.newName = '';
   }
-  async remove(u: OrgUnitItem) {
-    await this.run(() => api.org.deleteUnit(u.id), this.i.t('admin.unitRemoved'));
+  async remove(n: ChartNode) {
+    const parentId = n.unit.parentId;
+    if (await this.run(() => api.org.deleteUnit(n.unit.id), this.i.t('admin.unitRemoved'))) this.selectedId.set(parentId);
   }
 }

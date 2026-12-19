@@ -51,3 +51,60 @@ export function flattenTree(units: OrgUnitItem[]): Array<OrgUnitItem & { depth: 
   walk(null, 0);
   return out;
 }
+
+export interface ChartPerson {
+  membershipId: string;
+  userId: string;
+  name: string;
+  role: Role;
+}
+
+export interface ChartNode {
+  unit: OrgUnitItem;
+  /** The person who runs this unit: GM for the company, director for a department, sales manager, team leader. */
+  head: ChartPerson | null;
+  people: ChartPerson[];
+  children: ChartNode[];
+  /** Everyone in this unit and below it. */
+  total: number;
+  /** True when every child is a leaf, so the chart stacks them in a column to stay narrow. */
+  stack: boolean;
+}
+
+const HEAD_ORDER: Role[] = ['GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'];
+const PERSON_ORDER: Role[] = ['GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'FINANCE', 'ADMIN', 'SALESMAN'];
+
+/** The org tree as nested nodes for the chart. Only people with an active login are shown. */
+export function buildChart(
+  units: OrgUnitItem[],
+  people: Array<ChartPerson & { orgUnitId: string; isActive: boolean }>,
+): ChartNode[] {
+  const byUnit = new Map<string, ChartPerson[]>();
+  for (const p of people) {
+    if (!p.isActive) continue;
+    byUnit.set(p.orgUnitId, [...(byUnit.get(p.orgUnitId) ?? []), { membershipId: p.membershipId, userId: p.userId, name: p.name, role: p.role }]);
+  }
+  const rank = (r: Role) => PERSON_ORDER.indexOf(r);
+  const flat = flattenTree(units);
+  const nodes = new Map<string, ChartNode>();
+  for (const u of flat) {
+    const list = (byUnit.get(u.id) ?? []).sort((a, b) => rank(a.role) - rank(b.role) || a.name.localeCompare(b.name));
+    const head = list.find((p) => HEAD_ORDER.includes(p.role)) ?? null;
+    const { depth: _depth, ...unit } = u;
+    nodes.set(u.id, { unit, head, people: list, children: [], total: list.length, stack: false });
+  }
+  const roots: ChartNode[] = [];
+  for (const u of flat) {
+    const n = nodes.get(u.id)!;
+    const parent = u.parentId ? nodes.get(u.parentId) : undefined;
+    if (parent) parent.children.push(n);
+    else roots.push(n);
+  }
+  const finish = (n: ChartNode): number => {
+    n.total = n.people.length + n.children.reduce((s, c) => s + finish(c), 0);
+    n.stack = n.children.length > 1 && n.children.every((c) => c.children.length === 0);
+    return n.total;
+  };
+  roots.forEach(finish);
+  return roots;
+}
