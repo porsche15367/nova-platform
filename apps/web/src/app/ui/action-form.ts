@@ -1,0 +1,140 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { CONTRACT_PAGES_REQUIRED, DEAL_ACTIONS, LEAD_ACTIONS, type LeadAction, type LeadSummary } from '@nova/shared';
+import { api, errorMessage, QueryRegistry } from '../core/api';
+import { I18n } from '../core/i18n';
+import { Icon } from './icons';
+import { Notice, type Msg } from './ui';
+
+type Page = { id: string; fileName: string } | null;
+
+/** The salesman's 7 outcomes. Callback needs a date and time; deals need the 5 contract pages. */
+@Component({
+  selector: 'nv-action-form',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, Icon, Notice],
+  host: { class: 'flex flex-col gap-4' },
+  template: `
+    <fieldset class="m-0 border-0 p-0">
+      <legend class="mb-3 p-0 text-lg leading-7 font-semibold">{{ i.t('leads.whatHappened') }}</legend>
+      <div class="grid grid-cols-4 gap-2 max-sm:grid-cols-2">
+        @for (a of actions; track a) {
+          <button
+            type="button"
+            [attr.aria-pressed]="action() === a"
+            (click)="action.set(a)"
+            class="min-h-10 cursor-pointer rounded-lg border px-2 py-1.5 text-[13px] font-semibold max-sm:min-h-11"
+            [class]="action() === a ? 'border-action bg-action text-action-ink' : 'border-line-strong bg-surface text-ink hover:bg-sunken'"
+          >
+            {{ i.t('actions.' + a) }}
+          </button>
+        }
+      </div>
+    </fieldset>
+
+    @if (action() === 'CALL_BACK') {
+      <div class="flex flex-wrap gap-4">
+        <label class="field flex-[1_1_180px]">{{ i.t('leads.callbackDate') }}<input class="input" type="date" [(ngModel)]="date" required /></label>
+        <label class="field flex-[1_1_140px]">{{ i.t('leads.time') }}<input class="input" type="time" [(ngModel)]="time" required /></label>
+      </div>
+    }
+
+    @if (isDeal()) {
+      <div class="flex flex-col gap-3">
+        <div class="flex flex-wrap gap-4">
+          <label class="field flex-[1_1_160px]">{{ i.t('leads.unit') }}<input class="input" [(ngModel)]="unit" required /></label>
+          <label class="field flex-[1_1_160px]">{{ i.t('leads.dealValue') }}<input class="input" inputmode="numeric" dir="ltr" [(ngModel)]="value" required /></label>
+        </div>
+        <div class="text-[13px] font-medium">{{ i.t('leads.contract') }}</div>
+        <div class="flex flex-wrap gap-2">
+          @for (p of pages(); track $index) {
+            <label
+              class="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-[13px] font-semibold"
+              [class]="p ? 'border-positive bg-positive-soft text-positive' : 'border-dashed border-line-strong text-ink-muted hover:bg-sunken'"
+            >
+              <nv-icon [name]="p ? 'check' : 'upload'" />
+              {{ p ? i.t('leads.pageAdded', { n: $index + 1 }) : i.t('leads.addPage', { n: $index + 1 }) }}
+              <input type="file" accept="application/pdf,image/*" class="sr-only" (change)="upload($index, $event)" />
+            </label>
+          }
+        </div>
+        <nv-notice>{{ i.t('leads.toFinance') }}</nv-notice>
+      </div>
+    }
+
+    <label class="field">{{ i.t('leads.note') }}<textarea class="input" [(ngModel)]="note" maxlength="2000"></textarea></label>
+    @if (msg(); as m) {
+      <nv-notice [tone]="m.tone">{{ m.text }}</nv-notice>
+    }
+    <div>
+      <button type="button" class="btn btn-primary" (click)="save()" [disabled]="!ready() || busy()">{{ i.t('leads.saveAction') }}</button>
+    </div>
+  `,
+})
+export class ActionForm {
+  protected readonly i = inject(I18n);
+  private readonly registry = inject(QueryRegistry);
+  readonly lead = input.required<LeadSummary>();
+  readonly saved = output<void>();
+  protected readonly actions = LEAD_ACTIONS;
+  protected readonly action = signal<LeadAction | null>(null);
+  protected readonly date = signal('');
+  protected readonly time = signal('');
+  protected readonly unit = signal('');
+  protected readonly value = signal('');
+  protected readonly note = signal('');
+  protected readonly pages = signal<Page[]>(Array(CONTRACT_PAGES_REQUIRED).fill(null));
+  protected readonly busy = signal(false);
+  protected readonly msg = signal<Msg>(null);
+  protected readonly isDeal = computed(() => {
+    const a = this.action();
+    return a ? DEAL_ACTIONS.includes(a) : false;
+  });
+  protected readonly ready = computed(() => {
+    const a = this.action();
+    if (!a) return false;
+    if (a === 'CALL_BACK' && !(this.date() && this.time())) return false;
+    if (this.isDeal() && !(this.unit() && this.amount() > 0 && this.pages().every(Boolean))) return false;
+    return true;
+  });
+  private amount() {
+    return Number(this.value().replace(/[^\d.]/g, ''));
+  }
+
+  async upload(idx: number, ev: Event) {
+    const file = (ev.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try {
+      const r = await api.attachments.upload(file, file.name);
+      this.pages.update((p) => p.map((x, j) => (j === idx ? r : x)));
+    } catch (e) {
+      this.msg.set({ tone: 'error', text: errorMessage(e) });
+    }
+  }
+
+  async save() {
+    const action = this.action();
+    if (!action) return;
+    this.busy.set(true);
+    this.msg.set(null);
+    try {
+      await api.leads.action(this.lead().id, {
+        action,
+        note: this.note() || null,
+        callbackAt: action === 'CALL_BACK' && this.date() && this.time() ? new Date(`${this.date()}T${this.time()}`).toISOString() : null,
+        deal: this.isDeal() ? { unit: this.unit(), value: this.amount() } : null,
+        contractAttachmentIds: this.isDeal() ? this.pages().filter(Boolean).map((p) => p!.id) : undefined,
+      });
+      this.msg.set({ tone: 'success', text: this.i.t('leads.saved') });
+      this.action.set(null);
+      this.note.set('');
+      this.pages.set(Array(CONTRACT_PAGES_REQUIRED).fill(null));
+      this.registry.invalidate('leads', 'counts', 'perf', 'lead');
+      this.saved.emit();
+    } catch (e) {
+      this.msg.set({ tone: 'error', text: errorMessage(e) });
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

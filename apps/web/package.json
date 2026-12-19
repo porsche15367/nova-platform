@@ -3,28 +3,34 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --port 3000",
-    "build": "next build",
-    "start": "next start --port ${PORT:-3000}",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "dev": "ng serve --port 3000",
+    "build": "ng build",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit",
+    "test": "ng test --watch=false"
   },
   "dependencies": {
+    "@angular/common": "~22.3.4",
+    "@angular/compiler": "~22.3.4",
+    "@angular/core": "~22.3.4",
+    "@angular/forms": "~22.3.4",
+    "@angular/platform-browser": "~22.3.4",
+    "@angular/router": "~22.3.4",
+    "@fontsource-variable/readex-pro": "^5.3.1",
     "@nova/api-client": "workspace:*",
     "@nova/shared": "workspace:*",
-    "next": "^16.5.3",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
+    "rxjs": "~7.8.0",
     "socket.io-client": "^4.8.4",
-    "swr": "^2.5.1"
+    "tslib": "^2.8.0"
   },
   "devDependencies": {
+    "@angular/build": "~22.3.2",
+    "@angular/cli": "~22.3.2",
+    "@angular/compiler-cli": "~22.3.4",
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^22.18.0",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0",
+    "jsdom": "^27.0.0",
+    "postcss": "^8.5.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "~5.9.3",
+    "typescript": "~6.0.3",
     "vitest": "^4.0.0"
   }
 }

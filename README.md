@@ -12,7 +12,7 @@ A pnpm + Turborepo monorepo.
 | Path | What | Stack |
 | --- | --- | --- |
 | `apps/api` | The API under `/api`, plus the timer worker (`dist/worker.js`) | NestJS, PostgreSQL (Drizzle ORM), Redis, BullMQ, Socket.IO |
-| `apps/web` | The web app: English by default, Arabic right to left, light and dark | Next.js (App Router), Tailwind CSS 4, SWR |
+| `apps/web` | The web app: English by default, Arabic right to left, light and dark | Angular 22 (standalone components, signals, zoneless), Tailwind CSS 4, served by Caddy |
 | `apps/mobile` | Placeholder for the sales-only mobile app | Expo (later) |
 | `packages/shared` | Enums, rules, API types and helpers used everywhere | TypeScript |
 | `packages/api-client` | One typed client for web and mobile | TypeScript |
@@ -59,6 +59,17 @@ Each action bumps one counter in `performance_daily` for that salesman and day. 
 company are sums of those rows. Targets default to 10 interested a day and 5 meetings a week per
 salesman, add up by headcount, and can be overridden per person.
 
+### People and teams (admin)
+
+The CEO, the GM and admins manage people from **People and teams**:
+
+- **People**: add a login straight into a team or unit, edit details, set a new password (signs them
+  out everywhere), turn a login off or on, move someone to another team or role, and give them more
+  than one role. Only the CEO can give someone a role in a second company.
+- **Org chart**: the company's tree with who sits where. Add departments, sales units and teams, rename
+  them, and remove a unit only while it is empty and no lead has passed through it, so history stays whole.
+- **Companies** (CEO only): add a group company and switch into it to build its chart and add its GM.
+
 ## Run it locally
 
 Needs Node 22+, pnpm 10, and Postgres 16 + Redis 7 (`docker compose up -d` starts both).
@@ -70,7 +81,7 @@ pnpm build
 pnpm db:migrate
 pnpm db:seed                     # demo company, people and logins (password: nova-demo-2026)
 pnpm --filter @nova/api start    # API on :4000, with the timer worker in-process (RUN_WORKER=true)
-pnpm --filter @nova/web dev      # web on http://localhost:3000
+pnpm --filter @nova/web dev      # web on http://localhost:3000, proxies /api to :4000
 node apps/api/scripts/demo-leads.mjs http://localhost:3000   # optional: leads moving through the chain
 ```
 
@@ -100,7 +111,7 @@ One Railway project, these services, all from this repo:
 | Postgres, Redis | Railway databases | |
 | `api` | `apps/api/railway.json` | Runs migrations before each deploy. Private only. Variables: `DATABASE_URL`, `REDIS_URL`, `APP_SECRET`, `STORAGE_DRIVER=s3`, `S3_*` from the storage bucket, `PORT=4000`, `NODE_ENV=production` |
 | `worker` | `apps/api/railway.worker.json` | Same image, runs `dist/worker.js`. Same variables as `api` |
-| `web` | `apps/web/railway.json` | Public domain. `API_URL=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:4000` (also used at build time) |
+| `web` | `apps/web/railway.json` | Public domain. Caddy serves the Angular build and forwards `/api`. Variables: `API_URL=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:4000`, `PORT=8080` |
 | Bucket | Railway storage | Private contract pages, opened through 5-minute signed links |
 
 The browser only talks to `web`; it forwards `/api` (and the Socket.IO connection) to `api` over the
@@ -116,7 +127,6 @@ private network, so the login cookie stays first-party and there is no CORS to m
 
 ## Not in this release yet
 
-- Admin screens for companies, org units and users (the API is ready under `/api/org`; the screens come with the Angular web app).
 - Two-factor login for managers.
 - Mobile app and push notifications.
 - The full Finance cycle after a deal is sent (Finance can move a deal through Sent, In review, Collected, Cancelled).

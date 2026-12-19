@@ -1,0 +1,508 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import type { OrgTree, PersonItem, Role } from '@nova/shared';
+import { api, errorMessage, query, QueryRegistry } from '../../core/api';
+import { I18n } from '../../core/i18n';
+import { unitPath } from '../../core/org';
+import { Session } from '../../core/session';
+import { Empty, Notice, PageHeader, PanelTitle, type Msg } from '../../ui/ui';
+import { RolePlace } from './role-place';
+import { AdminTabs } from './tabs';
+
+/** Runs one admin action with a busy flag and a message, then refreshes the lists. */
+class Action {
+  readonly msg = signal<Msg>(null);
+  readonly busy = signal(false);
+  constructor(private refresh?: () => Promise<void>) {}
+  async run(fn: () => Promise<unknown>, ok: string) {
+    this.busy.set(true);
+    this.msg.set(null);
+    try {
+      await fn();
+      await this.refresh?.();
+      this.msg.set({ tone: 'success', text: ok });
+      return true;
+    } catch (e) {
+      this.msg.set({ tone: 'error', text: errorMessage(e) });
+      return false;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}
+
+@Component({
+  selector: 'nv-side',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PanelTitle],
+  host: { class: 'panel sticky top-6 block overflow-hidden max-xl:static' },
+  template: `
+    <nv-panel-title>
+      {{ heading() }}
+      <button aside type="button" class="btn btn-ghost btn-sm" (click)="closed.emit()">{{ i.t('common.close') }}</button>
+    </nv-panel-title>
+    <div class="flex flex-col divide-y divide-line"><ng-content /></div>
+  `,
+})
+export class Side {
+  protected readonly i = inject(I18n);
+  readonly heading = input.required<string>();
+  readonly closed = output<void>();
+}
+
+@Component({
+  selector: 'nv-new-person',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, Notice, RolePlace, Side],
+  template: `
+    <nv-side [heading]="i.t('admin.addPerson')" (closed)="closed.emit()">
+      <form class="flex flex-col gap-3 px-5 py-4" (ngSubmit)="save()">
+        <label class="field">{{ i.t('manage.name') }}<input class="input" name="name" required minlength="2" [(ngModel)]="f.name" /></label>
+        <label class="field">{{ i.t('admin.email') }}<input class="input" name="email" type="email" dir="ltr" autocomplete="off" required [(ngModel)]="f.email" /></label>
+        <label class="field">{{ i.t('admin.phone') }}<input class="input" name="phone" type="tel" dir="ltr" [(ngModel)]="f.phone" /></label>
+        <label class="field">
+          {{ i.t('admin.password') }}
+          <input class="input" name="password" type="text" dir="ltr" autocomplete="new-password" required minlength="10" [(ngModel)]="f.password" />
+          <span class="font-normal text-ink-muted">{{ i.t('admin.passwordHint') }}</span>
+        </label>
+        <nv-role-place [units]="tree().units" [(role)]="role" [(unit)]="unit" />
+        @if (a.msg(); as m) {
+          <nv-notice [tone]="m.tone">{{ m.text }}</nv-notice>
+        }
+        <button type="submit" class="btn btn-primary" [disabled]="a.busy() || !role() || !unit()">{{ i.t('admin.addPerson') }}</button>
+      </form>
+    </nv-side>
+  `,
+})
+export class NewPerson {
+  protected readonly i = inject(I18n);
+  readonly tree = input.required<OrgTree>();
+  readonly closed = output<void>();
+  readonly created = output<string>();
+  protected f = { name: '', email: '', phone: '', password: '' };
+  protected readonly role = signal<Role | ''>('');
+  protected readonly unit = signal('');
+  protected readonly a = new Action();
+
+  async save() {
+    const role = this.role();
+    if (!role || !this.unit()) return;
+    let id = '';
+    const ok = await this.a.run(async () => {
+      const u = await api.org.createUser({ ...this.f, phone: this.f.phone || null, role, orgUnitId: this.unit() });
+      id = u.id;
+    }, this.i.t('admin.created', { name: this.f.name }));
+    if (ok) this.created.emit(id);
+  }
+}
+
+@Component({
+  selector: 'nv-person-details',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, Notice],
+  host: { class: 'flex flex-col gap-3 px-5 py-4' },
+  template: `
+    <h3 class="m-0 text-sm font-semibold">{{ i.t('admin.details') }}</h3>
+    <form class="flex flex-col gap-3" (ngSubmit)="save()">
+      <label class="field">{{ i.t('manage.name') }}<input class="input" name="name" required minlength="2" [(ngModel)]="f.name" /></label>
+      <label class="field">{{ i.t('admin.email') }}<input class="input" name="email" type="email" dir="ltr" required [(ngModel)]="f.email" /></label>
+      <label class="field">{{ i.t('admin.phone') }}<input class="input" name="phone" type="tel" dir="ltr" [(ngModel)]="f.phone" /></label>
+      @if (a.msg(); as m) {
+        <nv-notice [tone]="m.tone">{{ m.text }}</nv-notice>
+      }
+      <button type="submit" class="btn btn-secondary self-start" [disabled]="a.busy() || !dirty()">{{ i.t('common.save') }}</button>
+    </form>
+  `,
+})
+export class PersonDetails {
+  protected readonly i = inject(I18n);
+  readonly p = input.required<PersonItem>();
+  readonly changed = output<void>();
+  protected f = { name: '', email: '', phone: '' };
+  protected readonly a = new Action(async () => this.changed.emit());
+  ngOnInit() {
+    const p = this.p();
+    this.f = { name: p.name, email: p.email, phone: p.phone ?? '' };
+  }
+  protected dirty() {
+    const p = this.p();
+    return this.f.name !== p.name || this.f.email !== p.email || this.f.phone !== (p.phone ?? '');
+  }
+  async save() {
+    await this.a.run(() => api.org.updateUser(this.p().userId, { name: this.f.name, email: this.f.email, phone: this.f.phone || null }), this.i.t('admin.saved'));
+  }
+}
+
+@Component({
+  selector: 'nv-role-row',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RolePlace],
+  host: { class: 'flex flex-col gap-2 rounded-lg bg-sunken/60 p-3' },
+  template: `
+    <nv-role-place [units]="units()" [(role)]="role" [(unit)]="unit" />
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" class="btn btn-secondary btn-sm" [disabled]="busy() || !changedPlace() || !role() || !unit()" (click)="move.emit({ role: $any(role()), orgUnitId: unit() })">
+        {{ i.t('admin.move') }}
+      </button>
+      @if (confirm()) {
+        <span class="text-[13px]">{{ i.t('admin.confirmRemove') }}</span>
+        <button type="button" class="btn btn-move btn-sm" [disabled]="busy()" (click)="remove.emit()">{{ i.t('common.yes') }}</button>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="confirm.set(false)">{{ i.t('common.no') }}</button>
+      } @else {
+        <button type="button" class="btn btn-ghost btn-sm text-urgent! hover:bg-urgent-soft!" (click)="confirm.set(true)">{{ i.t('admin.remove') }}</button>
+      }
+    </div>
+  `,
+})
+export class RoleRow {
+  protected readonly i = inject(I18n);
+  readonly r = input.required<PersonItem['roles'][number]>();
+  readonly units = input.required<OrgTree['units']>();
+  readonly busy = input(false);
+  readonly move = output<{ role: Role; orgUnitId: string }>();
+  readonly remove = output<void>();
+  protected readonly role = signal<Role | ''>('');
+  protected readonly unit = signal('');
+  protected readonly confirm = signal(false);
+  protected readonly changedPlace = computed(() => this.role() !== this.r().role || this.unit() !== this.r().orgUnitId);
+  ngOnInit() {
+    this.role.set(this.r().role);
+    this.unit.set(this.r().orgUnitId);
+  }
+}
+
+@Component({
+  selector: 'nv-placement',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Notice, RolePlace, RoleRow],
+  host: { class: 'flex flex-col gap-3 px-5 py-4' },
+  template: `
+    <h3 class="m-0 text-sm font-semibold">{{ i.t('admin.placement') }}</h3>
+    @for (r of p().roles; track r.membershipId) {
+      <nv-role-row [r]="r" [units]="tree().units" [busy]="a.busy()" (move)="move(r.membershipId, $event)" (remove)="remove(r.membershipId)" />
+    }
+    @if (adding()) {
+      <form class="flex flex-col gap-3 rounded-lg border border-dashed border-line-strong p-3" (submit)="$event.preventDefault(); add()">
+        <nv-role-place [units]="tree().units" [(role)]="role" [(unit)]="unit" />
+        <button type="submit" class="btn btn-secondary self-start" [disabled]="!role() || !unit() || a.busy()">{{ i.t('admin.addRole') }}</button>
+      </form>
+    } @else {
+      <button type="button" class="btn btn-ghost self-start px-0" (click)="adding.set(true)">+ {{ i.t('admin.addRole') }}</button>
+    }
+    @if (a.msg(); as m) {
+      <nv-notice [tone]="m.tone">{{ m.text }}</nv-notice>
+    }
+  `,
+})
+export class Placement {
+  protected readonly i = inject(I18n);
+  private readonly s = inject(Session);
+  readonly p = input.required<PersonItem>();
+  readonly tree = input.required<OrgTree>();
+  readonly changed = output<void>();
+  protected readonly adding = signal(false);
+  protected readonly role = signal<Role | ''>('');
+  protected readonly unit = signal('');
+  protected readonly a = new Action(async () => this.changed.emit());
+  ngOnInit() {
+    this.adding.set(this.p().roles.length === 0);
+  }
+  move(id: string, to: { role: Role; orgUnitId: string }) {
+    void this.a.run(() => api.org.moveMembership(id, to), this.i.t('admin.saved'));
+  }
+  remove(id: string) {
+    void this.a.run(() => api.org.removeMembership(id), this.i.t('admin.saved'));
+  }
+  async add() {
+    const role = this.role();
+    const companyId = this.s.me()?.activeCompanyId;
+    if (!role || !this.unit() || !companyId) return;
+    const ok = await this.a.run(
+      () => api.org.addMembership({ userId: this.p().userId, companyId, orgUnitId: this.unit(), role }),
+      this.i.t('admin.saved'),
+    );
+    if (ok) {
+      this.role.set('');
+      this.unit.set('');
+      this.adding.set(false);
+    }
+  }
+}
+
+@Component({
+  selector: 'nv-second-company',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Notice, RolePlace],
+  template: `
+    @if (others().length) {
+      <section class="flex flex-col gap-3 px-5 py-4">
+        <div>
+          <h3 class="m-0 text-sm font-semibold">{{ i.t('admin.secondCompany') }}</h3>
+          <p class="m-0 mt-0.5 text-[13px] text-ink-muted">{{ i.t('admin.secondHint') }}</p>
+        </div>
+        <form class="flex flex-col gap-3" (submit)="$event.preventDefault(); add()">
+          <label class="field">{{ i.t('admin.company') }}
+            <select class="input" (change)="pickCompany($event)">
+              <option value="" disabled [selected]="!companyId()">{{ i.t('admin.choose') }}</option>
+              @for (c of others(); track c.id) {
+                <option [value]="c.id">{{ c.name }}</option>
+              }
+            </select>
+          </label>
+          @if (otherTree.data(); as t) {
+            <nv-role-place [units]="t.units" [(role)]="role" [(unit)]="unit" />
+          }
+          @if (a.msg(); as m) {
+            <nv-notice [tone]="m.tone">{{ m.text }}</nv-notice>
+          }
+          <button type="submit" class="btn btn-secondary self-start" [disabled]="!companyId() || !role() || !unit() || a.busy()">{{ i.t('admin.addRole') }}</button>
+        </form>
+      </section>
+    }
+  `,
+})
+export class SecondCompany {
+  protected readonly i = inject(I18n);
+  private readonly s = inject(Session);
+  readonly p = input.required<PersonItem>();
+  readonly changed = output<void>();
+  private readonly companies = query(() => ['companies'], () => api.org.companies());
+  protected readonly others = computed(() => (this.companies.data() ?? []).filter((c) => c.id !== this.s.me()?.activeCompanyId));
+  protected readonly companyId = signal('');
+  protected readonly otherTree = query(
+    () => (this.companyId() ? ['tree', this.companyId()] : null),
+    () => api.org.tree(this.companyId()),
+  );
+  protected readonly role = signal<Role | ''>('');
+  protected readonly unit = signal('');
+  protected readonly a = new Action(async () => this.changed.emit());
+  pickCompany(ev: Event) {
+    this.companyId.set((ev.target as HTMLSelectElement).value);
+    this.unit.set('');
+  }
+  async add() {
+    const role = this.role();
+    if (!role || !this.unit()) return;
+    const ok = await this.a.run(
+      () => api.org.addMembership({ userId: this.p().userId, companyId: this.companyId(), orgUnitId: this.unit(), role }),
+      this.i.t('admin.saved'),
+    );
+    if (ok) {
+      this.role.set('');
+      this.unit.set('');
+    }
+  }
+}
+
+@Component({
+  selector: 'nv-password',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, Notice],
+  host: { class: 'flex flex-col gap-3 px-5 py-4' },
+  template: `
+    <div>
+      <h3 class="m-0 text-sm font-semibold">{{ i.t('admin.resetPassword') }}</h3>
+      <p class="m-0 mt-0.5 text-[13px] text-ink-muted">{{ i.t('admin.resetHint') }}</p>
+    </div>
+    <form class="flex flex-wrap items-end gap-2" (ngSubmit)="save()">
+      <label class="field flex-1">{{ i.t('admin.password') }}<input class="input" name="pw" type="text" dir="ltr" autocomplete="new-password" required minlength="10" [(ngModel)]="pw" /></label>
+      <button type="submit" class="btn btn-secondary" [disabled]="pw.length < 10 || a.busy()">{{ i.t('common.save') }}</button>
+    </form>
+    @if (a.msg(); as m) {
+      <nv-notice [tone]="m.tone">{{ m.text }}</nv-notice>
+    }
+  `,
+})
+export class Password {
+  protected readonly i = inject(I18n);
+  readonly p = input.required<PersonItem>();
+  protected pw = '';
+  protected readonly a = new Action();
+  async save() {
+    if (await this.a.run(() => api.org.setPassword(this.p().userId, this.pw), this.i.t('admin.passwordSet'))) this.pw = '';
+  }
+}
+
+@Component({
+  selector: 'nv-login-switch',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Notice],
+  host: { class: 'flex flex-col gap-3 px-5 py-4' },
+  template: `
+    <div>
+      <h3 class="m-0 text-sm font-semibold">{{ p().isActive ? i.t('admin.turnOff') : i.t('admin.turnOn') }}</h3>
+      @if (p().isActive) {
+        <p class="m-0 mt-0.5 text-[13px] text-ink-muted">{{ i.t('admin.offHint') }}</p>
+      }
+    </div>
+    @if (p().isActive && p().openLeads > 0) {
+      <nv-notice tone="warn">{{ i.t('admin.offWarn', { n: p().openLeads }) }}</nv-notice>
+    }
+    <button type="button" class="btn self-start" [class]="p().isActive ? 'btn-move' : 'btn-secondary'" [disabled]="a.busy()" (click)="flip()">
+      {{ p().isActive ? i.t('admin.turnOff') : i.t('admin.turnOn') }}
+    </button>
+    @if (a.msg(); as m) {
+      <nv-notice [tone]="m.tone">{{ m.text }}</nv-notice>
+    }
+  `,
+})
+export class LoginSwitch {
+  protected readonly i = inject(I18n);
+  readonly p = input.required<PersonItem>();
+  readonly changed = output<void>();
+  protected readonly a = new Action(async () => this.changed.emit());
+  flip() {
+    const on = this.p().isActive;
+    void this.a.run(() => api.org.setActive(this.p().userId, !on), on ? this.i.t('admin.turnedOff') : this.i.t('admin.turnedOn'));
+  }
+}
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    FormsModule,
+    AdminTabs,
+    Empty,
+    LoginSwitch,
+    NewPerson,
+    PageHeader,
+    Password,
+    PersonDetails,
+    Placement,
+    SecondCompany,
+    Side,
+  ],
+  host: { class: 'contents' },
+  template: `
+    <nv-page-header [title]="i.t('nav.admin')" [subtitle]="i.t('admin.peopleSubtitle', { company: s.companyName() })">
+      <button type="button" class="btn btn-primary" (click)="openId.set('new')">{{ i.t('admin.addPerson') }}</button>
+    </nv-page-header>
+    <nv-admin-tabs />
+    <div class="grid items-start gap-6 max-xl:grid-cols-1" [class]="openId() ? 'grid-cols-[minmax(0,1fr)_400px]' : 'grid-cols-1'">
+      <section class="panel overflow-hidden">
+        <div class="flex flex-wrap items-center gap-4 border-b border-line px-5 py-3">
+          <input class="input w-72 max-sm:w-full" type="search" [attr.aria-label]="i.t('admin.filter')" [placeholder]="i.t('admin.filter')" [(ngModel)]="q" />
+          <label class="flex items-center gap-2 text-[13px] text-ink-muted"><input type="checkbox" [(ngModel)]="showOff" />{{ i.t('admin.showOff') }}</label>
+        </div>
+        @if (!people.data() || !tree.data()) {
+          <nv-empty>{{ i.t('common.loading') }}</nv-empty>
+        } @else if (!list().length) {
+          <nv-empty>{{ i.t('common.noData') }}</nv-empty>
+        } @else {
+          <div class="overflow-x-auto">
+            <table class="table-std">
+              <thead>
+                <tr>
+                  <th>{{ i.t('manage.name') }}</th>
+                  <th>{{ i.t('admin.role') }}</th>
+                  <th>{{ i.t('admin.status') }}</th>
+                  <th>{{ i.t('admin.lastSeen') }}</th>
+                  <th class="text-end!">{{ i.t('admin.openLeads') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of list(); track p.userId) {
+                  <tr [class]="openId() === p.userId ? 'bg-action-soft/50' : ''">
+                    <td>
+                      <button type="button" class="link text-start" (click)="openId.set(p.userId)">{{ p.name }}</button>
+                      <span class="block text-[13px] text-ink-muted" dir="ltr">{{ p.email }}</span>
+                    </td>
+                    <td>
+                      @if (p.isCeo && !p.roles.length) {
+                        <span class="chip">{{ i.t('admin.ceoOnly') }}</span>
+                      } @else if (!p.roles.length) {
+                        <span class="text-[13px] text-ink-muted">{{ i.t('admin.noRoles') }}</span>
+                      } @else {
+                        <div class="flex flex-col gap-0.5">
+                          @for (r of p.roles; track r.membershipId) {
+                            <span>{{ i.t('roles.' + r.role) }}<span class="text-[13px] text-ink-muted"> · {{ path(r.orgUnitId) }}</span></span>
+                          }
+                        </div>
+                      }
+                      @if (p.otherCompanies.length) {
+                        <span class="block text-[13px] text-ink-muted">{{ i.t('admin.alsoIn') }} {{ p.otherCompanies.join(i.locale === 'ar' ? '، ' : ', ') }}</span>
+                      }
+                    </td>
+                    <td>
+                      @if (!p.isActive) {
+                        <span class="chip">{{ i.t('admin.off') }}</span>
+                      } @else if (p.locked) {
+                        <span class="chip bg-clock-soft! text-clock-ink!">{{ i.t('admin.locked') }}</span>
+                      } @else {
+                        <span class="chip bg-positive-soft! text-positive!">{{ i.t('admin.active') }}</span>
+                      }
+                    </td>
+                    <td class="text-[13px] text-ink-muted">{{ p.lastLoginAt ? i.ago(p.lastLoginAt) : i.t('admin.never') }}</td>
+                    <td class="text-end">{{ p.openLeads }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      @if (tree.data(); as t) {
+        @if (openId() === 'new') {
+          <nv-new-person [tree]="t" (closed)="openId.set(null)" (created)="created($event)" />
+        } @else if (selected(); as p) {
+          @for (key of [p.userId]; track key) {
+            <nv-side [heading]="p.name" (closed)="openId.set(null)">
+              @if (ceoLogin()) {
+                <div class="px-5 py-4 text-[13px] text-ink-muted" dir="ltr">{{ p.email }}</div>
+              } @else {
+                <nv-person-details [p]="p" (changed)="refresh()" />
+              }
+              <nv-placement [p]="p" [tree]="t" (changed)="refresh()" />
+              @if (s.has('CEO')) {
+                <nv-second-company [p]="p" (changed)="refresh()" />
+              }
+              @if (!ceoLogin()) {
+                <nv-password [p]="p" />
+              }
+              @if (!ceoLogin() && p.userId !== s.me()?.id) {
+                <nv-login-switch [p]="p" (changed)="refresh()" />
+              }
+            </nv-side>
+          }
+        }
+      }
+    </div>
+  `,
+})
+export class PeoplePage {
+  protected readonly i = inject(I18n);
+  protected readonly s = inject(Session);
+  private readonly registry = inject(QueryRegistry);
+  protected readonly people = query(() => ['people'], () => api.org.people());
+  protected readonly tree = query(() => ['tree'], () => api.org.tree());
+  protected readonly q = signal('');
+  protected readonly showOff = signal(false);
+  protected readonly openId = signal<string | 'new' | null>(null);
+  protected readonly list = computed(() => {
+    const needle = this.q().trim().toLowerCase();
+    return (this.people.data() ?? []).filter(
+      (p) => (this.showOff() || p.isActive) && (!needle || p.name.toLowerCase().includes(needle) || p.email.includes(needle)),
+    );
+  });
+  protected readonly selected = computed(() => {
+    const id = this.openId();
+    return id && id !== 'new' ? this.people.data()?.find((p) => p.userId === id) : undefined;
+  });
+  protected readonly ceoLogin = computed(() => {
+    const p = this.selected();
+    return !!p && p.isCeo && p.userId !== this.s.me()?.id;
+  });
+
+  protected path(id: string) {
+    return unitPath(this.tree.data()?.units ?? [], id);
+  }
+  async refresh() {
+    await this.people.reload();
+    this.registry.invalidate('tree', 'targets');
+  }
+  async created(id: string) {
+    await this.refresh();
+    this.openId.set(id);
+  }
+}
