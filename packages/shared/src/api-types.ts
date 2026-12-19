@@ -10,7 +10,7 @@ import type {
   LeadStatus,
   PropertyType,
 } from './leads';
-import type { GroupRole, Role } from './roles';
+import type { GroupRole, OrgUnitKind, Role } from './roles';
 import type { CompanyRules } from './settings';
 import type { PerformanceCounts, Target } from './performance';
 
@@ -181,6 +181,50 @@ export interface AssignableTarget {
   role: Role;
   teamName: string | null;
   openFresh: number;
+}
+
+export interface OrgUnitItem {
+  id: string;
+  parentId: string | null;
+  kind: OrgUnitKind;
+  name: string;
+}
+
+export interface OrgTree {
+  units: OrgUnitItem[];
+  people: Array<{ membershipId: string; userId: string; name: string; email: string; role: Role; orgUnitId: string; isActive: boolean }>;
+}
+
+export interface CompanyItem {
+  id: string;
+  name: string;
+  slug: string;
+  modules: string[];
+}
+
+/** One person in the admin list for the active company. */
+export interface PersonItem {
+  userId: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  isCeo: boolean;
+  isActive: boolean;
+  locked: boolean;
+  lastLoginAt: string | null;
+  openLeads: number;
+  otherCompanies: string[];
+  roles: Array<{ membershipId: string; role: Role; orgUnitId: string }>;
+}
+
+export interface NewPersonInput {
+  name: string;
+  email: string;
+  phone?: string | null;
+  password: string;
+  orgUnitId: string;
+  role: Role;
+  companyId?: string;
 }
 
 export type { CompanyRules, AssignmentMode };
