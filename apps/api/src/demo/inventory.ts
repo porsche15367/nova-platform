@@ -1,7 +1,7 @@
-import { count, eq } from 'drizzle-orm';
+import { and, asc, count, eq, isNull } from 'drizzle-orm';
 import type { Finishing, PropertyStatus, PropertyType } from '@nova/shared';
 import type { Db } from '../database/db';
-import { companies, developers, projects, properties } from '../database/schema';
+import { companies, deals, developers, projects, properties } from '../database/schema';
 
 /** Developers and projects the demo leads talk about, with what each project sells and its price range (millions). */
 const STOCK: Array<{
@@ -92,4 +92,48 @@ export async function seedInventory(db: Db) {
     }
   }
   return { skipped: false as const, properties: made };
+}
+
+/**
+ * Ties the demo deals, which were recorded with a typed unit, to Inventory units: each reservation takes an
+ * available unit in its project (or the closest in price), a done deal after a reservation keeps that unit,
+ * and the units are marked Reserved or Sold. Runs on every seed and only touches deals with no unit linked.
+ */
+export async function linkDemoDeals(db: Db) {
+  const [company] = await db.select().from(companies).where(eq(companies.slug, 'nova-marketing'));
+  if (!company) return { linked: 0 };
+  const open = await db
+    .select()
+    .from(deals)
+    .where(and(eq(deals.companyId, company.id), isNull(deals.propertyId)))
+    .orderBy(asc(deals.createdAt));
+  if (!open.length) return { linked: 0 };
+  const units = await db
+    .select({ id: properties.id, code: properties.code, price: properties.price, status: properties.status, project: projects.name, developer: developers.name })
+    .from(properties)
+    .innerJoin(projects, eq(projects.id, properties.projectId))
+    .innerJoin(developers, eq(developers.id, projects.developerId))
+    .where(eq(properties.companyId, company.id));
+  const byLead = new Map<string, string>();
+  for (const d of await db.select({ leadId: deals.leadId, propertyId: deals.propertyId }).from(deals).where(eq(deals.companyId, company.id))) {
+    if (d.propertyId) byLead.set(d.leadId, d.propertyId);
+  }
+  let linked = 0;
+  for (const d of open) {
+    let u = units.find((x) => x.id === byLead.get(d.leadId));
+    if (!u) {
+      const free = units.filter((x) => x.status === 'AVAILABLE');
+      const same = free.filter((x) => x.project.toLowerCase() === (d.project ?? '').toLowerCase());
+      u = (same.length ? same : free).sort((x, y) => Math.abs(x.price - d.value) - Math.abs(y.price - d.value))[0];
+    }
+    if (!u) break;
+    await db.update(deals).set({ propertyId: u.id, unit: u.code, project: u.project, developer: u.developer }).where(eq(deals.id, d.id));
+    if (d.financeStatus !== 'CANCELLED') {
+      u.status = d.kind === 'DONE_DEAL' ? 'SOLD' : 'RESERVED';
+      await db.update(properties).set({ status: u.status, updatedAt: new Date() }).where(eq(properties.id, u.id));
+    }
+    byLead.set(d.leadId, u.id);
+    linked++;
+  }
+  return { linked };
 }

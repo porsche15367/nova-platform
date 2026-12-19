@@ -111,14 +111,14 @@ describe('C. Inventory', () => {
     propId = (
       await ops.post('/api/inventory/properties').send({ projectId, code: 'A-101', propertyType: 'APARTMENT', price: 3_000_000, areaSqm: 120 }).expect(201)
     ).body.id;
-    for (const [i, who] of ['gm', 'director', 'ceo', 'admin'].entries()) {
+    for (const [i, who] of ['gm', 'ceo', 'admin'].entries()) {
       const r = await (await as(who)).post('/api/inventory/properties').send({ projectId, code: `E-${i}`, propertyType: 'VILLA', price: 9_000_000 });
       expect(r.status, `${who}: ${JSON.stringify(r.body)}`).toBe(201);
     }
   });
 
-  it('IV-03 viewers can read but not change anything', async () => {
-    for (const who of ['omar', 'mahmoud', 'youssef', 'finance']) {
+  it('IV-03 viewers (Director included, per Ahmed) can read but not change anything', async () => {
+    for (const who of ['director', 'omar', 'mahmoud', 'youssef', 'finance']) {
       const ag = await as(who);
       expect((await ag.get('/api/inventory/developers')).status, who).toBe(200);
       expect((await ag.get('/api/inventory/properties')).status, who).toBe(200);
@@ -133,7 +133,7 @@ describe('C. Inventory', () => {
     const ops = await as('ops');
     await ops.post('/api/inventory/properties').send({ projectId, code: 'A-102', propertyType: 'APARTMENT', price: 2_500_000, status: 'SOLD' }).expect(201);
     const d = (await ops.get('/api/inventory/developers').expect(200)).body.find((x: { id: string }) => x.id === devId);
-    expect(d).toMatchObject({ projects: 1, properties: 6, available: 5, sold: 1 });
+    expect(d).toMatchObject({ projects: 1, properties: 5, available: 4, sold: 1 });
     const p = (await ops.get(`/api/inventory/projects?developerId=${devId}`).expect(200)).body[0];
     expect(p.priceFrom).toBe(3_000_000); // the sold 2.5M unit does not count
   });
@@ -192,9 +192,9 @@ describe('C. Inventory', () => {
       if (p.code === 'a-101') await ops.delete(`/api/inventory/properties/${p.id}`);
     }
     const all = (await ops.get(`/api/inventory/properties?projectId=${projectId}`).expect(200)).body;
-    expect(all).toHaveLength(6);
+    expect(all).toHaveLength(5);
     expect((await ops.get(`/api/inventory/properties?projectId=${projectId}&status=SOLD`).expect(200)).body).toHaveLength(1);
-    expect((await ops.get(`/api/inventory/properties?developerId=${devId}&propertyType=VILLA`).expect(200)).body).toHaveLength(4);
+    expect((await ops.get(`/api/inventory/properties?developerId=${devId}&propertyType=VILLA`).expect(200)).body).toHaveLength(3);
     expect((await ops.get('/api/inventory/properties?q=A-10').expect(200)).body.map((p: { code: string }) => p.code).sort()).toEqual(['A-101', 'A-102']);
     expect((await ops.get('/api/inventory/properties?q=100%25').expect(200)).status).toBe(200);
   });
@@ -210,4 +210,61 @@ describe('C. Inventory', () => {
     }
     await ops.delete(`/api/inventory/developers/${devId}`).expect(200);
   });
+
+// ---------------------------------------------------------------------------------------------
+describe('D. Deals and inventory (Ahmed: unit status updates automatically)', () => {
+  const U = (w: string) => seed.users[`${w}@nova.test`];
+  async function leadWithYoussef(phone: string) {
+    const id = (await (await as('ops')).post('/api/leads').send({ phone, clientName: 'Deal Unit', source: 'HOTLINE' }).expect(201)).body.id;
+    await (await as('ops')).post(`/api/leads/${id}/assign`).send({ toUserId: U('omar') }).expect(201);
+    await (await as('omar')).post(`/api/leads/${id}/assign`).send({ toUserId: U('mahmoud') }).expect(201);
+    await (await as('mahmoud')).post(`/api/leads/${id}/assign`).send({ toUserId: U('youssef') }).expect(201);
+    return id as string;
+  }
+  async function pages() {
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = await (await as('youssef')).post('/api/attachments').attach('file', Buffer.from(`%PDF-1.4 ${i}`), { filename: `p${i}.pdf`, contentType: 'application/pdf' });
+      ids.push(r.body.id);
+    }
+    return ids;
+  }
+  async function unit(code: string) {
+    const ops = await as('ops');
+    const dev = (await ops.post('/api/inventory/developers').send({ name: `Deal Dev ${code}` }).expect(201)).body.id;
+    const proj = (await ops.post('/api/inventory/projects').send({ developerId: dev, name: `Deal Proj ${code}` }).expect(201)).body.id;
+    return (await ops.post('/api/inventory/properties').send({ projectId: proj, code, propertyType: 'APARTMENT', price: 5_000_000 }).expect(201)).body.id as string;
+  }
+  const statusOf = async (pid: string) =>
+    ((await (await as('ops')).get('/api/inventory/properties')).body as Array<{ id: string; status: string }>).find((p) => p.id === pid)?.status;
+
+  it('IV-12 a Reservation picked from inventory marks the unit Reserved; a Done deal marks it Sold', async () => {
+    const pid = await unit('DU-1');
+    const lead = await leadWithYoussef('01088880001');
+    const r = await (await as('youssef'))
+      .post(`/api/leads/${lead}/actions`)
+      .send({ action: 'RESERVATION', deal: { unit: 'DU-1', value: 5_000_000, propertyId: pid }, contractAttachmentIds: await pages() });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(await statusOf(pid), 'after Reservation').toBe('RESERVED');
+    const r2 = await (await as('youssef'))
+      .post(`/api/leads/${lead}/actions`)
+      .send({ action: 'DONE_DEAL', deal: { unit: 'DU-1', value: 5_000_000, propertyId: pid }, contractAttachmentIds: await pages() });
+    expect(r2.status, JSON.stringify(r2.body)).toBe(201);
+    expect(await statusOf(pid), 'after Done deal').toBe('SOLD');
+  });
+
+  it('IV-13 a unit that is already sold cannot be used for another deal', async () => {
+    const pid = await unit('DU-2');
+    const a = await leadWithYoussef('01088880002');
+    await (await as('youssef'))
+      .post(`/api/leads/${a}/actions`)
+      .send({ action: 'DONE_DEAL', deal: { unit: 'DU-2', value: 5_000_000, propertyId: pid }, contractAttachmentIds: await pages() })
+      .expect(201);
+    const b = await leadWithYoussef('01088880003');
+    const r = await (await as('youssef'))
+      .post(`/api/leads/${b}/actions`)
+      .send({ action: 'RESERVATION', deal: { unit: 'DU-2', value: 5_000_000, propertyId: pid }, contractAttachmentIds: await pages() });
+    expect([400, 409], `second deal on a sold unit returned ${r.status}`).toContain(r.status);
+  });
+});
 });

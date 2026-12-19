@@ -8,7 +8,7 @@ export const FINISHINGS = ['CORE_SHELL', 'SEMI_FINISHED', 'FULLY_FINISHED', 'FUR
 export type Finishing = (typeof FINISHINGS)[number];
 
 /** Who may add and change inventory. Everyone in a brokerage company can view it. */
-export const INVENTORY_EDITORS = ['CEO', 'GM', 'DIRECTOR', 'OPERATIONS', 'ADMIN'] as const;
+export const INVENTORY_EDITORS = ['CEO', 'GM', 'OPERATIONS', 'ADMIN'] as const;
 
 export interface DeveloperItem {
   id: string;

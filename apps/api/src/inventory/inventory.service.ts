@@ -13,7 +13,7 @@ import {
 } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db } from '../database/db';
-import { developers, projects, properties } from '../database/schema';
+import { deals, developers, projects, properties } from '../database/schema';
 import { hasRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
 
@@ -23,6 +23,8 @@ export interface PropertyFilter {
   status?: PropertyStatus;
   propertyType?: PropertyType;
   q?: string;
+  /** Units a salesman may pick for this lead's deal: available ones, plus any this lead has reserved. */
+  forLead?: string;
 }
 
 /** Postgres unique violation, e.g. a second developer with the same name. */
@@ -214,6 +216,18 @@ export class InventoryService {
     if (f.projectId) where.push(eq(properties.projectId, f.projectId));
     if (f.developerId) where.push(eq(projects.developerId, f.developerId));
     if (f.status) where.push(eq(properties.status, f.status));
+    if (f.forLead) {
+      where.push(
+        or(
+          eq(properties.status, 'AVAILABLE'),
+          and(
+            eq(properties.status, 'RESERVED'),
+            sql`exists (select 1 from ${deals} where ${deals.propertyId} = ${properties.id} and ${deals.leadId} = ${f.forLead}
+              and ${deals.kind} = 'RESERVATION' and ${deals.financeStatus} <> 'CANCELLED')`,
+          ),
+        )!,
+      );
+    }
     if (f.propertyType) where.push(eq(properties.propertyType, f.propertyType));
     if (f.q?.trim()) {
       const like = `%${f.q.trim().replace(/[%_]/g, '')}%`;
@@ -303,6 +317,11 @@ export class InventoryService {
 
   async deleteProperty(a: CompanyActor, id: string) {
     this.assertEditor(a);
+    const [{ n }] = await this.db
+      .select({ n: count() })
+      .from(deals)
+      .where(and(eq(deals.propertyId, id), eq(deals.companyId, a.companyId)));
+    if (n > 0) throw new ConflictException('This unit has deals on it, so it stays. Change its status instead');
     const [p] = await this.db
       .delete(properties)
       .where(and(eq(properties.id, id), eq(properties.companyId, a.companyId)))

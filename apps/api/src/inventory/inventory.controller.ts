@@ -100,10 +100,11 @@ export class InventoryController {
           status: z.enum(PROPERTY_STATUSES).optional(),
           propertyType: z.enum(PROPERTY_TYPES).optional(),
           q: z.string().max(80).optional(),
+          forLead: z.string().uuid().optional(),
         }),
       ),
     )
-    f: { developerId?: string; projectId?: string; status?: (typeof PROPERTY_STATUSES)[number]; propertyType?: (typeof PROPERTY_TYPES)[number]; q?: string },
+    f: { developerId?: string; projectId?: string; status?: (typeof PROPERTY_STATUSES)[number]; propertyType?: (typeof PROPERTY_TYPES)[number]; q?: string; forLead?: string },
   ) {
     return this.inv.properties(a, f);
   }

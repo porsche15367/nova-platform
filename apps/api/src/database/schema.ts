@@ -14,6 +14,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import {
   ASSIGNMENT_MODES,
@@ -326,6 +327,8 @@ export const deals = pgTable(
     teamId: uuid('team_id').references(() => orgUnits.id),
     salesUnitId: uuid('sales_unit_id').references(() => orgUnits.id),
     kind: dealKindEnum('kind').notNull(),
+    /** The Inventory unit this deal is for. Reserving it marks it Reserved, a done deal marks it Sold. */
+    propertyId: uuid('property_id').references((): AnyPgColumn => properties.id),
     unit: text('unit').notNull(),
     project: text('project'),
     developer: text('developer'),
@@ -334,7 +337,7 @@ export const deals = pgTable(
     financeStatus: financeStatusEnum('finance_status').notNull().default('SENT_TO_FINANCE'),
     createdAt: createdAt(),
   },
-  (t) => [index('deals_company_idx').on(t.companyId, t.createdAt)],
+  (t) => [index('deals_company_idx').on(t.companyId, t.createdAt), index('deals_property_idx').on(t.propertyId)],
 );
 
 /** Contract pages and other files. The file itself sits in private storage; this row points to it. */

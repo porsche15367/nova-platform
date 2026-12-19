@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CONTRACT_PAGES_REQUIRED, DEAL_ACTIONS, LEAD_ACTIONS, type LeadAction, type LeadSummary } from '@nova/shared';
+import { CONTRACT_PAGES_REQUIRED, DEAL_ACTIONS, LEAD_ACTIONS, type LeadAction, type LeadSummary, type PropertyItem } from '@nova/shared';
 import { api, errorMessage, QueryRegistry } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Icon } from './icons';
 import { Notice, type Msg } from './ui';
+import { Select, type SelectOption } from './select';
 
 type Page = { id: string; fileName: string } | null;
 
@@ -12,7 +13,7 @@ type Page = { id: string; fileName: string } | null;
 @Component({
   selector: 'nv-action-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Icon, Notice],
+  imports: [FormsModule, Icon, Notice, Select],
   host: { class: 'flex flex-col gap-4' },
   template: `
     <fieldset class="m-0 border-0 p-0">
@@ -22,7 +23,7 @@ type Page = { id: string; fileName: string } | null;
           <button
             type="button"
             [attr.aria-pressed]="action() === a"
-            (click)="action.set(a)"
+            (click)="pick(a)"
             class="min-h-10 cursor-pointer rounded-lg border px-2 py-1.5 text-[13px] font-semibold max-sm:min-h-11"
             [class]="action() === a ? 'border-action bg-action text-action-ink' : 'border-line-strong bg-surface text-ink hover:bg-sunken'"
           >
@@ -42,7 +43,13 @@ type Page = { id: string; fileName: string } | null;
     @if (isDeal()) {
       <div class="flex flex-col gap-3">
         <div class="flex flex-wrap gap-4">
-          <label class="field flex-[1_1_160px]">{{ i.t('leads.unit') }}<input class="input" [(ngModel)]="unit" required /></label>
+          <div class="field flex-[2_1_260px]">
+            <span>{{ i.t('leads.unitFromInventory') }}</span>
+            <nv-select [options]="unitOptions()" [value]="propertyId()" (valueChange)="pickUnit($event)" [placeholder]="units() === null ? i.t('common.loading') : i.t('leads.pickUnit')" [ariaLabel]="i.t('leads.unitFromInventory')" />
+            @if (units()?.length === 0) {
+              <span class="text-[13px] text-urgent">{{ i.t('leads.noUnits') }}</span>
+            }
+          </div>
           <label class="field flex-[1_1_160px]">{{ i.t('leads.dealValue') }}<input class="input" inputmode="numeric" dir="ltr" [(ngModel)]="value" required /></label>
         </div>
         <div class="text-[13px] font-medium">{{ i.t('leads.contract') }}</div>
@@ -81,7 +88,28 @@ export class ActionForm {
   protected readonly action = signal<LeadAction | null>(null);
   protected readonly date = signal('');
   protected readonly time = signal('');
-  protected readonly unit = signal('');
+  protected readonly propertyId = signal('');
+  /** Units this lead's deal may use: available ones, and any it already reserved. null while loading. */
+  protected readonly units = signal<PropertyItem[] | null>(null);
+  protected readonly unitOptions = computed<SelectOption[]>(() => {
+    const project = this.lead().project?.toLowerCase();
+    // The unit this client already reserved comes first, then units in the project they asked about.
+    const rank = (u: PropertyItem) => (u.status === 'RESERVED' ? 2 : 0) + (u.projectName.toLowerCase() === project ? 1 : 0);
+    const list = [...(this.units() ?? [])].sort((x, y) => rank(y) - rank(x));
+    return list.map((u) => ({
+      value: u.id,
+      group: `${u.projectName} · ${u.developerName}`,
+      label: [
+        u.code,
+        this.i.t('types.' + u.propertyType),
+        u.areaSqm ? `${u.areaSqm} m²` : '',
+        this.i.money(u.price),
+        u.status === 'RESERVED' ? this.i.t('leads.reservedByThis') : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    }));
+  });
   protected readonly value = signal('');
   protected readonly note = signal('');
   protected readonly pages = signal<Page[]>(Array(CONTRACT_PAGES_REQUIRED).fill(null));
@@ -95,11 +123,32 @@ export class ActionForm {
     const a = this.action();
     if (!a) return false;
     if (a === 'CALL_BACK' && !(this.date() && this.time())) return false;
-    if (this.isDeal() && !(this.unit() && this.amount() > 0 && this.pages().every(Boolean))) return false;
+    if (this.isDeal() && !(this.propertyId() && this.amount() > 0 && this.pages().every(Boolean))) return false;
     return true;
   });
   private amount() {
     return Number(this.value().replace(/[^\d.]/g, ''));
+  }
+
+  protected pick(a: LeadAction) {
+    this.action.set(a);
+    if (DEAL_ACTIONS.includes(a)) void this.loadUnits();
+  }
+
+  private async loadUnits() {
+    try {
+      this.units.set(await api.inventory.properties({ forLead: this.lead().id }));
+    } catch (e) {
+      this.units.set([]);
+      this.msg.set({ tone: 'error', text: errorMessage(e) });
+    }
+  }
+
+  protected pickUnit(id: string) {
+    this.propertyId.set(id);
+    const u = this.units()?.find((x) => x.id === id);
+    // The unit's list price is the starting point; the salesman changes it if the deal differs.
+    if (u) this.value.set(String(u.price));
   }
 
   async upload(idx: number, ev: Event) {
@@ -123,7 +172,7 @@ export class ActionForm {
         action,
         note: this.note() || null,
         callbackAt: action === 'CALL_BACK' && this.date() && this.time() ? new Date(`${this.date()}T${this.time()}`).toISOString() : null,
-        deal: this.isDeal() ? { unit: this.unit(), value: this.amount() } : null,
+        deal: this.isDeal() ? { propertyId: this.propertyId(), value: this.amount() } : null,
         contractAttachmentIds: this.isDeal() ? this.pages().filter(Boolean).map((p) => p!.id) : undefined,
       });
       const done = this.i.t(this.isDeal() ? 'leads.savedDeal' : 'leads.savedFor', {
@@ -134,7 +183,10 @@ export class ActionForm {
       this.action.set(null);
       this.note.set('');
       this.pages.set(Array(CONTRACT_PAGES_REQUIRED).fill(null));
-      this.registry.invalidate('leads', 'counts', 'perf', 'lead');
+      this.propertyId.set('');
+      this.value.set('');
+      this.units.set(null);
+      this.registry.invalidate('leads', 'counts', 'perf', 'lead', 'inv-projects');
       this.saved.emit(done);
     } catch (e) {
       this.msg.set({ tone: 'error', text: errorMessage(e) });

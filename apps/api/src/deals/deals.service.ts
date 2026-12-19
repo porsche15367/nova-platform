@@ -1,10 +1,10 @@
-import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, inArray, type SQL } from 'drizzle-orm';
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, desc, eq, inArray, ne, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { DealItem, FinanceStatus } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db } from '../database/db';
-import { attachments, clients, deals, orgUnits, users } from '../database/schema';
+import { attachments, clients, deals, orgUnits, properties, users } from '../database/schema';
 import { hasRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
 import { AccessService } from '../leads/access.service';
@@ -66,12 +66,39 @@ export class DealsService {
   /** Finance moves a deal through its own steps. The full finance cycle comes with the Finance module. */
   async setStatus(a: CompanyActor, id: string, status: FinanceStatus) {
     if (!hasRole(a, 'CEO', 'FINANCE', 'GM')) throw new ForbiddenException();
-    const [d] = await this.db
-      .update(deals)
-      .set({ financeStatus: status })
-      .where(and(eq(deals.id, id), eq(deals.companyId, a.companyId)))
-      .returning({ id: deals.id });
-    if (!d) throw new NotFoundException();
-    return { ok: true };
+    return this.db.transaction(async (tx) => {
+      const [d] = await tx
+        .select()
+        .from(deals)
+        .where(and(eq(deals.id, id), eq(deals.companyId, a.companyId)))
+        .for('update');
+      if (!d) throw new NotFoundException();
+      const was = d.financeStatus === 'CANCELLED';
+      const now = status === 'CANCELLED';
+      if (d.propertyId && was !== now) {
+        const mine = d.kind === 'DONE_DEAL' ? 'SOLD' : 'RESERVED';
+        if (now) {
+          // Free the unit. A cancelled done deal falls back to its reservation, if that still stands.
+          const [held] = await tx
+            .select({ id: deals.id })
+            .from(deals)
+            .where(and(eq(deals.propertyId, d.propertyId), eq(deals.leadId, d.leadId), eq(deals.kind, 'RESERVATION'), ne(deals.financeStatus, 'CANCELLED'), ne(deals.id, d.id)));
+          await tx
+            .update(properties)
+            .set({ status: d.kind === 'DONE_DEAL' && held ? 'RESERVED' : 'AVAILABLE', updatedAt: new Date() })
+            .where(and(eq(properties.id, d.propertyId), eq(properties.status, mine)));
+        } else {
+          // Bringing a cancelled deal back needs its unit to be free again.
+          const [back] = await tx
+            .update(properties)
+            .set({ status: mine, updatedAt: new Date() })
+            .where(and(eq(properties.id, d.propertyId), eq(properties.status, 'AVAILABLE')))
+            .returning({ id: properties.id });
+          if (!back) throw new ConflictException(`Unit ${d.unit} has been taken since this deal was cancelled`);
+        }
+      }
+      await tx.update(deals).set({ financeStatus: status }).where(eq(deals.id, d.id));
+      return { ok: true };
+    });
   }
 }

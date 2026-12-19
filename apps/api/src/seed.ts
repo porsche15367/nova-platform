@@ -126,6 +126,8 @@ if (require.main === module) {
           await app.close();
         }
       }
+      const { linkDemoDeals } = await import('./demo/inventory');
+      console.log('Demo deals linked to units:', JSON.stringify(await linkDemoDeals(db)));
     } finally {
       await pool.end();
     }

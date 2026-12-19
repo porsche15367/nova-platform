@@ -148,7 +148,7 @@ export function createApiClient(opts: ClientOptions) {
       createProject: (b: ProjectInput) => call<{ id: string }>('POST', '/inventory/projects', b),
       updateProject: (id: string, b: Partial<ProjectInput>) => call('PATCH', `/inventory/projects/${id}`, b),
       deleteProject: (id: string) => call('DELETE', `/inventory/projects/${id}`),
-      properties: (q: { developerId?: string; projectId?: string; status?: PropertyStatus; propertyType?: PropertyType; q?: string } = {}) =>
+      properties: (q: { developerId?: string; projectId?: string; status?: PropertyStatus; propertyType?: PropertyType; q?: string; forLead?: string } = {}) =>
         call<PropertyItem[]>('GET', '/inventory/properties', undefined, q),
       createProperty: (b: PropertyInput) => call<{ id: string }>('POST', '/inventory/properties', b),
       updateProperty: (id: string, b: Partial<PropertyInput>) => call('PATCH', `/inventory/properties/${id}`, b),

@@ -117,7 +117,8 @@ export interface RecordActionInput {
   action: LeadAction;
   note?: string | null;
   callbackAt?: string | null;
-  deal?: { unit: string; value: number; project?: string | null; developer?: string | null } | null;
+  /** A deal names its unit by picking it from Inventory (propertyId), which also fills in the unit code, project and developer. */
+  deal?: { propertyId?: string | null; unit?: string | null; value: number; project?: string | null; developer?: string | null } | null;
   contractAttachmentIds?: string[];
 }
 
