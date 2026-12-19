@@ -22,6 +22,8 @@ export interface Me {
   theme: 'light' | 'dark' | 'system';
   groupRole: GroupRole | null;
   activeCompanyId: string | null;
+  /** The active company and the modules it runs here (e.g. ['brokerage']). Empty for a company not on the platform yet. */
+  activeCompany: { id: string; name: string; modules: string[] } | null;
   memberships: Array<{
     id: string;
     companyId: string;

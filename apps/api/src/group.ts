@@ -12,8 +12,8 @@ interface GroupCompany {
 
 /**
  * The Nova group structure Ahmed approved: four sectors and their companies.
- * The real estate activities are separate companies because brokerage runs on its own company
- * (Nova Real Estate Marketing), so its leads and people stay apart from development work.
+ * The four real estate activities are separate companies. Only Nova Real Estate Marketing runs the
+ * brokerage (sales) module on the platform for now; the others have no modules until they come on.
  */
 export const GROUP: Array<{ sector: string; companies: GroupCompany[] }> = [
   {
@@ -21,7 +21,7 @@ export const GROUP: Array<{ sector: string; companies: GroupCompany[] }> = [
     companies: [
       { name: 'Nova Real Estate Marketing', slug: 'nova-marketing', modules: ['brokerage'], activities: [] },
       { name: 'Nova Developments', slug: 'nova-developments', modules: [], activities: ['Real estate development'] },
-      { name: 'Nova Brokerage', slug: 'nova-brokerage', modules: ['brokerage'], activities: ['Brokerage'] },
+      { name: 'Nova Brokerage', slug: 'nova-brokerage', modules: [], activities: ['Brokerage'] },
       {
         name: 'Nova Exhibitions & Conferences',
         slug: 'nova-exhibitions',

@@ -14,22 +14,24 @@ interface NavItem {
   icon: IconName;
   roles: AnyRole[];
   badge?: 'callbacks' | 'alerts';
+  /** Shown only when the active company runs this module. */
+  module?: 'brokerage';
 }
 
 const NAV: NavItem[] = [
   { href: '/group', label: 'nav.group', icon: 'globe', roles: ['CEO'] },
-  { href: '/insights', label: 'nav.insights', icon: 'chart', roles: ['CEO', 'GM', 'DIRECTOR'] },
-  { href: '/unit', label: 'nav.unit', icon: 'chart', roles: ['SALES_MANAGER'] },
-  { href: '/team', label: 'nav.team', icon: 'chart', roles: ['TEAM_LEADER'] },
-  { href: '/intake', label: 'nav.intake', icon: 'inbox', roles: ['OPERATIONS', 'GM', 'ADMIN'] },
-  { href: '/leads', label: 'nav.myLeads', icon: 'users', roles: ['SALESMAN'] },
-  { href: '/callbacks', label: 'nav.callbacks', icon: 'calendar', roles: ['SALESMAN'], badge: 'callbacks' },
-  { href: '/my-deals', label: 'nav.myDeals', icon: 'building', roles: ['SALESMAN'] },
-  { href: '/performance', label: 'nav.myPerformance', icon: 'chart', roles: ['SALESMAN'] },
-  { href: '/all-leads', label: 'nav.allLeads', icon: 'list', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN'] },
-  { href: '/deals', label: 'nav.deals', icon: 'wallet', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE'] },
+  { href: '/insights', module: 'brokerage', label: 'nav.insights', icon: 'chart', roles: ['CEO', 'GM', 'DIRECTOR'] },
+  { href: '/unit', module: 'brokerage', label: 'nav.unit', icon: 'chart', roles: ['SALES_MANAGER'] },
+  { href: '/team', module: 'brokerage', label: 'nav.team', icon: 'chart', roles: ['TEAM_LEADER'] },
+  { href: '/intake', module: 'brokerage', label: 'nav.intake', icon: 'inbox', roles: ['OPERATIONS', 'GM', 'ADMIN'] },
+  { href: '/leads', module: 'brokerage', label: 'nav.myLeads', icon: 'users', roles: ['SALESMAN'] },
+  { href: '/callbacks', module: 'brokerage', label: 'nav.callbacks', icon: 'calendar', roles: ['SALESMAN'], badge: 'callbacks' },
+  { href: '/my-deals', module: 'brokerage', label: 'nav.myDeals', icon: 'building', roles: ['SALESMAN'] },
+  { href: '/performance', module: 'brokerage', label: 'nav.myPerformance', icon: 'chart', roles: ['SALESMAN'] },
+  { href: '/all-leads', module: 'brokerage', label: 'nav.allLeads', icon: 'list', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN'] },
+  { href: '/deals', module: 'brokerage', label: 'nav.deals', icon: 'wallet', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE'] },
   { href: '/alerts', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'ADMIN'], badge: 'alerts' },
-  { href: '/rules', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
+  { href: '/rules', module: 'brokerage', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
   { href: '/admin', label: 'nav.admin', icon: 'org', roles: ['CEO', 'GM', 'ADMIN'] },
 ];
 
@@ -171,7 +173,9 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly companyOptions = computed<SelectOption[]>(() =>
     (this.companies.data() ?? []).map((c) => ({ value: c.id, label: c.name, group: c.sectorName ?? undefined })),
   );
-  protected readonly items = computed(() => NAV.filter((n) => n.roles.some((r) => this.s.roles().has(r))));
+  protected readonly items = computed(() =>
+    NAV.filter((n) => n.roles.some((r) => this.s.roles().has(r)) && (!n.module || this.s.modules().has(n.module))),
+  );
   protected readonly unread = computed(() => this.notes.data()?.unread ?? 0);
   protected readonly dark = signal(document.documentElement.classList.contains('dark'));
   protected readonly initials = computed(() =>

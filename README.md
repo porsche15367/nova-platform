@@ -95,7 +95,7 @@ pnpm --filter @nova/api start    # API on :4000, with the timer worker in-proces
 pnpm --filter @nova/web dev      # web on http://localhost:3000, proxies /api to :4000
 ```
 
-Demo logins (all `@nova.test`): `ceo`, `gm`, `director`, `ops`, `finance`, `omar` and `nadia` (sales
+Demo logins (all `@nova.test`): `admin` (super admin, sees every company), `ceo`, `gm`, `director`, `ops`, `finance`, `omar` and `nadia` (sales
 managers), `mahmoud`, `hady`, `tarek` (team leaders), `youssef`, `mona`, `ahmed.samir`, `rania`,
 `karim`, `dina`, `sherif`, `hana` (salesmen).
 

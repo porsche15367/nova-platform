@@ -1,6 +1,6 @@
 import { ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Me } from '@nova/shared';
 import { DB, REDIS } from '../common/tokens';
@@ -64,7 +64,12 @@ export class AuthService {
       .where(and(eq(memberships.userId, user.id), eq(memberships.isActive, true)));
     let activeCompanyId: string | null = ms[0]?.companyId ?? null;
     if (!activeCompanyId && user.groupRole === 'CEO') {
-      const [c] = await this.db.select({ id: companies.id }).from(companies).limit(1);
+      // Land the CEO in a company that runs on the platform, if there is one.
+      const [c] = await this.db
+        .select({ id: companies.id })
+        .from(companies)
+        .orderBy(sql`cardinality(${companies.modules}) = 0`, asc(companies.createdAt))
+        .limit(1);
       activeCompanyId = c?.id ?? null;
     }
 
@@ -159,6 +164,12 @@ export class AuthService {
       .innerJoin(companies, eq(companies.id, memberships.companyId))
       .innerJoin(orgUnits, eq(orgUnits.id, memberships.orgUnitId))
       .where(and(eq(memberships.userId, actor.userId), eq(memberships.isActive, true)));
+    const [active] = actor.companyId
+      ? await this.db
+          .select({ id: companies.id, name: companies.name, modules: companies.modules })
+          .from(companies)
+          .where(eq(companies.id, actor.companyId))
+      : [];
     return {
       id: u.id,
       name: u.name,
@@ -167,6 +178,7 @@ export class AuthService {
       theme: u.theme as Me['theme'],
       groupRole: actor.groupRole,
       activeCompanyId: actor.companyId,
+      activeCompany: active ?? null,
       memberships: ms,
     };
   }

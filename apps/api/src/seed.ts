@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Role } from '@nova/shared';
 import { createDb, type Db } from './database/db';
 import { companies, memberships, orgUnits, users } from './database/schema';
@@ -80,8 +80,23 @@ export async function seedDemo(db: Db, password = process.env.SEED_PASSWORD ?? '
   };
 }
 
-/** Earlier demo data gave the GM a second role in Nova Developments. The GM runs the marketing company only. */
+/** A super admin for the demo: group-wide access like the CEO, in every company, under its own login. */
+export async function ensureSuperAdmin(db: Db, password = process.env.SEED_PASSWORD ?? 'nova-demo-2026') {
+  const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, 'admin@nova.test'));
+  if (exists) return false;
+  await db.insert(users).values({ name: 'Super Admin', email: 'admin@nova.test', passwordHash: await hashPassword(password), groupRole: 'CEO' });
+  return true;
+}
+
+/**
+ * Fixes to earlier demo data: the GM had a second role in Nova Developments (the GM runs the marketing
+ * company only), and Developments and Brokerage were marked as running brokerage (only Marketing does).
+ */
 export async function tidyDemo(db: Db) {
+  await db
+    .update(companies)
+    .set({ modules: [] })
+    .where(inArray(companies.slug, ['nova-developments', 'nova-brokerage']));
   const [gm] = await db.select().from(users).where(eq(users.email, 'gm@nova.test'));
   const [dev] = await db.select().from(companies).where(eq(companies.slug, 'nova-developments'));
   if (gm && dev) await db.delete(memberships).where(and(eq(memberships.userId, gm.id), eq(memberships.companyId, dev.id)));
@@ -96,6 +111,7 @@ if (require.main === module) {
       const r = await seedDemo(db);
       console.log(r.skipped ? 'Demo data already there' : 'Demo data added. Sign in as gm@nova.test');
       await tidyDemo(db);
+      if (await ensureSuperAdmin(db)) console.log('Super admin added: admin@nova.test');
       // Three weeks of leads, actions, alerts and deals, made through the app's own services.
       if (process.env.SEED_ACTIVITY !== 'false') {
         const { NestFactory } = await import('@nestjs/core');
