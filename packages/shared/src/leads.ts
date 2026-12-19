@@ -54,10 +54,12 @@ export const LEAD_EVENT_TYPES = [
   'ASSIGNED',
   'MOVED',
   'AUTO_SWITCHED',
+  'AUTO_SWITCH_FAILED',
   'RECYCLED',
   'ACTION',
   'CLOCK_EXPIRED',
   'CALLBACK_DUE',
+  'CALLBACK_MISSED',
   'DEAL_CREATED',
   'NOTE',
 ] as const;

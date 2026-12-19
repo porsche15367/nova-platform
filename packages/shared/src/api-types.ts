@@ -126,7 +126,7 @@ export interface AssignInput {
 
 export interface NotificationItem {
   id: string;
-  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED';
+  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED' | 'AUTO_SWITCH_FAILED' | 'CALLBACK_MISSED';
   title: string;
   body: string;
   leadId: string | null;

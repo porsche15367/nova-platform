@@ -48,4 +48,13 @@ export class ClockService implements OnModuleDestroy {
       { jobId: jobId.callback(actionId), delay: Math.max(0, at.getTime() - Date.now()) },
     );
   }
+
+  /** If the callback is still open this many minutes after its time, tell the managers. */
+  async scheduleCallbackMissed(leadId: string, actionId: string, afterMinutes: number) {
+    await this.queue.add(
+      'callback-missed',
+      { leadId, actionId },
+      { jobId: jobId.callbackMissed(actionId), delay: afterMinutes * 60_000 },
+    );
+  }
 }

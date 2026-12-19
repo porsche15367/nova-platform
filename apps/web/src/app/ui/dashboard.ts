@@ -207,7 +207,14 @@ export class ToAssign {
                   <tr>
                     <td>{{ i.t('sources.' + b.source) }}</td>
                     <td>{{ num(b.leads) }}</td>
-                    <td>{{ b.interested }}<span class="ms-1 text-xs text-ink-muted">{{ b.leads ? round((b.interested / b.leads) * 100) : 0 }}%</span></td>
+                    <td>
+                      <!-- Flex items keep the count and the percentage apart in Arabic, where bidi would run "1" and "100%" together. -->
+                      <span class="inline-flex items-baseline gap-1.5">
+                        <span>{{ num(b.interested) }}</span>
+                        <span class="text-xs text-ink-muted" aria-hidden="true">·</span>
+                        <span class="text-xs text-ink-muted">{{ b.leads ? round((b.interested / b.leads) * 100) : 0 }}%</span>
+                      </span>
+                    </td>
                     <td>{{ b.deals }}</td>
                   </tr>
                 }

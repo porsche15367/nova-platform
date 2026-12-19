@@ -47,6 +47,15 @@ const actionSchema = z.object({
   contractAttachmentIds: z.array(z.string().uuid()).max(5).optional(),
 });
 
+const FIELD_NAMES: Record<string, string> = { phone: 'Phone', clientName: 'Name', source: 'Source', budgetMin: 'Budget from', budgetMax: 'Budget to' };
+
+function rowError(e: z.ZodError) {
+  const i = e.issues[0];
+  const field = String(i?.path[0] ?? '');
+  if (field === 'phone') return 'Phone number looks too short or too long';
+  return `${FIELD_NAMES[field] ?? field ?? 'Row'}: ${i?.message ?? 'invalid'}`;
+}
+
 @Controller('leads')
 export class LeadsController {
   constructor(private readonly leads: LeadsService) {}
@@ -75,9 +84,14 @@ export class LeadsController {
   @Post('bulk')
   bulk(
     @CurrentActor() a: CompanyActor,
-    @Body(new ZodPipe(z.object({ rows: z.array(createSchema).min(1).max(500) }))) b: { rows: z.infer<typeof createSchema>[] },
+    @Body(new ZodPipe(z.object({ rows: z.array(z.unknown()).min(1).max(500) }))) b: { rows: unknown[] },
   ) {
-    return this.leads.createMany(a, b.rows);
+    // Check each row on its own so one typo is reported for its row and the good rows still go in.
+    const rows = b.rows.map((r) => {
+      const p = createSchema.safeParse(r);
+      return p.success ? p.data : { error: rowError(p.error) };
+    });
+    return this.leads.createMany(a, rows);
   }
 
   @Get(':id')

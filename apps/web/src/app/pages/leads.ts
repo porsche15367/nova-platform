@@ -7,16 +7,19 @@ import { I18n } from '../core/i18n';
 import { ActionForm } from '../ui/action-form';
 import { Icon } from '../ui/icons';
 import { LeadText, nowSignal, ResponseClock } from '../ui/lead-bits';
-import { Empty, OutcomeBadge, PageHeader, Stat } from '../ui/ui';
+import { Empty, Notice, OutcomeBadge, PageHeader, Stat } from '../ui/ui';
 
 /** The salesman's screen: fresh leads on the clock, cold calls off it, and the selected lead to act on. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ActionForm, Empty, Icon, OutcomeBadge, PageHeader, ResponseClock, Stat],
+  imports: [ActionForm, Empty, Icon, Notice, OutcomeBadge, PageHeader, ResponseClock, Stat],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('leads.title')" [subtitle]="i.t('leads.subtitle')" />
     @let p = perf.data();
+    @if (confirmation(); as text) {
+      <nv-notice tone="success">{{ text }}</nv-notice>
+    }
     <section class="grid grid-cols-4 gap-4 max-lg:grid-cols-2" aria-label="Today">
       <nv-stat
         [label]="i.t('leads.interestedToday')"
@@ -119,7 +122,7 @@ import { Empty, OutcomeBadge, PageHeader, Stat } from '../ui/ui';
             <p class="m-0 text-ink-muted">{{ c.note }}</p>
           }
           @for (id of [c.id]; track id) {
-            <nv-action-form [lead]="c" />
+            <nv-action-form [lead]="c" (saved)="confirm($event)" />
           }
         </section>
       }
@@ -132,6 +135,13 @@ export class MyLeadsPage {
   protected readonly kinds = ['FRESH', 'COLD'] as const;
   protected readonly tab = signal<'FRESH' | 'COLD'>('FRESH');
   protected readonly selected = signal<string | null>(null);
+  protected readonly confirmation = signal<string | null>(null);
+  private confirmTimer?: ReturnType<typeof setTimeout>;
+  protected confirm(text: string) {
+    this.confirmation.set(text);
+    clearTimeout(this.confirmTimer);
+    this.confirmTimer = setTimeout(() => this.confirmation.set(null), 8000);
+  }
   protected readonly leads = query(() => ['leads', 'mine', this.tab()], () => api.leads.list({ view: 'mine', kind: this.tab() }), { refreshMs: 30_000 });
   protected readonly counts = query(() => ['counts'], () => api.leads.counts());
   protected readonly perf = query(() => ['perf', 'me'], () => api.performance.me());

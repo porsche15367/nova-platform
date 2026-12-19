@@ -1,16 +1,19 @@
-import { Body, Controller, Delete, Get, Param, Put } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Param, ParseUUIDPipe, Put } from '@nestjs/common';
 import { z } from 'zod';
-import { ROLES } from '@nova/shared';
+import { ROLES, resolveRules } from '@nova/shared';
 import { ZodPipe } from '../common/zod.pipe';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
+import { hasRole, unitsWithRole } from '../auth/actor';
+import { OrgService } from '../org/org.service';
 import { SettingsService } from './settings.service';
 
 const step = z.object({ enabled: z.boolean(), afterMinutes: z.number().int().min(0).max(24 * 60) });
+const sameTeamStep = step.extend({ maxSalesmen: z.number().int().min(1).max(50).optional() });
 const rulesSchema = z.object({
   clockMinutes: z.number().int().min(1).max(24 * 60),
   coldCallsUseClock: z.boolean(),
   alertRoles: z.array(z.enum([...ROLES, 'CEO'])),
-  autoSwitch: z.object({ sameTeam: step, sameUnit: step, otherUnit: step }),
+  autoSwitch: z.object({ sameTeam: sameTeamStep, sameUnit: step, otherUnit: step }),
   targets: z.object({
     interestedPerDay: z.number().int().min(0).max(1000),
     meetingsPerWeek: z.number().int().min(0).max(1000),
@@ -27,7 +30,23 @@ const targetSchema = z.object({
 
 @Controller('settings')
 export class SettingsController {
-  constructor(private readonly settings: SettingsService) {}
+  constructor(
+    private readonly settings: SettingsService,
+    private readonly org: OrgService,
+  ) {}
+
+  /** GM and director set anyone's target; an SM only inside their unit; a TL only for their own salesmen. */
+  private async canManage(a: CompanyActor, userId: string) {
+    if (hasRole(a, 'CEO', 'GM', 'DIRECTOR')) return true;
+    const pos = await this.org.position(a.companyId, userId);
+    if (!pos || pos.role !== 'SALESMAN') return false;
+    if (pos.salesUnitId && unitsWithRole(a, 'SALES_MANAGER').includes(pos.salesUnitId)) return true;
+    return !!pos.teamId && unitsWithRole(a, 'TEAM_LEADER').includes(pos.teamId);
+  }
+
+  private async assertCanManage(a: CompanyActor, userId: string) {
+    if (!(await this.canManage(a, userId))) throw new ForbiddenException('You can only set targets for your own salesmen');
+  }
 
   @Get('rules')
   rules(@CurrentActor() a: CompanyActor) {
@@ -37,25 +56,31 @@ export class SettingsController {
   @Roles('GM')
   @Put('rules')
   update(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(rulesSchema)) b: z.infer<typeof rulesSchema>) {
-    return this.settings.updateRules(a.companyId, a.userId, b);
+    return this.settings.updateRules(a.companyId, a.userId, resolveRules(b));
   }
 
   @Roles('GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER')
   @Get('targets')
-  targets(@CurrentActor() a: CompanyActor) {
-    return this.settings.personalTargets(a.companyId);
+  async targets(@CurrentActor() a: CompanyActor) {
+    const all = await this.settings.personalTargets(a.companyId);
+    if (hasRole(a, 'CEO', 'GM', 'DIRECTOR')) return all;
+    const mine = [];
+    for (const t of all) if (await this.canManage(a, t.userId)) mine.push(t);
+    return mine;
   }
 
   @Roles('GM', 'SALES_MANAGER', 'TEAM_LEADER')
   @Put('targets')
   async setTarget(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(targetSchema)) b: z.infer<typeof targetSchema>) {
+    await this.assertCanManage(a, b.userId);
     await this.settings.setPersonalTarget(a.companyId, b);
     return { ok: true };
   }
 
   @Roles('GM', 'SALES_MANAGER', 'TEAM_LEADER')
   @Delete('targets/:userId')
-  async removeTarget(@CurrentActor() a: CompanyActor, @Param('userId') userId: string) {
+  async removeTarget(@CurrentActor() a: CompanyActor, @Param('userId', ParseUUIDPipe) userId: string) {
+    await this.assertCanManage(a, userId);
     await this.settings.removePersonalTarget(a.companyId, userId);
     return { ok: true };
   }

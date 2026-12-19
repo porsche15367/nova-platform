@@ -14,7 +14,7 @@ describe('rules', () => {
   it('fills missing keys from defaults', () => {
     const r = resolveRules({ clockMinutes: 10, autoSwitch: { sameTeam: { enabled: true } } as never });
     expect(r.clockMinutes).toBe(10);
-    expect(r.autoSwitch.sameTeam).toEqual({ enabled: true, afterMinutes: 0 });
+    expect(r.autoSwitch.sameTeam).toEqual({ enabled: true, afterMinutes: 0, maxSalesmen: 1 });
     expect(r.autoSwitch.otherUnit.enabled).toBe(false);
     expect(r.targets).toEqual({ interestedPerDay: 10, meetingsPerWeek: 5 });
   });

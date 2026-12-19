@@ -75,7 +75,8 @@ export class ActionForm {
   protected readonly i = inject(I18n);
   private readonly registry = inject(QueryRegistry);
   readonly lead = input.required<LeadSummary>();
-  readonly saved = output<void>();
+  /** Fires with a confirmation the page shows, since this form goes away when the lead leaves the list. */
+  readonly saved = output<string>();
   protected readonly actions = LEAD_ACTIONS;
   protected readonly action = signal<LeadAction | null>(null);
   protected readonly date = signal('');
@@ -125,12 +126,16 @@ export class ActionForm {
         deal: this.isDeal() ? { unit: this.unit(), value: this.amount() } : null,
         contractAttachmentIds: this.isDeal() ? this.pages().filter(Boolean).map((p) => p!.id) : undefined,
       });
-      this.msg.set({ tone: 'success', text: this.i.t('leads.saved') });
+      const done = this.i.t(this.isDeal() ? 'leads.savedDeal' : 'leads.savedFor', {
+        action: this.i.t('actions.' + action),
+        client: this.lead().client.name,
+      });
+      this.msg.set({ tone: 'success', text: done });
       this.action.set(null);
       this.note.set('');
       this.pages.set(Array(CONTRACT_PAGES_REQUIRED).fill(null));
       this.registry.invalidate('leads', 'counts', 'perf', 'lead');
-      this.saved.emit();
+      this.saved.emit(done);
     } catch (e) {
       this.msg.set({ tone: 'error', text: errorMessage(e) });
     } finally {

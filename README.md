@@ -25,16 +25,24 @@ Every business table carries `company_id`; a company bought by an outside client
 
 1. **Operations** checks the client's phone first. One client per phone number per company; an existing
    client gets a new *request* (lead), and Operations can send it to the salesman who already handles them.
-2. The lead passes **every level**: Operations → sales manager → team leader → salesman. Each hand-off
-   restarts the **response clock** (15 minutes by default) for the new holder.
+2. The lead passes **every level**: Operations → sales manager → team leader → salesman. A sales manager
+   can't skip the team leader with a new lead; once it is with a salesman they can switch it to another
+   salesman in their unit. Only the GM, director and CEO move a lead to anyone. A turned-off login can't
+   be handed a lead. Each hand-off restarts the **response clock** (15 minutes by default) for the new holder.
 3. The salesman records one of 7 outcomes: Call back (needs a date and time), Interested, Meeting,
    Not interested, Not reachable, Reservation/EOI, Done deal. Reservation and Done deal need the
-   **first 5 pages of the developer contract** and go to **Finance**.
+   **first 5 pages of the developer contract** and go to **Finance**. Targets count clients, not clicks:
+   one lead counts once per outcome per day (a meeting once per week). A callback with no new action
+   within the clock minutes after its time counts as missed: the salesman, team leader, sales manager
+   and GM are told.
 4. If the clock runs out, the holder and everyone above them that the rules name (team leader, sales
    manager, director, GM, optionally CEO) get an alert with the client, request, holder, team and sales
    manager. A lead left in Operations always reaches the GM.
 5. **Auto-switch** (off by default, per company): another salesman in the same team → another team
-   under the same sales manager → another sales manager. Each step is logged as automatic.
+   under the same sales manager → another sales manager. Each move picks someone **at random** who hasn't
+   had the lead. The team step tries `maxSalesmen` teammates (1 by default) before another team; if no
+   later step is on, it goes through the whole team. Each move is logged as automatic; if nobody is left,
+   that is logged too and the managers are told to move it by hand.
 6. **Cold calls** sit in their own tab and are off the clock unless the rules turn it on.
 7. Everything is written to `lead_events`, an append-only history the database refuses to edit or
    delete. Salesmen never see it; everyone above them does.

@@ -7,7 +7,7 @@ import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
 import type { Db } from '../src/database/db';
-import { leads } from '../src/database/schema';
+import { leadActions, leads } from '../src/database/schema';
 import { EscalationService } from '../src/leads/escalation.service';
 import { SettingsService } from '../src/settings/settings.service';
 import { ClockService } from '../src/clock/clock.service';
@@ -382,6 +382,72 @@ describe('people admin', () => {
     const ceo = await as('ceo@nova.test');
     const other = await ceo.get('/api/org/tree').query({ companyId: seed.otherCompanyId }).expect(200);
     expect(other.body.units.some((u: { id: string }) => u.id === seed.units.otherCompanySales)).toBe(true);
+  });
+});
+
+describe('auto-switch tries and missed callbacks', () => {
+  const expireNow = async (id: string) => {
+    await db.update(leads).set({ clockDeadline: new Date(Date.now() - 1000) }).where(sql`${leads.id} = ${id}`);
+    const [l] = await db.select().from(leads).where(sql`${leads.id} = ${id}`);
+    expect(await app.get(EscalationService).expire(id, l.clockSeq)).toBe('expired');
+    return l.clockSeq;
+  };
+  const planned = async (id: string, seq: number, level: number) =>
+    !!(await app.get(ClockService).queue.getJob(jobId.autoSwitch(id, seq, level)));
+
+  it('tries as many teammates as the rules say before going to another team', async () => {
+    const settings = app.get(SettingsService);
+    await settings.updateRules(seed.companyId, seed.users['gm@nova.test'], {
+      ...DEFAULT_RULES,
+      autoSwitch: {
+        sameTeam: { enabled: true, afterMinutes: 0, maxSalesmen: 2 },
+        sameUnit: { enabled: true, afterMinutes: 0 },
+        otherUnit: { enabled: false, afterMinutes: 0 },
+      },
+    });
+    try {
+      const esc = app.get(EscalationService);
+      const id = await newLead('01055550001', 'Tries Test');
+      await routeDown(id);
+      let seq = await expireNow(id);
+      expect(await planned(id, seq, 1)).toBe(true);
+      expect(await esc.autoSwitch(id, seq, 1)).toBe('switched');
+      seq = await expireNow(id); // first teammate idle: a second teammate is next
+      expect(await planned(id, seq, 1)).toBe(true);
+      expect(await planned(id, seq, 2)).toBe(false);
+      expect(await esc.autoSwitch(id, seq, 1)).toBe('switched');
+      const [l] = await db.select().from(leads).where(sql`${leads.id} = ${id}`);
+      expect(l.stage).toBe('SALESMAN');
+      expect(l.teamId).toBe(seed.units.team3);
+      seq = await expireNow(id); // two teammates tried: now another team
+      expect(await planned(id, seq, 1)).toBe(false);
+      expect(await planned(id, seq, 2)).toBe(true);
+    } finally {
+      await settings.updateRules(seed.companyId, seed.users['gm@nova.test'], DEFAULT_RULES);
+    }
+  });
+
+  it('tells the salesman, team leader, sales manager and GM when a callback is still open after its time', async () => {
+    const id = await newLead('01055550002', 'Callback Test');
+    await routeDown(id);
+    const callbackAt = new Date(Date.now() + 5 * 60_000).toISOString();
+    await (await as('youssef@nova.test')).post(`/api/leads/${id}/actions`).send({ action: 'CALL_BACK', callbackAt }).expect(201);
+    const [act] = await db.select().from(leadActions).where(sql`${leadActions.leadId} = ${id}`);
+    const esc = app.get(EscalationService);
+    expect(await esc.callbackDue(id, act.id)).toBe('sent');
+    expect(await app.get(ClockService).queue.getJob(jobId.callbackMissed(act.id))).toBeTruthy();
+    expect(await esc.callbackMissed(id, act.id)).toBe('sent');
+    const missed = async (email: string) =>
+      (await (await as(email)).get('/api/notifications?limit=200').expect(200)).body.items.filter(
+        (n: { type: string; leadId: string }) => n.type === 'CALLBACK_MISSED' && n.leadId === id,
+      ).length;
+    for (const email of ['youssef@nova.test', 'mahmoud@nova.test', 'omar@nova.test', 'gm@nova.test']) expect(await missed(email), email).toBe(1);
+    expect(await missed('karim@nova.test')).toBe(0);
+    const h = await (await as('gm@nova.test')).get(`/api/leads/${id}`).expect(200);
+    expect(h.body.history.at(-1).type).toBe('CALLBACK_MISSED');
+    // Once the salesman acts, a late job does nothing.
+    await (await as('youssef@nova.test')).post(`/api/leads/${id}/actions`).send({ action: 'INTERESTED' }).expect(201);
+    expect(await esc.callbackMissed(id, act.id)).toBe('stale');
   });
 });
 
