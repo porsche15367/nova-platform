@@ -1,0 +1,212 @@
+import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { api, query } from '../core/api';
+import { I18n } from '../core/i18n';
+import { Live, notificationText } from '../core/live';
+import { switchLocale, switchTheme } from '../core/prefs';
+import { Session, type AnyRole } from '../core/session';
+import { Icon, Logo, type IconName } from './icons';
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: IconName;
+  roles: AnyRole[];
+  badge?: 'callbacks' | 'alerts';
+}
+
+const NAV: NavItem[] = [
+  { href: '/group', label: 'nav.group', icon: 'globe', roles: ['CEO'] },
+  { href: '/insights', label: 'nav.insights', icon: 'chart', roles: ['CEO', 'GM', 'DIRECTOR'] },
+  { href: '/unit', label: 'nav.unit', icon: 'chart', roles: ['SALES_MANAGER'] },
+  { href: '/team', label: 'nav.team', icon: 'chart', roles: ['TEAM_LEADER'] },
+  { href: '/intake', label: 'nav.intake', icon: 'inbox', roles: ['OPERATIONS', 'GM', 'ADMIN'] },
+  { href: '/leads', label: 'nav.myLeads', icon: 'users', roles: ['SALESMAN'] },
+  { href: '/callbacks', label: 'nav.callbacks', icon: 'calendar', roles: ['SALESMAN'], badge: 'callbacks' },
+  { href: '/my-deals', label: 'nav.myDeals', icon: 'building', roles: ['SALESMAN'] },
+  { href: '/performance', label: 'nav.myPerformance', icon: 'chart', roles: ['SALESMAN'] },
+  { href: '/all-leads', label: 'nav.allLeads', icon: 'list', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN'] },
+  { href: '/deals', label: 'nav.deals', icon: 'wallet', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE'] },
+  { href: '/alerts', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'ADMIN'], badge: 'alerts' },
+  { href: '/rules', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
+  { href: '/admin', label: 'nav.admin', icon: 'org', roles: ['CEO', 'GM', 'ADMIN'] },
+];
+
+/** Live alerts pop up at the bottom of the screen as they arrive, and stay in the Alerts page. */
+@Component({
+  selector: 'nv-toasts',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink],
+  template: `
+    @if (live.toasts().length) {
+      <div aria-live="polite" class="fixed end-4 bottom-4 z-50 flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2">
+        @for (n of live.toasts(); track n.id) {
+          @let text = words(n);
+          <div role="status" class="rounded-[14px] border bg-surface p-4 shadow-lg" [class]="n.type === 'CLOCK_EXPIRED' ? 'border-urgent' : 'border-line'">
+            <div class="font-semibold" [class.text-urgent]="n.type === 'CLOCK_EXPIRED'">{{ text.title }}</div>
+            <div class="text-[13px] text-ink-muted">{{ text.body }}</div>
+            <div class="mt-2 flex gap-3 text-[13px] font-semibold">
+              @if (n.leadId) {
+                <a [routerLink]="manager() ? ['/lead', n.leadId] : ['/leads']" class="text-action">{{ manager() ? i.t('common.seeHistory') : i.t('common.open') }}</a>
+              }
+              <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-semibold text-ink-muted" (click)="live.dismiss(n.id)">{{ i.t('common.close') }}</button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  `,
+})
+export class Toasts {
+  protected readonly i = inject(I18n);
+  protected readonly live = inject(Live);
+  private readonly s = inject(Session);
+  protected readonly manager = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
+  protected words = (n: Parameters<typeof notificationText>[1]) => notificationText(this.i, n);
+}
+
+@Component({
+  selector: 'nv-shell',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, Icon, Logo, Toasts],
+  template: `
+    <div class="flex min-h-screen flex-wrap items-stretch">
+      <aside class="flex max-w-[248px] flex-[1_1_220px] flex-col gap-6 border-e border-line bg-surface px-3 py-5 max-md:max-w-none max-md:flex-[1_1_100%] max-md:border-e-0 max-md:border-b max-md:py-3">
+        <div class="px-2">
+          <div class="flex items-center gap-2">
+            <nv-logo />
+            <span class="text-xl font-bold">{{ i.t('app.name') }}</span>
+          </div>
+          @if ((companies.data()?.length ?? 0) > 1) {
+            <select [attr.aria-label]="i.t('common.company')" class="mt-1 w-full rounded border-0 bg-transparent p-0 text-xs text-ink-muted" (change)="switchCompany($event)">
+              @for (c of companies.data(); track c.id) {
+                <option [value]="c.id" [selected]="c.id === s.me()?.activeCompanyId">{{ c.name }}</option>
+              }
+            </select>
+          } @else {
+            <div class="mt-1 text-xs leading-4 text-ink-muted">{{ s.companyName() }}</div>
+          }
+        </div>
+        <nav aria-label="Main" class="flex flex-col gap-1 max-md:flex-row max-md:flex-wrap">
+          @for (n of items(); track n.href) {
+            <a
+              [routerLink]="n.href"
+              routerLinkActive="bg-action-soft font-semibold text-action! hover:bg-action-soft!"
+              ariaCurrentWhenActive="page"
+              class="flex h-10 items-center gap-3 rounded-lg px-3 font-medium text-ink-muted no-underline hover:bg-sunken hover:text-ink"
+            >
+              <nv-icon [name]="n.icon" />
+              {{ i.t(n.label) }}
+              @if (badge(n); as b) {
+                <span class="ms-auto rounded-full px-2 text-xs font-semibold" [class]="n.badge === 'alerts' ? 'bg-urgent text-urgent-ink' : 'bg-clock-soft text-clock-ink'">{{ b }}</span>
+              }
+            </a>
+          }
+        </nav>
+      </aside>
+      <div class="flex min-w-0 flex-[999_1_560px] flex-col">
+        <div class="flex flex-wrap items-center justify-end gap-2 px-8 pt-5 max-sm:px-4">
+          <button
+            type="button"
+            (click)="toggleLocale()"
+            [attr.aria-label]="i.locale === 'en' ? 'Switch to Arabic' : 'التبديل إلى الإنجليزية'"
+            class="h-10 cursor-pointer rounded-lg border border-line-strong bg-surface px-3 text-ink"
+          >
+            {{ i.locale === 'en' ? i.t('common.arabic') : i.t('common.english') }}
+          </button>
+          <button
+            type="button"
+            [attr.aria-label]="dark() ? i.t('common.lightMode') : i.t('common.darkMode')"
+            class="grid h-10 w-10 cursor-pointer place-items-center rounded-lg border border-line-strong bg-surface text-ink"
+            (click)="toggleTheme()"
+          >
+            <nv-icon [name]="dark() ? 'sun' : 'moon'" />
+          </button>
+          <a
+            routerLink="/alerts"
+            [attr.aria-label]="i.t('common.notifications') + ', ' + i.t('common.unread', { n: unread() })"
+            class="relative grid h-10 w-10 place-items-center rounded-lg border border-line-strong bg-surface text-ink"
+          >
+            <nv-icon name="bell" />
+            @if (unread()) {
+              <span class="absolute -end-1.5 -top-1.5 min-w-5 rounded-full bg-urgent px-1 text-center text-xs leading-5 font-semibold text-urgent-ink">{{ unread() }}</span>
+            }
+          </a>
+          <div class="ms-2 flex items-center gap-2">
+            <span aria-hidden="true" class="grid h-9 w-9 place-items-center rounded-full bg-action-soft text-[13px] font-semibold text-action">{{ initials() }}</span>
+            <span class="leading-tight">
+              <span class="block font-semibold">{{ s.me()?.name }}</span>
+              <span class="block text-xs text-ink-muted">{{ roleLine() }}</span>
+            </span>
+          </div>
+          <button
+            type="button"
+            [attr.aria-label]="i.t('common.signOut')"
+            [title]="i.t('common.signOut')"
+            class="grid h-10 w-10 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ink-muted hover:bg-sunken"
+            (click)="signOut()"
+          >
+            <nv-icon name="logout" />
+          </button>
+        </div>
+        <main class="flex min-w-0 flex-col gap-6 px-8 pt-4 pb-10 max-sm:px-4">
+          <router-outlet />
+        </main>
+        <nv-toasts />
+      </div>
+    </div>
+  `,
+})
+export class Shell implements OnInit, OnDestroy {
+  protected readonly i = inject(I18n);
+  protected readonly s = inject(Session);
+  private readonly live = inject(Live);
+  protected readonly notes = query(() => ['notifications', 'count'], () => api.notifications.list({ limit: 1 }), { refreshMs: 60_000 });
+  protected readonly counts = query(() => (this.s.has('SALESMAN') ? ['counts'] : null), () => api.leads.counts());
+  protected readonly companies = query(() => ['companies'], () => api.org.companies());
+  protected readonly items = computed(() => NAV.filter((n) => n.roles.some((r) => this.s.roles().has(r))));
+  protected readonly unread = computed(() => this.notes.data()?.unread ?? 0);
+  protected readonly dark = signal(document.documentElement.classList.contains('dark'));
+  protected readonly initials = computed(() =>
+    (this.s.me()?.name ?? '')
+      .split(' ')
+      .map((p) => p[0])
+      .slice(0, 2)
+      .join(''),
+  );
+  protected readonly roleLine = computed(() => {
+    const role = this.i.t(`roles.${this.s.primaryRole()}`);
+    const unit = this.s.unitName();
+    const extra = unit && this.s.primaryRole() !== 'CEO' && unit !== role && unit !== this.s.companyName() ? `, ${unit}` : '';
+    return role + extra;
+  });
+
+  ngOnInit() {
+    this.live.connect();
+  }
+  ngOnDestroy() {
+    this.live.disconnect();
+  }
+
+  protected badge(n: NavItem): number | undefined {
+    if (n.badge === 'callbacks') return this.counts.data()?.callbacks || undefined;
+    if (n.badge === 'alerts') return this.unread() || undefined;
+    return undefined;
+  }
+  protected toggleLocale() {
+    void switchLocale(this.i.locale === 'en' ? 'ar' : 'en');
+  }
+  protected toggleTheme() {
+    const next = this.dark() ? 'light' : 'dark';
+    this.dark.set(next === 'dark');
+    void switchTheme(next);
+  }
+  protected async switchCompany(ev: Event) {
+    await api.auth.switchCompany((ev.target as HTMLSelectElement).value);
+    window.location.href = '/';
+  }
+  protected async signOut() {
+    await api.auth.logout().catch(() => undefined);
+    window.location.href = '/login';
+  }
+}

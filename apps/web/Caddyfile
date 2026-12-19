@@ -1,0 +1,43 @@
+# Serves the Angular build and forwards /api (and the Socket.IO connection under it) to the API
+# over Railway's private network, so the browser only ever talks to one origin: first-party
+# cookies, no CORS.
+#
+# Env:
+#   PORT     set by Railway
+#   API_URL  e.g. http://${{api.RAILWAY_PRIVATE_DOMAIN}}:4000 (Railway reference variable)
+
+{
+	admin off
+	auto_https off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+:{$PORT:8080} {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy {$API_URL:http://localhost:4000}
+	}
+
+	handle {
+		root * {$WEB_ROOT:/srv}
+
+		# Every JS, CSS and font file is content-hashed by the Angular build: cache forever.
+		@hashed path *.js *.css /media/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@other not path *.js *.css /media/*
+		header @other Cache-Control "no-cache"
+
+		header {
+			X-Content-Type-Options nosniff
+			Referrer-Policy strict-origin-when-cross-origin
+			X-Frame-Options DENY
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		}
+
+		try_files {path} /index.html
+		file_server
+	}
+}
