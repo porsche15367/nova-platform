@@ -1,0 +1,22 @@
+{
+  "name": "nova-platform",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:generate": "pnpm --filter @nova/api db:generate",
+    "db:migrate": "pnpm --filter @nova/api db:migrate",
+    "db:seed": "pnpm --filter @nova/api db:seed",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "turbo": "^2.11.17",
+    "typescript": "~5.9.3"
+  }
+}

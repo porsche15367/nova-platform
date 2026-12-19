@@ -1,0 +1,150 @@
+import type {
+  AssignableTarget,
+  CompanyRules,
+  CreateLeadInput,
+  Dashboard,
+  DealItem,
+  DuplicateCheck,
+  FinanceStatus,
+  LeadDetail,
+  LeadKind,
+  LeadStage,
+  LeadStatus,
+  LeadSummary,
+  Me,
+  NotificationItem,
+  PerformanceRow,
+  RecordActionInput,
+} from '@nova/shared';
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public body: unknown,
+  ) {
+    super(message);
+  }
+}
+
+export interface ClientOptions {
+  /** e.g. '/api' in the browser, 'https://api.example.com/api' on mobile. */
+  baseUrl: string;
+  /** Bearer token for the mobile app. The web app uses the session cookie instead. */
+  getToken?: () => string | null | Promise<string | null>;
+  fetch?: typeof fetch;
+}
+
+type Query = Record<string, string | number | boolean | undefined | null>;
+
+/** One typed client for the web and mobile apps, so request and response shapes never drift. */
+export function createApiClient(opts: ClientOptions) {
+  const f = opts.fetch ?? fetch;
+
+  async function call<T>(method: string, path: string, body?: unknown, query?: Query): Promise<T> {
+    const qs = query
+      ? '?' +
+        Object.entries(query)
+          .filter(([, v]) => v !== undefined && v !== null && v !== '')
+          .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+          .join('&')
+      : '';
+    const headers: Record<string, string> = {};
+    const token = await opts.getToken?.();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+    if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
+    const res = await f(opts.baseUrl + path + qs, {
+      method,
+      headers,
+      credentials: 'include',
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : undefined;
+    if (!res.ok) {
+      const msg = (data && (Array.isArray(data.message) ? data.message.join(', ') : data.message)) || res.statusText;
+      throw new ApiError(res.status, msg, data);
+    }
+    return data as T;
+  }
+
+  return {
+    auth: {
+      login: (email: string, password: string) => call<{ ok: true; token?: string }>('POST', '/auth/login', { email, password }),
+      logout: () => call('POST', '/auth/logout'),
+      me: () => call<Me>('GET', '/auth/me'),
+      switchCompany: (companyId: string) => call('PUT', '/auth/company', { companyId }),
+      preferences: (p: { locale?: 'en' | 'ar'; theme?: 'light' | 'dark' | 'system' }) => call('PUT', '/auth/preferences', p),
+    },
+    leads: {
+      list: (q: {
+        view?: 'mine' | 'waiting' | 'all' | 'callbacks' | 'overdue';
+        kind?: LeadKind;
+        status?: LeadStatus;
+        stage?: LeadStage;
+        q?: string;
+        teamId?: string;
+        salesUnitId?: string;
+        limit?: number;
+        offset?: number;
+      }) => call<LeadSummary[]>('GET', '/leads', undefined, q),
+      counts: () => call<{ fresh: number; cold: number; callbacks: number }>('GET', '/leads/counts'),
+      checkPhone: (phone: string) => call<DuplicateCheck>('GET', '/leads/check-phone', undefined, { phone }),
+      create: (input: CreateLeadInput) => call<{ id: string; existingClient: boolean }>('POST', '/leads', input),
+      bulk: (rows: CreateLeadInput[]) =>
+        call<Array<{ row: number; id?: string; error?: string }>>('POST', '/leads/bulk', { rows }),
+      get: (id: string) => call<LeadDetail>('GET', `/leads/${id}`),
+      targets: (id: string) => call<AssignableTarget[]>('GET', `/leads/${id}/targets`),
+      assign: (id: string, toUserId: string, reason?: string) => call('POST', `/leads/${id}/assign`, { toUserId, reason }),
+      recycle: (id: string, toUserId: string, reason?: string) => call('POST', `/leads/${id}/recycle`, { toUserId, reason }),
+      action: (id: string, input: RecordActionInput) => call<{ ok: true; dealId: string | null }>('POST', `/leads/${id}/actions`, input),
+    },
+    attachments: {
+      upload: (file: Blob, name: string) => {
+        const fd = new FormData();
+        fd.append('file', file, name);
+        return call<{ id: string; fileName: string }>('POST', '/attachments', fd);
+      },
+      url: (id: string) => call<{ url: string }>('GET', `/attachments/${id}/url`),
+    },
+    deals: {
+      list: (q: { mine?: boolean; status?: FinanceStatus } = {}) => call<DealItem[]>('GET', '/deals', undefined, q),
+      setStatus: (id: string, status: FinanceStatus) => call('PUT', `/deals/${id}/status`, { status }),
+    },
+    performance: {
+      me: () => call<PerformanceRow & { teamRank: number | null; teamSize: number }>('GET', '/performance/me'),
+      dashboard: (scope: 'TEAM' | 'SALES_UNIT' | 'COMPANY', id?: string) =>
+        call<Dashboard>('GET', '/performance/dashboard', undefined, { scope, id }),
+      group: () =>
+        call<Array<PerformanceRow & { deals: Dashboard['deals']; leadsThisMonth: number }>>('GET', '/performance/group'),
+    },
+    notifications: {
+      list: (q: { unread?: boolean; limit?: number } = {}) =>
+        call<{ items: NotificationItem[]; unread: number }>('GET', '/notifications', undefined, q),
+      read: (ids: string[] | 'all') => call('POST', '/notifications/read', { ids }),
+    },
+    settings: {
+      rules: () => call<CompanyRules>('GET', '/settings/rules'),
+      updateRules: (r: CompanyRules) => call<CompanyRules>('PUT', '/settings/rules', r),
+      targets: () =>
+        call<Array<{ id: string; userId: string; name: string; interestedPerDay: number; meetingsPerWeek: number; reason: string | null }>>(
+          'GET',
+          '/settings/targets',
+        ),
+      setTarget: (t: { userId: string; interestedPerDay: number; meetingsPerWeek: number; reason?: string | null }) =>
+        call('PUT', '/settings/targets', t),
+      removeTarget: (userId: string) => call('DELETE', `/settings/targets/${userId}`),
+    },
+    org: {
+      companies: () => call<Array<{ id: string; name: string; slug: string }>>('GET', '/org/companies'),
+      tree: () =>
+        call<{
+          units: Array<{ id: string; parentId: string | null; kind: string; name: string }>;
+          people: Array<{ membershipId: string; userId: string; name: string; email: string; role: string; orgUnitId: string; isActive: boolean }>;
+        }>('GET', '/org/tree'),
+    },
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;

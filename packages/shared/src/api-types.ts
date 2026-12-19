@@ -1,0 +1,186 @@
+import type {
+  AssignmentMode,
+  DealKind,
+  FinanceStatus,
+  LeadAction,
+  LeadEventType,
+  LeadKind,
+  LeadSource,
+  LeadStage,
+  LeadStatus,
+  PropertyType,
+} from './leads';
+import type { GroupRole, Role } from './roles';
+import type { CompanyRules } from './settings';
+import type { PerformanceCounts, Target } from './performance';
+
+export interface Me {
+  id: string;
+  name: string;
+  email: string;
+  locale: 'en' | 'ar';
+  theme: 'light' | 'dark' | 'system';
+  groupRole: GroupRole | null;
+  activeCompanyId: string | null;
+  memberships: Array<{
+    id: string;
+    companyId: string;
+    companyName: string;
+    orgUnitId: string;
+    orgUnitName: string;
+    role: Role;
+  }>;
+}
+
+export interface PersonRef {
+  id: string;
+  name: string;
+}
+
+export interface LeadSummary {
+  id: string;
+  kind: LeadKind;
+  status: LeadStatus;
+  stage: LeadStage;
+  client: { id: string; name: string; phone: string };
+  propertyType: PropertyType | null;
+  rooms: number | null;
+  bathrooms: number | null;
+  budgetMin: number | null;
+  budgetMax: number | null;
+  source: LeadSource;
+  project: string | null;
+  developer: string | null;
+  note: string | null;
+  holder: PersonRef | null;
+  salesManager: PersonRef | null;
+  teamLeader: PersonRef | null;
+  salesman: PersonRef | null;
+  team: PersonRef | null;
+  assignedAt: string | null;
+  clockDeadline: string | null;
+  clockExpiredAt: string | null;
+  callbackAt: string | null;
+  lastActionAt: string | null;
+  createdAt: string;
+}
+
+export interface LeadEvent {
+  id: string;
+  type: LeadEventType;
+  actor: PersonRef | null;
+  data: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface LeadDetail extends LeadSummary {
+  /** Only for roles allowed to see history. Salesmen get their own last action only. */
+  history: LeadEvent[] | null;
+  lastOwnAction: { action: LeadAction; note: string | null; createdAt: string } | null;
+  otherRequests: Array<{ id: string; propertyType: PropertyType | null; status: LeadStatus; holder: PersonRef | null }>;
+}
+
+export interface DuplicateCheck {
+  client: { id: string; name: string; phone: string } | null;
+  /** All of this client's requests, newest first, with who handles each. */
+  requests: Array<{
+    id: string;
+    propertyType: PropertyType | null;
+    project: string | null;
+    status: LeadStatus;
+    salesman: PersonRef | null;
+    team: PersonRef | null;
+    salesManager: PersonRef | null;
+  }>;
+}
+
+export interface CreateLeadInput {
+  phone: string;
+  clientName: string;
+  kind?: LeadKind;
+  source: LeadSource;
+  propertyType?: PropertyType | null;
+  rooms?: number | null;
+  bathrooms?: number | null;
+  project?: string | null;
+  developer?: string | null;
+  budgetMin?: number | null;
+  budgetMax?: number | null;
+  note?: string | null;
+  /** Send straight to the salesman who already handles this client. */
+  sendToSalesmanId?: string | null;
+}
+
+export interface RecordActionInput {
+  action: LeadAction;
+  note?: string | null;
+  callbackAt?: string | null;
+  deal?: { unit: string; value: number; project?: string | null; developer?: string | null } | null;
+  contractAttachmentIds?: string[];
+}
+
+export interface AssignInput {
+  toUserId: string;
+  reason?: string | null;
+}
+
+export interface NotificationItem {
+  id: string;
+  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED';
+  title: string;
+  body: string;
+  leadId: string | null;
+  data: Record<string, unknown>;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface DealItem {
+  id: string;
+  kind: DealKind;
+  leadId: string;
+  client: { id: string; name: string; phone: string };
+  salesman: PersonRef;
+  team: PersonRef | null;
+  unit: string;
+  project: string | null;
+  developer: string | null;
+  value: number;
+  financeStatus: FinanceStatus;
+  contractPages: Array<{ id: string; pageNo: number; fileName: string }>;
+  createdAt: string;
+}
+
+export interface PerformanceRow {
+  id: string;
+  name: string;
+  kind: 'SALESMAN' | 'TEAM' | 'SALES_UNIT' | 'COMPANY';
+  headcount: number;
+  today: PerformanceCounts;
+  week: PerformanceCounts;
+  month: PerformanceCounts;
+  target: Target;
+  openFresh: number;
+  overdue: number;
+  avgResponseMinutes: number | null;
+}
+
+export interface Dashboard {
+  scope: { kind: 'SALESMAN' | 'TEAM' | 'SALES_UNIT' | 'COMPANY' | 'GROUP'; id: string; name: string };
+  totals: PerformanceRow;
+  rows: PerformanceRow[];
+  funnel: Record<LeadStatus, number>;
+  bySource: Array<{ source: LeadSource; leads: number; interested: number; deals: number }>;
+  overdueLeads: LeadSummary[];
+  deals: { reservations: number; doneDeals: number; value: number };
+}
+
+export interface AssignableTarget {
+  id: string;
+  name: string;
+  role: Role;
+  teamName: string | null;
+  openFresh: number;
+}
+
+export type { CompanyRules, AssignmentMode };

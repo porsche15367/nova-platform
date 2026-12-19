@@ -1,0 +1,12 @@
+packages:
+  - apps/api
+  - apps/web
+  - packages/*
+# apps/mobile joins the workspace when the mobile app work starts.
+onlyBuiltDependencies:
+  - "@nestjs/core"
+  - "@swc/core"
+  - "@node-rs/argon2"
+  - esbuild
+  - sharp
+  - msgpackr-extract
