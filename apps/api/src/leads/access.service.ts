@@ -1,0 +1,66 @@
+import { Injectable } from '@nestjs/common';
+import { and, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { canSeeLeadHistory } from '@nova/shared';
+import { deals, leads } from '../database/schema';
+import { hasRole, isCompanyWide, unitsWithRole, type Actor } from '../auth/actor';
+import type { CompanyActor } from '../auth/decorators';
+
+type LeadRow = typeof leads.$inferSelect;
+type DealRow = typeof deals.$inferSelect;
+
+/**
+ * Access follows the org chart, and the server applies it to every query:
+ * - CEO, GM, director, operations and admin see the whole company;
+ * - a sales manager sees their unit; a team leader sees their team;
+ * - a salesman sees only the leads they hold right now.
+ */
+@Injectable()
+export class AccessService {
+  leadScope(a: CompanyActor): SQL {
+    const inCompany = eq(leads.companyId, a.companyId);
+    if (isCompanyWide(a)) return inCompany;
+    const parts: SQL[] = [];
+    const units = unitsWithRole(a, 'SALES_MANAGER');
+    if (units.length) parts.push(inArray(leads.salesUnitId, units));
+    const teams = unitsWithRole(a, 'TEAM_LEADER');
+    if (teams.length) parts.push(inArray(leads.teamId, teams));
+    if (hasRole(a, 'SALESMAN')) parts.push(and(eq(leads.stage, 'SALESMAN'), eq(leads.holderUserId, a.userId))!);
+    if (!parts.length) return sql`false`;
+    return and(inCompany, or(...parts))!;
+  }
+
+  dealScope(a: CompanyActor): SQL {
+    const inCompany = eq(deals.companyId, a.companyId);
+    if (isCompanyWide(a) || hasRole(a, 'FINANCE')) return inCompany;
+    const parts: SQL[] = [];
+    const units = unitsWithRole(a, 'SALES_MANAGER');
+    if (units.length) parts.push(inArray(deals.salesUnitId, units));
+    const teams = unitsWithRole(a, 'TEAM_LEADER');
+    if (teams.length) parts.push(inArray(deals.teamId, teams));
+    if (hasRole(a, 'SALESMAN')) parts.push(eq(deals.salesmanId, a.userId));
+    if (!parts.length) return sql`false`;
+    return and(inCompany, or(...parts))!;
+  }
+
+  canSeeLead(a: CompanyActor, l: LeadRow): boolean {
+    if (l.companyId !== a.companyId) return false;
+    if (isCompanyWide(a)) return true;
+    if (l.salesUnitId && unitsWithRole(a, 'SALES_MANAGER').includes(l.salesUnitId)) return true;
+    if (l.teamId && unitsWithRole(a, 'TEAM_LEADER').includes(l.teamId)) return true;
+    return hasRole(a, 'SALESMAN') && l.stage === 'SALESMAN' && l.holderUserId === a.userId;
+  }
+
+  /** Lead history is for everyone except salesmen (and finance, who only handle deals). */
+  canSeeHistory(a: Actor): boolean {
+    if (a.groupRole === 'CEO') return true;
+    return a.memberships.some((m) => canSeeLeadHistory(m.role));
+  }
+
+  canSeeDeal(a: CompanyActor, d: DealRow): boolean {
+    if (d.companyId !== a.companyId) return false;
+    if (isCompanyWide(a) || hasRole(a, 'FINANCE')) return true;
+    if (d.salesUnitId && unitsWithRole(a, 'SALES_MANAGER').includes(d.salesUnitId)) return true;
+    if (d.teamId && unitsWithRole(a, 'TEAM_LEADER').includes(d.teamId)) return true;
+    return d.salesmanId === a.userId;
+  }
+}

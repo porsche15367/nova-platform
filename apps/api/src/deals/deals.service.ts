@@ -1,0 +1,77 @@
+import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, desc, eq, inArray, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import type { DealItem, FinanceStatus } from '@nova/shared';
+import { DB } from '../common/tokens';
+import type { Db } from '../database/db';
+import { attachments, clients, deals, orgUnits, users } from '../database/schema';
+import { hasRole } from '../auth/actor';
+import type { CompanyActor } from '../auth/decorators';
+import { AccessService } from '../leads/access.service';
+
+const team = alias(orgUnits, 'team');
+
+@Injectable()
+export class DealsService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly access: AccessService,
+  ) {}
+
+  async list(a: CompanyActor, f: { mine?: boolean; status?: FinanceStatus }): Promise<DealItem[]> {
+    const conds: SQL[] = [this.access.dealScope(a)];
+    if (f.mine) conds.push(eq(deals.salesmanId, a.userId));
+    if (f.status) conds.push(eq(deals.financeStatus, f.status));
+    const rows = await this.db
+      .select({
+        d: deals,
+        client: { id: clients.id, name: clients.name, phone: clients.phoneDisplay },
+        salesmanName: users.name,
+        teamName: team.name,
+      })
+      .from(deals)
+      .innerJoin(clients, eq(clients.id, deals.clientId))
+      .innerJoin(users, eq(users.id, deals.salesmanId))
+      .leftJoin(team, eq(team.id, deals.teamId))
+      .where(and(...conds))
+      .orderBy(desc(deals.createdAt))
+      .limit(300);
+    const ids = rows.map((r) => r.d.id);
+    const pages = ids.length
+      ? await this.db
+          .select({ id: attachments.id, ownerId: attachments.ownerId, pageNo: attachments.pageNo, fileName: attachments.fileName })
+          .from(attachments)
+          .where(and(eq(attachments.ownerType, 'deal'), inArray(attachments.ownerId, ids)))
+      : [];
+    return rows.map((r) => ({
+      id: r.d.id,
+      kind: r.d.kind,
+      leadId: r.d.leadId,
+      client: r.client,
+      salesman: { id: r.d.salesmanId, name: r.salesmanName },
+      team: r.d.teamId && r.teamName ? { id: r.d.teamId, name: r.teamName } : null,
+      unit: r.d.unit,
+      project: r.d.project,
+      developer: r.d.developer,
+      value: r.d.value,
+      financeStatus: r.d.financeStatus,
+      contractPages: pages
+        .filter((p) => p.ownerId === r.d.id)
+        .sort((x, y) => (x.pageNo ?? 0) - (y.pageNo ?? 0))
+        .map((p) => ({ id: p.id, pageNo: p.pageNo ?? 0, fileName: p.fileName })),
+      createdAt: r.d.createdAt.toISOString(),
+    }));
+  }
+
+  /** Finance moves a deal through its own steps. The full finance cycle comes with the Finance module. */
+  async setStatus(a: CompanyActor, id: string, status: FinanceStatus) {
+    if (!hasRole(a, 'CEO', 'FINANCE', 'GM')) throw new ForbiddenException();
+    const [d] = await this.db
+      .update(deals)
+      .set({ financeStatus: status })
+      .where(and(eq(deals.id, id), eq(deals.companyId, a.companyId)))
+      .returning({ id: deals.id });
+    if (!d) throw new NotFoundException();
+    return { ok: true };
+  }
+}

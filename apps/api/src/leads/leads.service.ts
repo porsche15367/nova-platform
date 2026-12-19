@@ -1,0 +1,637 @@
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import {
+  CONTRACT_PAGES_REQUIRED,
+  DEAL_ACTIONS,
+  RECYCLABLE_STATUSES,
+  normalizePhone,
+  type AssignableTarget,
+  type CreateLeadInput,
+  type DuplicateCheck,
+  type LeadDetail,
+  type LeadKind,
+  type LeadStage,
+  type LeadStatus,
+  type RecordActionInput,
+  type Role,
+} from '@nova/shared';
+import { DB } from '../common/tokens';
+import type { Db, Tx } from '../database/db';
+import {
+  attachments,
+  clients,
+  deals,
+  leadActions,
+  leadEvents,
+  leads,
+  memberships,
+  orgUnits,
+  users,
+} from '../database/schema';
+import { hasRole, unitsWithRole } from '../auth/actor';
+import type { CompanyActor } from '../auth/decorators';
+import { OrgService } from '../org/org.service';
+import { SettingsService } from '../settings/settings.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { ClockService } from '../clock/clock.service';
+import { PerformanceService } from '../performance/performance.service';
+import { minutesFromNow } from '../common/time';
+import { AccessService } from './access.service';
+import { AssignmentService, type AssignResult } from './assignment.service';
+import { selectLeadSummaries } from './lead-query';
+import { logEvent } from './events';
+
+type LeadRow = typeof leads.$inferSelect;
+
+export interface LeadListFilter {
+  view?: 'mine' | 'waiting' | 'all' | 'callbacks' | 'overdue';
+  kind?: LeadKind;
+  status?: LeadStatus;
+  stage?: LeadStage;
+  q?: string;
+  teamId?: string;
+  salesUnitId?: string;
+  limit?: number;
+  offset?: number;
+}
+
+const STAGE_RANK: Record<LeadStage, number> = { OPERATIONS: 0, SALES_MANAGER: 1, TEAM_LEADER: 2, SALESMAN: 3 };
+const CREATOR_ROLES: Role[] = ['OPERATIONS', 'GM', 'DIRECTOR', 'ADMIN', 'SALES_MANAGER', 'TEAM_LEADER'];
+
+@Injectable()
+export class LeadsService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly access: AccessService,
+    private readonly assignment: AssignmentService,
+    private readonly org: OrgService,
+    private readonly settings: SettingsService,
+    private readonly notify: NotificationsService,
+    private readonly clock: ClockService,
+    private readonly perf: PerformanceService,
+  ) {}
+
+  // ---------- intake ----------
+
+  /** Operations checks the phone first, so the same client is never created twice. */
+  async checkPhone(a: CompanyActor, phone: string): Promise<DuplicateCheck> {
+    const norm = normalizePhone(phone);
+    const [client] = await this.db
+      .select({ id: clients.id, name: clients.name, phone: clients.phoneDisplay })
+      .from(clients)
+      .where(and(eq(clients.companyId, a.companyId), eq(clients.phone, norm)));
+    if (!client) return { client: null, requests: [] };
+    const all = await selectLeadSummaries(this.db, eq(leads.clientId, client.id), {
+      orderBy: desc(leads.createdAt),
+      limit: 20,
+    });
+    return {
+      client,
+      requests: all.map((l) => ({
+        id: l.id,
+        propertyType: l.propertyType,
+        project: l.project,
+        status: l.status,
+        salesman: l.salesman,
+        team: l.team,
+        salesManager: l.salesManager,
+      })),
+    };
+  }
+
+  async create(a: CompanyActor, input: CreateLeadInput) {
+    if (!hasRole(a, 'CEO', ...CREATOR_ROLES)) throw new ForbiddenException('Your role cannot add leads');
+    const phone = normalizePhone(input.phone);
+    if (phone.length < 8) throw new BadRequestException('Phone number looks too short');
+    if (input.budgetMin && input.budgetMax && input.budgetMin > input.budgetMax) {
+      throw new BadRequestException('Budget from is higher than budget to');
+    }
+
+    const result = await this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(clients)
+        .where(and(eq(clients.companyId, a.companyId), eq(clients.phone, phone)));
+      const client =
+        existing ??
+        (
+          await tx
+            .insert(clients)
+            .values({
+              companyId: a.companyId,
+              name: input.clientName.trim(),
+              phone,
+              phoneDisplay: input.phone.trim(),
+              createdBy: a.userId,
+            })
+            .returning()
+        )[0];
+
+      const rules = await this.settings.rules(a.companyId, tx);
+      const kind = input.kind ?? 'FRESH';
+      const timed = kind === 'FRESH' || rules.coldCallsUseClock;
+      const now = new Date();
+      // A sales manager or team leader who adds a lead holds it at their own level; everyone else starts it in Operations.
+      const pos = hasRole(a, 'OPERATIONS', 'GM', 'DIRECTOR', 'ADMIN', 'CEO') ? null : await this.org.position(a.companyId, a.userId, tx);
+      const stage: LeadStage = pos?.role === 'SALES_MANAGER' ? 'SALES_MANAGER' : pos?.role === 'TEAM_LEADER' ? 'TEAM_LEADER' : 'OPERATIONS';
+      const [lead] = await tx
+        .insert(leads)
+        .values({
+          companyId: a.companyId,
+          clientId: client.id,
+          kind,
+          source: input.source,
+          project: input.project ?? null,
+          developer: input.developer ?? null,
+          propertyType: input.propertyType ?? null,
+          rooms: input.rooms ?? null,
+          bathrooms: input.bathrooms ?? null,
+          budgetMin: input.budgetMin ?? null,
+          budgetMax: input.budgetMax ?? null,
+          note: input.note ?? null,
+          stage,
+          holderUserId: a.userId,
+          salesUnitId: stage === 'OPERATIONS' ? null : pos!.salesUnitId,
+          salesManagerId: stage === 'OPERATIONS' ? null : pos!.salesManagerId,
+          teamId: stage === 'TEAM_LEADER' ? pos!.teamId : null,
+          teamLeaderId: stage === 'TEAM_LEADER' ? a.userId : null,
+          assignedAt: now,
+          clockDeadline: timed ? minutesFromNow(rules.clockMinutes, now) : null,
+          clockSeq: 1,
+          createdBy: a.userId,
+        })
+        .returning();
+      await logEvent(tx, {
+        companyId: a.companyId,
+        leadId: lead.id,
+        type: 'CREATED',
+        actorUserId: a.userId,
+        data: { existingClient: !!existing, kind, source: input.source, stage, holderUserId: a.userId },
+      });
+
+      let routed: AssignResult | null = null;
+      if (input.sendToSalesmanId) {
+        routed = await this.routeToExistingSalesman(tx, a, lead, client.id, input.sendToSalesmanId);
+      }
+      return { lead: routed?.lead ?? lead, routed, existingClient: !!existing };
+    });
+
+    if (result.routed) await this.afterAssign(result.routed, a.userId);
+    else if (result.lead.clockDeadline) await this.clock.scheduleExpiry(result.lead.id, result.lead.clockSeq, result.lead.clockDeadline);
+    return { id: result.lead.id, existingClient: result.existingClient };
+  }
+
+  async createMany(a: CompanyActor, rows: CreateLeadInput[]) {
+    const out: Array<{ row: number; id?: string; error?: string }> = [];
+    for (const [i, r] of rows.entries()) {
+      try {
+        const { id } = await this.create(a, r);
+        out.push({ row: i + 1, id });
+      } catch (e) {
+        out.push({ row: i + 1, error: (e as Error).message });
+      }
+    }
+    return out;
+  }
+
+  private async routeToExistingSalesman(tx: Tx, a: CompanyActor, lead: LeadRow, clientId: string, salesmanId: string) {
+    const [handles] = await tx
+      .select({ id: leads.id })
+      .from(leads)
+      .where(and(eq(leads.clientId, clientId), eq(leads.salesmanId, salesmanId), ne(leads.id, lead.id)));
+    if (!handles) throw new BadRequestException('That salesman does not handle this client');
+    return this.assignment.assign(tx, lead, salesmanId, {
+      mode: 'ROUTE',
+      byUserId: a.userId,
+      reason: 'Existing client, sent to the salesman who already handles them',
+    });
+  }
+
+  // ---------- reading ----------
+
+  async list(a: CompanyActor, f: LeadListFilter) {
+    const conds: (SQL | undefined)[] = [this.access.leadScope(a)];
+    let order: SQL[] = [desc(leads.createdAt)];
+    switch (f.view) {
+      case 'mine':
+        conds.push(eq(leads.holderUserId, a.userId));
+        // Oldest first: whatever is running out of time comes first.
+        order = [sql`${leads.clockDeadline} asc nulls last`, asc(leads.assignedAt)];
+        break;
+      case 'waiting':
+        conds.push(eq(leads.stage, 'OPERATIONS'));
+        order = [asc(leads.createdAt)];
+        break;
+      case 'callbacks':
+        conds.push(eq(leads.holderUserId, a.userId), eq(leads.status, 'CALL_BACK'), isNotNull(leads.callbackAt));
+        order = [asc(leads.callbackAt)];
+        break;
+      case 'overdue':
+        conds.push(isNotNull(leads.clockExpiredAt), isNotNull(leads.clockDeadline));
+        order = [asc(leads.clockDeadline)];
+        break;
+    }
+    if (f.kind) conds.push(eq(leads.kind, f.kind));
+    if (f.status) conds.push(eq(leads.status, f.status));
+    if (f.stage) conds.push(eq(leads.stage, f.stage));
+    if (f.teamId) conds.push(eq(leads.teamId, f.teamId));
+    if (f.salesUnitId) conds.push(eq(leads.salesUnitId, f.salesUnitId));
+    if (f.q?.trim()) {
+      const q = `%${f.q.trim().replace(/[%_]/g, '')}%`;
+      const digits = normalizePhone(f.q);
+      conds.push(or(ilike(clients.name, q), digits.length >= 4 ? ilike(clients.phone, `%${digits}%`) : undefined));
+    }
+    return selectLeadSummaries(this.db, and(...conds), { orderBy: order, limit: f.limit, offset: f.offset });
+  }
+
+  async getRow(a: CompanyActor, id: string): Promise<LeadRow> {
+    const [lead] = await this.db.select().from(leads).where(and(eq(leads.id, id), eq(leads.companyId, a.companyId)));
+    if (!lead || !this.access.canSeeLead(a, lead)) throw new NotFoundException('Lead not found');
+    return lead;
+  }
+
+  async detail(a: CompanyActor, id: string): Promise<LeadDetail> {
+    const lead = await this.getRow(a, id);
+    const [summary] = await selectLeadSummaries(this.db, eq(leads.id, id));
+    const history = this.access.canSeeHistory(a) ? await this.history(lead.id) : null;
+    const [own] = await this.db
+      .select()
+      .from(leadActions)
+      .where(and(eq(leadActions.leadId, id), eq(leadActions.userId, a.userId)))
+      .orderBy(desc(leadActions.createdAt))
+      .limit(1);
+    const others = await selectLeadSummaries(
+      this.db,
+      and(eq(leads.clientId, lead.clientId), ne(leads.id, lead.id), this.access.leadScope(a)),
+    );
+    return {
+      ...summary,
+      history,
+      lastOwnAction: own ? { action: own.action, note: own.note, createdAt: own.createdAt.toISOString() } : null,
+      otherRequests: others.map((o) => ({ id: o.id, propertyType: o.propertyType, status: o.status, holder: o.holder })),
+    };
+  }
+
+  private async history(leadId: string) {
+    const rows = await this.db
+      .select({ e: leadEvents, actorName: users.name })
+      .from(leadEvents)
+      .leftJoin(users, eq(users.id, leadEvents.actorUserId))
+      .where(eq(leadEvents.leadId, leadId))
+      .orderBy(asc(leadEvents.id));
+    // Resolve user ids mentioned in event data to names, so the screen can read "Omar Hassan > Mahmoud Nabil".
+    const ids = new Set<string>();
+    for (const r of rows) for (const k of ['fromUserId', 'toUserId', 'holderUserId']) {
+      const v = r.e.data[k];
+      if (typeof v === 'string') ids.add(v);
+    }
+    const names = ids.size
+      ? new Map(
+          (await this.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [...ids]))).map(
+            (u) => [u.id, u.name],
+          ),
+        )
+      : new Map<string, string>();
+    return rows.map((r) => ({
+      id: String(r.e.id),
+      type: r.e.type,
+      actor: r.e.actorUserId ? { id: r.e.actorUserId, name: r.actorName ?? '' } : null,
+      data: {
+        ...r.e.data,
+        fromName: names.get(r.e.data.fromUserId as string) ?? undefined,
+        toName: names.get(r.e.data.toUserId as string) ?? undefined,
+        holderName: names.get(r.e.data.holderUserId as string) ?? undefined,
+      },
+      createdAt: r.e.createdAt.toISOString(),
+    }));
+  }
+
+  // ---------- hand-offs ----------
+
+  /** Who this person may hand the lead to, least loaded first. */
+  async targets(a: CompanyActor, leadId: string): Promise<AssignableTarget[]> {
+    const lead = await this.getRow(a, leadId);
+    let rows: Array<{ userId: string; name: string; role: Role; orgUnitId: string }> = [];
+    if (hasRole(a, 'CEO', 'GM', 'DIRECTOR')) {
+      rows = await this.org.membersByRole(a.companyId, ['SALES_MANAGER', 'TEAM_LEADER', 'SALESMAN']);
+    } else {
+      if (hasRole(a, 'OPERATIONS') && lead.stage === 'OPERATIONS') {
+        rows.push(...(await this.org.membersByRole(a.companyId, ['SALES_MANAGER'])));
+      }
+      for (const unitId of unitsWithRole(a, 'SALES_MANAGER')) {
+        const teams = await this.org.childUnits(a.companyId, unitId, 'TEAM');
+        rows.push(...(await this.org.membersOf(a.companyId, teams.map((t) => t.id), ['TEAM_LEADER', 'SALESMAN'])));
+      }
+      for (const teamId of unitsWithRole(a, 'TEAM_LEADER')) {
+        rows.push(...(await this.org.membersOf(a.companyId, [teamId], ['SALESMAN'])));
+      }
+    }
+    rows = rows.filter((r, i) => r.userId !== lead.holderUserId && rows.findIndex((x) => x.userId === r.userId) === i);
+    const unitIds = [...new Set(rows.map((r) => r.orgUnitId))];
+    const unitNames = unitIds.length
+      ? new Map(
+          (await this.db.select().from(orgUnits).where(inArray(orgUnits.id, unitIds))).map((u) => [u.id, u.name]),
+        )
+      : new Map<string, string>();
+    const load = await this.assignment.openLoad(this.db, a.companyId, rows.map((r) => r.userId));
+    return rows
+      .map((r) => ({
+        id: r.userId,
+        name: r.name,
+        role: r.role,
+        teamName: unitNames.get(r.orgUnitId) ?? null,
+        openFresh: load.get(r.userId) ?? 0,
+      }))
+      .sort((x, y) => x.openFresh - y.openFresh || x.name.localeCompare(y.name));
+  }
+
+  /** Route down the chain or move sideways. Who can do what follows the org chart. */
+  async assign(a: CompanyActor, leadId: string, toUserId: string, reason?: string | null) {
+    const res = await this.db.transaction(async (tx) => {
+      const [lead] = await tx
+        .select()
+        .from(leads)
+        .where(and(eq(leads.id, leadId), eq(leads.companyId, a.companyId)))
+        .for('update');
+      if (!lead || !this.access.canSeeLead(a, lead)) throw new NotFoundException('Lead not found');
+      const target = await this.org.position(a.companyId, toUserId, tx);
+      if (!target) throw new BadRequestException('That person is not in this company');
+      this.assertCanAssign(a, lead, target, toUserId);
+      const targetStage: LeadStage =
+        target.role === 'SALESMAN' ? 'SALESMAN' : target.role === 'TEAM_LEADER' ? 'TEAM_LEADER' : 'SALES_MANAGER';
+      const goingDown = lead.holderUserId === a.userId && STAGE_RANK[targetStage] > STAGE_RANK[lead.stage];
+      if (!goingDown && !reason?.trim() && lead.holderUserId !== a.userId) {
+        throw new BadRequestException('Give a reason for moving this lead');
+      }
+      return this.assignment.assign(tx, lead, toUserId, {
+        mode: goingDown ? 'ROUTE' : 'MOVE',
+        byUserId: a.userId,
+        reason: reason ?? null,
+      });
+    });
+    await this.afterAssign(res, a.userId);
+    return { ok: true };
+  }
+
+  private assertCanAssign(a: CompanyActor, lead: LeadRow, target: { role: Role; salesUnitId: string | null; teamId: string | null }, toUserId: string) {
+    if (hasRole(a, 'CEO', 'GM', 'DIRECTOR')) return;
+    if (hasRole(a, 'OPERATIONS') && lead.stage === 'OPERATIONS' && target.role === 'SALES_MANAGER') return;
+    const myUnits = unitsWithRole(a, 'SALES_MANAGER');
+    if (
+      lead.salesUnitId &&
+      myUnits.includes(lead.salesUnitId) &&
+      target.salesUnitId &&
+      myUnits.includes(target.salesUnitId) &&
+      (target.role === 'TEAM_LEADER' || target.role === 'SALESMAN')
+    )
+      return;
+    const myTeams = unitsWithRole(a, 'TEAM_LEADER');
+    if (lead.teamId && myTeams.includes(lead.teamId) && target.teamId && myTeams.includes(target.teamId) && target.role === 'SALESMAN')
+      return;
+    void toUserId;
+    throw new ForbiddenException('You cannot hand this lead to that person');
+  }
+
+  /** Give a Not interested or Not reachable lead to another salesman. */
+  async recycle(a: CompanyActor, leadId: string, toUserId: string, reason?: string | null) {
+    const rules = await this.settings.rules(a.companyId);
+    if (!hasRole(a, 'CEO', ...rules.recycleRoles)) throw new ForbiddenException('Your role cannot recycle leads');
+    const res = await this.db.transaction(async (tx) => {
+      const [lead] = await tx
+        .select()
+        .from(leads)
+        .where(and(eq(leads.id, leadId), eq(leads.companyId, a.companyId)))
+        .for('update');
+      if (!lead || !this.access.canSeeLead(a, lead)) throw new NotFoundException('Lead not found');
+      if (!RECYCLABLE_STATUSES.includes(lead.status)) {
+        throw new BadRequestException('Only Not interested or Not reachable leads can be recycled');
+      }
+      const target = await this.org.position(a.companyId, toUserId, tx);
+      if (!target || target.role !== 'SALESMAN') throw new BadRequestException('Recycle to a salesman');
+      this.assertCanAssign(a, lead, target, toUserId);
+      return this.assignment.assign(tx, lead, toUserId, { mode: 'RECYCLE', byUserId: a.userId, reason });
+    });
+    await this.afterAssign(res, a.userId);
+    return { ok: true };
+  }
+
+  /** After a hand-off commits: stop the old clock, start the new one, tell the people involved. */
+  async afterAssign(res: AssignResult, byUserId: string | null, extraRecipients: string[] = []) {
+    const l = res.lead;
+    await this.clock.cancelExpiry(l.id, res.clock.previousSeq);
+    if (res.clock.deadline) await this.clock.scheduleExpiry(l.id, res.clock.seq, res.clock.deadline);
+    const label = await this.assignment.leadLabel(this.db, l);
+    const info = await this.assignment.leadInfo(this.db, l);
+    await this.notify.send([l.holderUserId!], {
+      companyId: l.companyId,
+      type: 'LEAD_ASSIGNED',
+      title: 'New lead for you',
+      body: res.clock.deadline ? `${label}. Take a first action within the time limit.` : label,
+      leadId: l.id,
+      data: { ...info, byUserId, deadline: res.clock.deadline?.toISOString() ?? null },
+    });
+    const others = [res.fromUserId, ...extraRecipients].filter(
+      (u): u is string => !!u && u !== byUserId && u !== l.holderUserId,
+    );
+    if (others.length) {
+      await this.notify.send(others, {
+        companyId: l.companyId,
+        type: 'LEAD_MOVED',
+        title: 'Lead moved',
+        body: `${label} was moved to someone else.`,
+        leadId: l.id,
+        data: { ...info, byUserId },
+      });
+    }
+  }
+
+  // ---------- salesman actions ----------
+
+  async recordAction(a: CompanyActor, leadId: string, input: RecordActionInput) {
+    const isDeal = DEAL_ACTIONS.includes(input.action);
+    if (input.action === 'CALL_BACK') {
+      if (!input.callbackAt) throw new BadRequestException('Pick a date and time for the callback');
+      if (new Date(input.callbackAt).getTime() < Date.now() - 60_000) {
+        throw new BadRequestException('The callback time has passed');
+      }
+    }
+    if (isDeal) {
+      if (!input.deal?.unit?.trim() || !(input.deal.value > 0)) throw new BadRequestException('Add the unit and deal value');
+      if ((input.contractAttachmentIds ?? []).length !== CONTRACT_PAGES_REQUIRED) {
+        throw new BadRequestException(`Attach the first ${CONTRACT_PAGES_REQUIRED} pages of the developer contract`);
+      }
+    }
+
+    const out = await this.db.transaction(async (tx) => {
+      const [lead] = await tx
+        .select()
+        .from(leads)
+        .where(and(eq(leads.id, leadId), eq(leads.companyId, a.companyId)))
+        .for('update');
+      if (!lead) throw new NotFoundException('Lead not found');
+      if (lead.holderUserId !== a.userId || lead.stage !== 'SALESMAN') {
+        throw new ForbiddenException('Only the salesman holding this lead can record an action');
+      }
+      const now = new Date();
+      const [action] = await tx
+        .insert(leadActions)
+        .values({
+          companyId: a.companyId,
+          leadId,
+          userId: a.userId,
+          action: input.action,
+          note: input.note ?? null,
+          callbackAt: input.action === 'CALL_BACK' ? new Date(input.callbackAt!) : null,
+        })
+        .returning();
+
+      const firstSinceAssigned = !lead.firstActionAt;
+      const clockWasRunning = !!lead.clockDeadline;
+      const [updated] = await tx
+        .update(leads)
+        .set({
+          status: input.action,
+          lastActionAt: now,
+          firstActionAt: lead.firstActionAt ?? now,
+          callbackAt: action.callbackAt,
+          clockDeadline: null,
+          clockSeq: clockWasRunning ? lead.clockSeq + 1 : lead.clockSeq,
+          updatedAt: now,
+        })
+        .where(eq(leads.id, leadId))
+        .returning();
+
+      await this.perf.recordAction(tx, {
+        companyId: a.companyId,
+        userId: a.userId,
+        action: input.action,
+        responseSeconds:
+          firstSinceAssigned && lead.assignedAt ? Math.round((now.getTime() - lead.assignedAt.getTime()) / 1000) : null,
+        at: now,
+      });
+
+      await logEvent(tx, {
+        companyId: a.companyId,
+        leadId,
+        type: 'ACTION',
+        actorUserId: a.userId,
+        data: {
+          action: input.action,
+          note: input.note ?? null,
+          callbackAt: action.callbackAt?.toISOString() ?? null,
+          minutesToAction:
+            firstSinceAssigned && lead.assignedAt ? Math.round((now.getTime() - lead.assignedAt.getTime()) / 60000) : null,
+        },
+      });
+
+      let dealId: string | null = null;
+      if (isDeal) {
+        const ids = input.contractAttachmentIds!;
+        const files = await tx
+          .select()
+          .from(attachments)
+          .where(
+            and(
+              inArray(attachments.id, ids),
+              eq(attachments.companyId, a.companyId),
+              eq(attachments.uploadedBy, a.userId),
+              isNull(attachments.ownerId),
+            ),
+          );
+        if (files.length !== CONTRACT_PAGES_REQUIRED) throw new BadRequestException('Upload the 5 contract pages again');
+        const [deal] = await tx
+          .insert(deals)
+          .values({
+            companyId: a.companyId,
+            leadId,
+            clientId: lead.clientId,
+            salesmanId: a.userId,
+            teamId: lead.teamId,
+            salesUnitId: lead.salesUnitId,
+            kind: input.action as 'RESERVATION' | 'DONE_DEAL',
+            unit: input.deal!.unit.trim(),
+            project: input.deal!.project ?? lead.project,
+            developer: input.deal!.developer ?? lead.developer,
+            value: Math.round(input.deal!.value),
+          })
+          .returning();
+        dealId = deal.id;
+        for (const [i, id] of ids.entries()) {
+          await tx.update(attachments).set({ ownerType: 'deal', ownerId: deal.id, pageNo: i + 1 }).where(eq(attachments.id, id));
+        }
+        await logEvent(tx, {
+          companyId: a.companyId,
+          leadId,
+          type: 'DEAL_CREATED',
+          actorUserId: a.userId,
+          data: { dealId: deal.id, kind: deal.kind, value: deal.value, unit: deal.unit, sentTo: 'FINANCE' },
+        });
+      }
+      return { lead: updated, previousSeq: lead.clockSeq, clockWasRunning, action, dealId };
+    });
+
+    if (out.clockWasRunning) await this.clock.cancelExpiry(leadId, out.previousSeq);
+    if (out.action.callbackAt) {
+      await this.clock.scheduleCallback(leadId, out.lead.clockSeq, out.action.id, out.action.callbackAt);
+    }
+    if (out.dealId) await this.notifyDeal(out.lead, out.dealId, a);
+    return { ok: true, dealId: out.dealId };
+  }
+
+  private async notifyDeal(lead: LeadRow, dealId: string, a: CompanyActor) {
+    const finance = await this.org.membersByRole(a.companyId, ['FINANCE']);
+    const label = await this.assignment.leadLabel(this.db, lead);
+    const info = await this.assignment.leadInfo(this.db, lead);
+    const kind = lead.status === 'DONE_DEAL' ? 'Done deal' : 'Reservation';
+    await this.notify.send(
+      [...finance.map((f) => f.userId), lead.teamLeaderId, lead.salesManagerId].filter((x): x is string => !!x),
+      {
+        companyId: a.companyId,
+        type: 'DEAL_CREATED',
+        title: `${kind} by ${a.name}`,
+        body: `${label}. Contract pages attached and sent to Finance.`,
+        leadId: lead.id,
+        data: { ...info, dealId, kind: lead.status, by: a.name },
+      },
+    );
+  }
+
+  /** Callbacks for the signed-in salesman, soonest first. */
+  callbacks(a: CompanyActor) {
+    return this.list(a, { view: 'callbacks', limit: 200 });
+  }
+
+  /** Counts for the tabs on the salesman's screen. */
+  async myCounts(a: CompanyActor) {
+    const rows = await this.db
+      .select({ kind: leads.kind, n: sql<number>`count(*)::int` })
+      .from(leads)
+      .where(
+        and(
+          eq(leads.companyId, a.companyId),
+          eq(leads.holderUserId, a.userId),
+          notInArray(leads.status, ['NOT_INTERESTED', 'DONE_DEAL']),
+        ),
+      )
+      .groupBy(leads.kind);
+    const [cb] = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(leads)
+      .where(and(eq(leads.holderUserId, a.userId), eq(leads.status, 'CALL_BACK')));
+    return {
+      fresh: rows.find((r) => r.kind === 'FRESH')?.n ?? 0,
+      cold: rows.find((r) => r.kind === 'COLD')?.n ?? 0,
+      callbacks: cb?.n ?? 0,
+    };
+  }
+
+  /** Salesmen in the company with their team, for operations' "send to the same salesman". */
+  async salesmenOfClient(companyId: string, clientId: string) {
+    return this.db
+      .selectDistinct({ id: users.id, name: users.name })
+      .from(leads)
+      .innerJoin(users, eq(users.id, leads.salesmanId))
+      .innerJoin(memberships, and(eq(memberships.userId, users.id), eq(memberships.companyId, companyId)))
+      .where(and(eq(leads.clientId, clientId), isNotNull(leads.salesmanId)));
+  }
+}
