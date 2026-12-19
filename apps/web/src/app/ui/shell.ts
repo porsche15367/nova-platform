@@ -72,7 +72,7 @@ export class Toasts {
   imports: [RouterLink, RouterLinkActive, RouterOutlet, Icon, Logo, Select, Toasts],
   template: `
     <div class="flex min-h-screen flex-wrap items-stretch">
-      <aside class="flex max-w-[248px] flex-[1_1_220px] flex-col gap-6 border-e border-line bg-surface px-3 py-5 max-md:max-w-none max-md:flex-[1_1_100%] max-md:border-e-0 max-md:border-b max-md:py-3">
+      <aside class="flex max-w-[248px] md:sticky md:top-0 md:h-screen md:self-start md:overflow-y-auto flex-[1_1_220px] flex-col gap-6 border-e border-line bg-surface px-3 py-5 max-md:max-w-none max-md:flex-[1_1_100%] max-md:border-e-0 max-md:border-b max-md:py-3">
         <div class="px-2">
           <div class="flex items-center gap-2">
             <nv-logo />
