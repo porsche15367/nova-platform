@@ -1,9 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { OrgUnitKind, Role } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx } from '../database/db';
-import { companies, memberships, orgUnits, sectors, users } from '../database/schema';
+import { companies, leads, memberships, orgUnits, sectors, sessions, users } from '../database/schema';
 import { hashPassword } from '../auth/password';
 import { hasRole, type Actor } from '../auth/actor';
 
@@ -227,6 +227,21 @@ export class OrgService {
     return u;
   }
 
+  /** Creates a login and places it in one step. If the placement is refused, the new login is removed again. */
+  async createPlacedUser(
+    actor: Actor,
+    input: { name: string; email: string; phone?: string | null; password: string; companyId: string; orgUnitId: string; role: Role },
+  ) {
+    const u = await this.createUser(input);
+    try {
+      await this.addMembership(actor, { userId: u.id, companyId: input.companyId, orgUnitId: input.orgUnitId, role: input.role });
+    } catch (e) {
+      await this.db.delete(users).where(eq(users.id, u.id));
+      throw e;
+    }
+    return u;
+  }
+
   /**
    * Give a user a role in a company's org unit. Only the CEO can place someone in a second company.
    */
@@ -277,4 +292,186 @@ export class OrgService {
       .set({ isActive: false })
       .where(and(eq(memberships.id, membershipId), eq(memberships.companyId, companyId)));
   }
+  // ---------- people admin ----------
+
+  /** Everyone placed in a company, with login status, their roles there and how many open leads they hold. */
+  async people(companyId: string) {
+    const rows = await this.db
+      .select({
+        membershipId: memberships.id,
+        membershipActive: memberships.isActive,
+        role: memberships.role,
+        orgUnitId: memberships.orgUnitId,
+        userId: users.id,
+        name: users.name,
+        email: users.email,
+        phone: users.phone,
+        groupRole: users.groupRole,
+        isActive: users.isActive,
+        lockedUntil: users.lockedUntil,
+        lastLoginAt: users.lastLoginAt,
+      })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(eq(memberships.companyId, companyId));
+    const userIds = [...new Set(rows.map((r) => r.userId))];
+    const open = new Map<string, number>();
+    const others = new Map<string, string[]>();
+    if (userIds.length) {
+      const counts = await this.db
+        .select({ u: leads.holderUserId, n: sql<number>`count(*)::int` })
+        .from(leads)
+        .where(
+          and(
+            eq(leads.companyId, companyId),
+            inArray(leads.holderUserId, userIds),
+            sql`${leads.status} not in ('NOT_INTERESTED','DONE_DEAL')`,
+          ),
+        )
+        .groupBy(leads.holderUserId);
+      for (const c of counts) if (c.u) open.set(c.u, c.n);
+      const elsewhere = await this.db
+        .select({ u: memberships.userId, name: companies.name })
+        .from(memberships)
+        .innerJoin(companies, eq(companies.id, memberships.companyId))
+        .where(and(inArray(memberships.userId, userIds), ne(memberships.companyId, companyId), eq(memberships.isActive, true)));
+      for (const e of elsewhere) others.set(e.u, [...new Set([...(others.get(e.u) ?? []), e.name])]);
+    }
+    const byUser = new Map<string, PersonRow>();
+    for (const r of rows) {
+      let p = byUser.get(r.userId);
+      if (!p) {
+        p = {
+          userId: r.userId,
+          name: r.name,
+          email: r.email,
+          phone: r.phone,
+          isCeo: r.groupRole === 'CEO',
+          isActive: r.isActive,
+          locked: !!r.lockedUntil && r.lockedUntil > new Date(),
+          lastLoginAt: r.lastLoginAt?.toISOString() ?? null,
+          openLeads: open.get(r.userId) ?? 0,
+          otherCompanies: others.get(r.userId) ?? [],
+          roles: [],
+        };
+        byUser.set(r.userId, p);
+      }
+      if (r.membershipActive) p.roles.push({ membershipId: r.membershipId, role: r.role, orgUnitId: r.orgUnitId });
+    }
+    return [...byUser.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** The GM or an admin can only manage people placed in their company; the CEO can manage anyone but another CEO's login stays theirs. */
+  private async assertCanManage(actor: Actor, userId: string) {
+    const [u] = await this.db.select().from(users).where(eq(users.id, userId));
+    if (!u) throw new NotFoundException('User not found');
+    if (u.groupRole === 'CEO' && actor.userId !== u.id) throw new ForbiddenException('The CEO login can only be changed by the CEO');
+    if (actor.groupRole === 'CEO') return u;
+    const [m] = await this.db
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(and(eq(memberships.userId, userId), eq(memberships.companyId, actor.companyId!)));
+    if (!m) throw new NotFoundException('User not found');
+    return u;
+  }
+
+  async updateUser(actor: Actor, userId: string, input: { name?: string; email?: string; phone?: string | null }) {
+    await this.assertCanManage(actor, userId);
+    const patch: Partial<typeof users.$inferInsert> = {};
+    if (input.name !== undefined) patch.name = input.name.trim();
+    if (input.phone !== undefined) patch.phone = input.phone?.trim() || null;
+    if (input.email !== undefined) {
+      const email = input.email.trim().toLowerCase();
+      const [taken] = await this.db.select({ id: users.id }).from(users).where(and(eq(users.email, email), ne(users.id, userId)));
+      if (taken) throw new ConflictException('A user with this email already exists');
+      patch.email = email;
+    }
+    if (!Object.keys(patch).length) return { ok: true };
+    await this.db.update(users).set(patch).where(eq(users.id, userId));
+    return { ok: true };
+  }
+
+  /** Sets a new password, clears any lockout and signs the person out everywhere. */
+  async setPassword(actor: Actor, userId: string, password: string) {
+    await this.assertCanManage(actor, userId);
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({ passwordHash: await hashPassword(password), failedLogins: 0, lockedUntil: null })
+        .where(eq(users.id, userId));
+      await tx.delete(sessions).where(eq(sessions.userId, userId));
+    });
+    return { ok: true };
+  }
+
+  /** Turning a login off signs the person out at once. Their open leads stay put until someone moves them. */
+  async setActive(actor: Actor, userId: string, active: boolean) {
+    if (userId === actor.userId) throw new BadRequestException('You can’t turn off your own login');
+    await this.assertCanManage(actor, userId);
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set(active ? { isActive: true, failedLogins: 0, lockedUntil: null } : { isActive: false })
+        .where(eq(users.id, userId));
+      if (!active) await tx.delete(sessions).where(eq(sessions.userId, userId));
+    });
+    return { ok: true };
+  }
+
+  /** Move someone to another unit or role in the same company. The new place is checked before the old one ends. */
+  async moveMembership(actor: Actor, companyId: string, membershipId: string, input: { orgUnitId: string; role: Role }) {
+    const [m] = await this.db
+      .select()
+      .from(memberships)
+      .where(and(eq(memberships.id, membershipId), eq(memberships.companyId, companyId)));
+    if (!m) throw new NotFoundException('Placement not found');
+    if (m.orgUnitId === input.orgUnitId && m.role === input.role) return m;
+    const next = await this.addMembership(actor, { userId: m.userId, companyId, orgUnitId: input.orgUnitId, role: input.role });
+    await this.deactivateMembership(companyId, membershipId);
+    return next;
+  }
+
+  async renameUnit(companyId: string, id: string, name: string) {
+    const [u] = await this.db
+      .update(orgUnits)
+      .set({ name })
+      .where(and(eq(orgUnits.id, id), eq(orgUnits.companyId, companyId)))
+      .returning();
+    if (!u) throw new NotFoundException('Org unit not found');
+    if (!u.parentId) await this.db.update(companies).set({ name }).where(eq(companies.id, companyId));
+    return u;
+  }
+
+  /** Only an empty unit can go: no sub-units, no one placed there now or before, and no leads that point at it. */
+  async deleteUnit(companyId: string, id: string) {
+    const unit = await this.unit(companyId, id);
+    if (!unit) throw new NotFoundException('Org unit not found');
+    if (!unit.parentId) throw new BadRequestException('The company itself can’t be removed');
+    const [child] = await this.db.select({ id: orgUnits.id }).from(orgUnits).where(eq(orgUnits.parentId, id)).limit(1);
+    if (child) throw new ConflictException('Remove or move the units inside it first');
+    const [member] = await this.db.select({ id: memberships.id }).from(memberships).where(eq(memberships.orgUnitId, id)).limit(1);
+    if (member) throw new ConflictException('People have been placed here, so it stays for the history. Rename it instead');
+    const [lead] = await this.db
+      .select({ id: leads.id })
+      .from(leads)
+      .where(sql`${leads.salesUnitId} = ${id} or ${leads.teamId} = ${id}`)
+      .limit(1);
+    if (lead) throw new ConflictException('Leads have passed through here, so it stays for the history. Rename it instead');
+    await this.db.delete(orgUnits).where(eq(orgUnits.id, id));
+    return { ok: true };
+  }
+}
+
+export interface PersonRow {
+  userId: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  isCeo: boolean;
+  isActive: boolean;
+  locked: boolean;
+  lastLoginAt: string | null;
+  openLeads: number;
+  otherCompanies: string[];
+  roles: Array<{ membershipId: string; role: Role; orgUnitId: string }>;
 }

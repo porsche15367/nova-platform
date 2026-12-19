@@ -116,7 +116,7 @@ private network, so the login cookie stays first-party and there is no CORS to m
 
 ## Not in this release yet
 
-- Admin screens for companies, org units and users (the API endpoints exist under `/api/org`; the seed sets up the demo).
+- Admin screens for companies, org units and users (the API is ready under `/api/org`; the screens come with the Angular web app).
 - Two-factor login for managers.
 - Mobile app and push notifications.
 - The full Finance cycle after a deal is sent (Finance can move a deal through Sent, In review, Collected, Cancelled).

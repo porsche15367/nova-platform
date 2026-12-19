@@ -308,3 +308,84 @@ describe('lead flow', () => {
     expect(group.body.map((c: { name: string }) => c.name)).toEqual(['Nova Developments', 'Nova Real Estate Marketing']);
   });
 });
+
+describe('people admin', () => {
+  const login = async (email: string, password: string) => {
+    const ag = request.agent(app.getHttpServer());
+    const r = await ag.post('/api/auth/login').send({ email, password });
+    return { ag, status: r.status };
+  };
+
+  it('lets the GM add a salesman who can sign in, and keeps the list away from salesmen', async () => {
+    const gm = await as('gm@nova.test');
+    const r = await gm
+      .post('/api/org/users')
+      .send({ name: 'Nour Saad', email: 'Nour@nova.test', password: 'first-pass-123', orgUnitId: seed.units.team3, role: 'SALESMAN' })
+      .expect(201);
+    expect(r.body.email).toBe('nour@nova.test');
+    expect((await login('nour@nova.test', 'first-pass-123')).status).toBe(200);
+    const people = await gm.get('/api/org/people').expect(200);
+    const nour = people.body.find((p: { email: string }) => p.email === 'nour@nova.test');
+    expect(nour).toMatchObject({ isActive: true, openLeads: 0, roles: [{ role: 'SALESMAN', orgUnitId: seed.units.team3 }] });
+    await (await as('youssef@nova.test')).get('/api/org/people').expect(403);
+  });
+
+  it('does not leave a login behind when the placement is wrong', async () => {
+    const gm = await as('gm@nova.test');
+    const body = { name: 'Wrong Place', email: 'wrong@nova.test', password: 'first-pass-123', orgUnitId: seed.units.omarUnit, role: 'SALESMAN' };
+    await gm.post('/api/org/users').send(body).expect(400);
+    await gm.post('/api/org/users').send({ ...body, orgUnitId: seed.units.team1 }).expect(201);
+  });
+
+  it('signs a person out everywhere when their password is reset', async () => {
+    const gm = await as('gm@nova.test');
+    const before = await login('nour@nova.test', 'first-pass-123');
+    await before.ag.get('/api/auth/me').expect(200);
+    await gm.post(`/api/org/users/${(await idOf('nour@nova.test'))}/password`).send({ password: 'short' }).expect(400);
+    await gm.post(`/api/org/users/${(await idOf('nour@nova.test'))}/password`).send({ password: 'second-pass-456' }).expect(201);
+    await before.ag.get('/api/auth/me').expect(401);
+    expect((await login('nour@nova.test', 'first-pass-123')).status).toBe(401);
+    expect((await login('nour@nova.test', 'second-pass-456')).status).toBe(200);
+  });
+
+  it('turns a login off and on, but not your own and not the CEO’s', async () => {
+    const gm = await as('gm@nova.test');
+    const id = await idOf('nour@nova.test');
+    const s = await login('nour@nova.test', 'second-pass-456');
+    await gm.post(`/api/org/users/${id}/active`).send({ active: false }).expect(201);
+    await s.ag.get('/api/auth/me').expect(401);
+    expect((await login('nour@nova.test', 'second-pass-456')).status).toBe(401);
+    await gm.post(`/api/org/users/${id}/active`).send({ active: true }).expect(201);
+    expect((await login('nour@nova.test', 'second-pass-456')).status).toBe(200);
+    await gm.post(`/api/org/users/${seed.users['gm@nova.test']}/active`).send({ active: false }).expect(400);
+    await gm.patch(`/api/org/users/${seed.users['ceo@nova.test']}`).send({ name: 'Someone Else' }).expect(403);
+  });
+
+  it('moves a person between teams, and keeps one leader per team', async () => {
+    const gm = await as('gm@nova.test');
+    const people = (await gm.get('/api/org/people').expect(200)).body as Array<{ email: string; roles: Array<{ membershipId: string }> }>;
+    const nour = people.find((p) => p.email === 'nour@nova.test')!;
+    const m = nour.roles[0].membershipId;
+    await gm.patch(`/api/org/memberships/${m}`).send({ orgUnitId: seed.units.team1, role: 'TEAM_LEADER' }).expect(409);
+    const moved = await gm.patch(`/api/org/memberships/${m}`).send({ orgUnitId: seed.units.team1, role: 'SALESMAN' }).expect(200);
+    const after = (await gm.get('/api/org/people').expect(200)).body.find((p: { email: string }) => p.email === 'nour@nova.test');
+    expect(after.roles).toEqual([{ membershipId: moved.body.id, role: 'SALESMAN', orgUnitId: seed.units.team1 }]);
+  });
+
+  it('renames units, removes only empty ones, and keeps other companies’ trees private', async () => {
+    const gm = await as('gm@nova.test');
+    await gm.patch(`/api/org/units/${seed.units.team3}`).send({ name: 'Team Three' }).expect(200);
+    await gm.delete(`/api/org/units/${seed.units.team3}`).expect(409);
+    const fresh = await gm.post('/api/org/units').send({ parentId: seed.units.omarUnit, kind: 'TEAM', name: 'Team 9' }).expect(201);
+    await gm.delete(`/api/org/units/${fresh.body.id}`).expect(200);
+    await gm.get('/api/org/tree').query({ companyId: seed.otherCompanyId }).expect(403);
+    const ceo = await as('ceo@nova.test');
+    const other = await ceo.get('/api/org/tree').query({ companyId: seed.otherCompanyId }).expect(200);
+    expect(other.body.units.some((u: { id: string }) => u.id === seed.units.otherCompanySales)).toBe(true);
+  });
+});
+
+async function idOf(email: string) {
+  const people = (await (await as('gm@nova.test')).get('/api/org/people').expect(200)).body as Array<{ email: string; userId: string }>;
+  return people.find((p) => p.email === email)!.userId;
+}

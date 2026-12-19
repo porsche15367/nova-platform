@@ -1,5 +1,6 @@
 import type {
   AssignableTarget,
+  CompanyItem,
   CompanyRules,
   CreateLeadInput,
   Dashboard,
@@ -12,9 +13,15 @@ import type {
   LeadStatus,
   LeadSummary,
   Me,
+  NewPersonInput,
   NotificationItem,
+  OrgTree,
+  OrgUnitItem,
+  OrgUnitKind,
   PerformanceRow,
+  PersonItem,
   RecordActionInput,
+  Role,
 } from '@nova/shared';
 
 export class ApiError extends Error {
@@ -137,12 +144,21 @@ export function createApiClient(opts: ClientOptions) {
       removeTarget: (userId: string) => call('DELETE', `/settings/targets/${userId}`),
     },
     org: {
-      companies: () => call<Array<{ id: string; name: string; slug: string }>>('GET', '/org/companies'),
-      tree: () =>
-        call<{
-          units: Array<{ id: string; parentId: string | null; kind: string; name: string }>;
-          people: Array<{ membershipId: string; userId: string; name: string; email: string; role: string; orgUnitId: string; isActive: boolean }>;
-        }>('GET', '/org/tree'),
+      companies: () => call<CompanyItem[]>('GET', '/org/companies'),
+      createCompany: (b: { name: string; slug: string }) => call<CompanyItem>('POST', '/org/companies', b),
+      tree: (companyId?: string) =>
+        call<OrgTree>('GET', '/org/tree', undefined, { companyId }),
+      createUnit: (b: { parentId: string; kind: OrgUnitKind; name: string }) => call<OrgUnitItem>('POST', '/org/units', b),
+      renameUnit: (id: string, name: string) => call<OrgUnitItem>('PATCH', `/org/units/${id}`, { name }),
+      deleteUnit: (id: string) => call('DELETE', `/org/units/${id}`),
+      people: () => call<PersonItem[]>('GET', '/org/people'),
+      createUser: (b: NewPersonInput) => call<{ id: string; name: string; email: string }>('POST', '/org/users', b),
+      updateUser: (id: string, b: { name?: string; email?: string; phone?: string | null }) => call('PATCH', `/org/users/${id}`, b),
+      setPassword: (id: string, password: string) => call('POST', `/org/users/${id}/password`, { password }),
+      setActive: (id: string, active: boolean) => call('POST', `/org/users/${id}/active`, { active }),
+      addMembership: (b: { userId: string; companyId: string; orgUnitId: string; role: Role }) => call('POST', '/org/memberships', b),
+      moveMembership: (id: string, b: { orgUnitId: string; role: Role }) => call('PATCH', `/org/memberships/${id}`, b),
+      removeMembership: (id: string) => call('DELETE', `/org/memberships/${id}`),
     },
   };
 }
