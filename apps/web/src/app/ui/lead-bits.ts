@@ -97,10 +97,10 @@ export class ResponseClock {
           <span class="h-3 rounded-sm bg-sunken" aria-hidden="true">
             <span class="block h-3 rounded-sm bg-action" [style.width.%]="(it.value / max()) * 100"></span>
           </span>
-          <span class="tabular min-w-10 text-end font-semibold">
-            {{ num(it.value) }}
+          <span class="tabular inline-flex min-w-10 items-baseline justify-end gap-1.5 font-semibold">
+            <span>{{ num(it.value) }}</span>
             @if (it.hint) {
-              <span class="ms-1 text-xs font-normal text-ink-muted">{{ it.hint }}</span>
+              <span class="text-xs font-normal text-ink-muted">{{ it.hint }}</span>
             }
           </span>
         </li>

@@ -114,6 +114,9 @@ export class OrgService {
     const order: Role[] = ['SALESMAN', 'TEAM_LEADER', 'SALES_MANAGER', 'DIRECTOR', 'GM', 'OPERATIONS', 'FINANCE', 'ADMIN'];
     const m = ms.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0];
     if (!m) return null;
+    // A turned-off login holds no place in the chain: nobody can hand them a lead or count on them.
+    const [u] = await db.select({ isActive: users.isActive }).from(users).where(eq(users.id, userId));
+    if (!u?.isActive) return null;
     const pos: ChainPosition = {
       role: m.role,
       orgUnitId: m.orgUnitId,

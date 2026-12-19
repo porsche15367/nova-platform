@@ -75,6 +75,8 @@ export class LeadsService {
 
   /** Operations checks the phone first, so the same client is never created twice. */
   async checkPhone(a: CompanyActor, phone: string): Promise<DuplicateCheck> {
+    // Only the people who add leads look clients up by phone; anyone else would see clients they don't handle.
+    if (!hasRole(a, 'CEO', ...CREATOR_ROLES)) throw new ForbiddenException('Your role cannot look up clients by phone');
     const norm = normalizePhone(phone);
     const [client] = await this.db
       .select({ id: clients.id, name: clients.name, phone: clients.phoneDisplay })
@@ -181,9 +183,15 @@ export class LeadsService {
     return { id: result.lead.id, existingClient: result.existingClient };
   }
 
-  async createMany(a: CompanyActor, rows: CreateLeadInput[]) {
+  /** Rows that failed validation arrive as an error string, so one bad row doesn't block the rest. */
+  async createMany(a: CompanyActor, rows: Array<CreateLeadInput | { error: string }>) {
+    if (!hasRole(a, 'CEO', ...CREATOR_ROLES)) throw new ForbiddenException('Your role cannot add leads');
     const out: Array<{ row: number; id?: string; error?: string }> = [];
     for (const [i, r] of rows.entries()) {
+      if ('error' in r) {
+        out.push({ row: i + 1, error: r.error });
+        continue;
+      }
       try {
         const { id } = await this.create(a, r);
         out.push({ row: i + 1, id });
@@ -320,7 +328,8 @@ export class LeadsService {
       }
       for (const unitId of unitsWithRole(a, 'SALES_MANAGER')) {
         const teams = await this.org.childUnits(a.companyId, unitId, 'TEAM');
-        rows.push(...(await this.org.membersOf(a.companyId, teams.map((t) => t.id), ['TEAM_LEADER', 'SALESMAN'])));
+        const roles: Role[] = lead.stage === 'SALESMAN' ? ['TEAM_LEADER', 'SALESMAN'] : ['TEAM_LEADER'];
+        rows.push(...(await this.org.membersOf(a.companyId, teams.map((t) => t.id), roles)));
       }
       for (const teamId of unitsWithRole(a, 'TEAM_LEADER')) {
         rows.push(...(await this.org.membersOf(a.companyId, [teamId], ['SALESMAN'])));
@@ -355,7 +364,7 @@ export class LeadsService {
         .for('update');
       if (!lead || !this.access.canSeeLead(a, lead)) throw new NotFoundException('Lead not found');
       const target = await this.org.position(a.companyId, toUserId, tx);
-      if (!target) throw new BadRequestException('That person is not in this company');
+      if (!target) throw new BadRequestException('That person is not in this company, or their login is turned off');
       this.assertCanAssign(a, lead, target, toUserId);
       const targetStage: LeadStage =
         target.role === 'SALESMAN' ? 'SALESMAN' : target.role === 'TEAM_LEADER' ? 'TEAM_LEADER' : 'SALES_MANAGER';
@@ -382,7 +391,9 @@ export class LeadsService {
       myUnits.includes(lead.salesUnitId) &&
       target.salesUnitId &&
       myUnits.includes(target.salesUnitId) &&
-      (target.role === 'TEAM_LEADER' || target.role === 'SALESMAN')
+      // A new lead passes every level: the SM hands it to a team leader, who picks the salesman.
+      // Once it is with a salesman, the SM may switch it to another salesman in the unit.
+      (target.role === 'TEAM_LEADER' || (target.role === 'SALESMAN' && lead.stage === 'SALESMAN'))
     )
       return;
     const myTeams = unitsWithRole(a, 'TEAM_LEADER');
@@ -504,6 +515,8 @@ export class LeadsService {
       await this.perf.recordAction(tx, {
         companyId: a.companyId,
         userId: a.userId,
+        leadId,
+        actionId: action.id,
         action: input.action,
         responseSeconds:
           firstSinceAssigned && lead.assignedAt ? Math.round((now.getTime() - lead.assignedAt.getTime()) / 1000) : null,

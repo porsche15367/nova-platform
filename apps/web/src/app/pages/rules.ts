@@ -118,6 +118,7 @@ export class PersonalTargets {
               </label>
             }
           </div>
+          <p class="m-0 border-t border-line px-5 py-3 text-[13px] text-ink-muted">{{ i.t('rules.callbackHint', { n: r.clockMinutes }) }}</p>
         </section>
         <section class="panel">
           <nv-panel-title>{{ i.t('rules.auto') }}</nv-panel-title>
@@ -134,8 +135,15 @@ export class PersonalTargets {
                   {{ i.t('rules.after') }}
                   <input class="input w-20" type="number" min="0" max="1440" [ngModel]="r.autoSwitch[k].afterMinutes" (ngModelChange)="step(k, { afterMinutes: +$event })" />
                 </label>
+                @if (k === 'sameTeam') {
+                  <label class="flex items-center gap-2 text-[13px] text-ink-muted">
+                    {{ i.t('rules.maxSalesmen') }}
+                    <input class="input w-20" type="number" min="1" max="50" [ngModel]="r.autoSwitch.sameTeam.maxSalesmen ?? 1" (ngModelChange)="step('sameTeam', { maxSalesmen: +$event })" />
+                  </label>
+                }
               </div>
             }
+            <p class="m-0 text-[13px] text-ink-muted">{{ i.t('rules.maxSalesmenHint') }}</p>
           </div>
         </section>
         <section class="panel">

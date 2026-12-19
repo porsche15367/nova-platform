@@ -76,9 +76,17 @@ export class EscalationService {
         },
         tx,
       );
-      const next = STEPS.find(
-        (s) => s.level > lead.autoSwitchLevel && s.from.includes(lead.stage) && rules.autoSwitch[s.key].enabled,
-      );
+      // The next level, or the same level again while it still has tries left (e.g. the next teammate).
+      const used = await this.switchesThisRun(tx, leadId);
+      const open = STEPS.filter((s) => rules.autoSwitch[s.key].enabled && s.from.includes(lead.stage));
+      const next = open.find((s) => {
+        if (s.level > lead.autoSwitchLevel) return true;
+        // Only the team step repeats: the next teammate, up to maxSalesmen (or the whole team if nothing comes after).
+        if (s.level !== lead.autoSwitchLevel || s.key !== 'sameTeam') return false;
+        const max = Math.max(1, rules.autoSwitch.sameTeam.maxSalesmen ?? 1);
+        const nothingAfter = !open.some((o) => o.level > s.level);
+        return nothingAfter || (used.get(s.level) ?? 0) < max;
+      });
       return { next: next ? { level: next.level, after: rules.autoSwitch[next.key].afterMinutes } : null };
     });
     if (!res) return 'stale';
@@ -109,6 +117,28 @@ export class EscalationService {
         });
         return { r, previousHolder: lead.holderUserId, chain: await this.alertRecipients(tx, lead, rules) };
       }
+      // Nobody left to try: say so in the history and tell the managers, so someone moves it by hand.
+      const chain = (await this.alertRecipients(tx, lead, rules)).filter((r) => r.role !== 'HOLDER');
+      const context = await this.context(tx, lead);
+      await logEvent(tx, {
+        companyId: lead.companyId,
+        leadId,
+        type: 'AUTO_SWITCH_FAILED',
+        actorUserId: null,
+        data: { holderUserId: lead.holderUserId, stage: lead.stage, level, alerted: chain.map((c) => c.role) },
+      });
+      await this.notify.send(
+        chain.map((c) => c.userId),
+        {
+          companyId: lead.companyId,
+          type: 'AUTO_SWITCH_FAILED',
+          title: `Couldn't move automatically: ${context.client}`,
+          body: `${context.request} is still with ${context.holder} and there is no one else to send it to. Move it by hand.`,
+          leadId,
+          data: { ...context, stage: lead.stage, propertyType: lead.propertyType },
+        },
+        tx,
+      );
       return 'nobody' as const;
     });
     if (res === 'stale' || res === 'nobody') return res;
@@ -142,6 +172,44 @@ export class EscalationService {
       type: 'CALLBACK_DUE',
       actorUserId: null,
       data: { holderUserId: lead.holderUserId },
+    });
+    // The salesman has the usual clock to act on the callback; after that it counts as missed.
+    const rules = await this.settings.rules(lead.companyId);
+    await this.clock.scheduleCallbackMissed(leadId, actionId, rules.clockMinutes);
+    return 'sent';
+  }
+
+  /** The callback time came and went with no new action within the clock: tell the salesman, TL, SM and GM. */
+  async callbackMissed(leadId: string, actionId: string) {
+    const [lead] = await this.db.select().from(leads).where(eq(leads.id, leadId));
+    const [latest] = await this.db
+      .select({ id: leadActions.id })
+      .from(leadActions)
+      .where(eq(leadActions.leadId, leadId))
+      .orderBy(desc(leadActions.createdAt))
+      .limit(1);
+    if (!lead || lead.status !== 'CALL_BACK' || !lead.holderUserId || latest?.id !== actionId) return 'stale';
+    const rules = await this.settings.rules(lead.companyId);
+    const to = new Set<string>([lead.holderUserId]);
+    if (lead.teamLeaderId) to.add(lead.teamLeaderId);
+    if (lead.salesManagerId) to.add(lead.salesManagerId);
+    for (const m of await this.org.membersByRole(lead.companyId, ['GM'])) to.add(m.userId);
+    const info = await this.assignment.leadInfo(this.db, lead);
+    const [holder] = await this.db.select({ name: users.name }).from(users).where(eq(users.id, lead.holderUserId));
+    await this.notify.send([...to], {
+      companyId: lead.companyId,
+      type: 'CALLBACK_MISSED',
+      title: `Callback missed: ${info.client}`,
+      body: `${holder?.name ?? 'The salesman'} hasn't acted on the callback ${rules.clockMinutes} min after its time.`,
+      leadId,
+      data: { ...info, holder: holder?.name ?? null, callbackAt: lead.callbackAt?.toISOString(), minutes: rules.clockMinutes },
+    });
+    await logEvent(this.db, {
+      companyId: lead.companyId,
+      leadId,
+      type: 'CALLBACK_MISSED',
+      actorUserId: null,
+      data: { holderUserId: lead.holderUserId, minutes: rules.clockMinutes },
     });
     return 'sent';
   }
@@ -221,9 +289,24 @@ export class EscalationService {
     }
     candidates = candidates.filter((u) => u !== lead.holderUserId && !tried.has(u));
     if (!candidates.length) return null;
-    // Fewest open fresh leads first: spreads the load and favours whoever is keeping up.
-    const load = await this.assignment.openLoad(tx, c, candidates);
-    return candidates.sort((x, y) => (load.get(x) ?? 0) - (load.get(y) ?? 0))[0];
+    // Random among those not tried yet, as Ahmed asked: nobody can predict or game who gets it next.
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  }
+
+  /** How many automatic moves happened at each level since a person last handed the lead on. */
+  private async switchesThisRun(tx: Tx, leadId: string) {
+    const rows = await tx
+      .select({ mode: leadAssignments.mode, stage: leadAssignments.stage })
+      .from(leadAssignments)
+      .where(eq(leadAssignments.leadId, leadId))
+      .orderBy(desc(leadAssignments.createdAt));
+    const out = new Map<number, number>();
+    for (const r of rows) {
+      if (r.mode !== 'AUTO_SWITCH') break;
+      const level = r.stage === 'SALESMAN' ? 1 : r.stage === 'TEAM_LEADER' ? 2 : 3;
+      out.set(level, (out.get(level) ?? 0) + 1);
+    }
+    return out;
   }
 }
 

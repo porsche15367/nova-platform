@@ -1,5 +1,5 @@
 import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import {
   EMPTY_COUNTS,
   LEAD_STATUSES,
@@ -17,7 +17,7 @@ import {
 } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx } from '../database/db';
-import { companies, deals, leads, performanceDaily } from '../database/schema';
+import { companies, deals, leadActions, leads, performanceDaily } from '../database/schema';
 import { businessDay } from '../common/time';
 import { hasRole, isCompanyWide, unitsWithRole, type Actor } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
@@ -49,30 +49,68 @@ export class PerformanceService {
 
   async recordAction(
     tx: DbOrTx,
-    e: { companyId: string; userId: string; action: LeadAction; responseSeconds: number | null; at: Date },
+    e: {
+      companyId: string;
+      userId: string;
+      leadId: string;
+      /** The action row just written, left out when looking for repeats. */
+      actionId: string;
+      action: LeadAction;
+      responseSeconds: number | null;
+      at: Date;
+    },
   ) {
     const col = ACTION_COLUMN[e.action];
     const day = businessDay(e.at);
     const first = e.responseSeconds !== null ? 1 : 0;
     const secs = e.responseSeconds ?? 0;
+    // Targets count clients, not clicks: one lead counts once per outcome per day, and a meeting
+    // once per week. Repeating the same action on the same lead adds nothing.
+    const repeat = await this.alreadyCounted(tx, e, day);
+    const bump = repeat ? 0 : 1;
     await tx
       .insert(performanceDaily)
       .values({
         companyId: e.companyId,
         userId: e.userId,
         day,
-        [keyOf(col.name)]: 1,
+        [keyOf(col.name)]: bump,
         firstActions: first,
         responseSecondsTotal: secs,
       } as typeof performanceDaily.$inferInsert)
       .onConflictDoUpdate({
         target: [performanceDaily.companyId, performanceDaily.userId, performanceDaily.day],
         set: {
-          [keyOf(col.name)]: sql`${col} + 1`,
+          [keyOf(col.name)]: sql`${col} + ${bump}`,
           firstActions: sql`${performanceDaily.firstActions} + ${first}`,
           responseSecondsTotal: sql`${performanceDaily.responseSecondsTotal} + ${secs}`,
         },
       });
+  }
+
+  private async alreadyCounted(
+    tx: DbOrTx,
+    e: { userId: string; leadId: string; actionId: string; action: LeadAction; at: Date },
+    day: string,
+  ) {
+    const since = new Date(e.at.getTime() - 8 * 86_400_000);
+    const prior = await tx
+      .select({ at: leadActions.createdAt })
+      .from(leadActions)
+      .where(
+        and(
+          eq(leadActions.leadId, e.leadId),
+          eq(leadActions.userId, e.userId),
+          eq(leadActions.action, e.action),
+          ne(leadActions.id, e.actionId),
+          gte(leadActions.createdAt, since),
+        ),
+      );
+    if (e.action === 'MEETING') {
+      const week = weekStart(day);
+      return prior.some((p) => weekStart(businessDay(p.at)) === week);
+    }
+    return prior.some((p) => businessDay(p.at) === day);
   }
 
   // ---------- dashboards ----------

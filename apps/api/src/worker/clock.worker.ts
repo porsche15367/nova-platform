@@ -4,7 +4,7 @@ import { createRedis } from '../redis/redis.module';
 import { CLOCK_QUEUE } from '../clock/clock.queue';
 import { EscalationService } from '../leads/escalation.service';
 
-/** Runs the delayed jobs: clock expiry, auto-switch and callback reminders. */
+/** Runs the delayed jobs: clock expiry, auto-switch, callback reminders and missed-callback alerts. */
 @Injectable()
 export class ClockWorker implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly log = new Logger('ClockWorker');
@@ -33,6 +33,8 @@ export class ClockWorker implements OnApplicationBootstrap, OnApplicationShutdow
         return this.escalation.autoSwitch(job.data.leadId, job.data.seq, job.data.level);
       case 'callback-due':
         return this.escalation.callbackDue(job.data.leadId, job.data.actionId);
+      case 'callback-missed':
+        return this.escalation.callbackMissed(job.data.leadId, job.data.actionId);
       default:
         this.log.warn(`Unknown job ${job.name}`);
     }

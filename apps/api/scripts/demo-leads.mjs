@@ -86,6 +86,7 @@ await chain.sherif('POST', `/leads/${made[6]}/actions`, { action: 'INTERESTED' }
 for (const [n, p] of [['Ali Hassan', '0100 100 2001'], ['Mostafa Reda', '0100 100 2002'], ['Heba Ezz', '0100 100 2003']]) {
   const r = await ops('POST', '/leads', { clientName: n, phone: p, source: 'OTHER', kind: 'COLD' });
   await ops('POST', `/leads/${r.id}/assign`, { toUserId: id('Omar Hassan') });
-  await chain.omar('POST', `/leads/${r.id}/assign`, { toUserId: id('Youssef Magdy') });
+  await chain.omar('POST', `/leads/${r.id}/assign`, { toUserId: id('Mahmoud Nabil') });
+  await chain.mahmoud('POST', `/leads/${r.id}/assign`, { toUserId: id('Youssef Magdy') });
 }
 console.log(`Added ${made.length + 3} demo leads`);

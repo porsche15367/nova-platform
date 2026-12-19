@@ -6,6 +6,14 @@ export interface AutoSwitchStep {
   afterMinutes: number;
 }
 
+export interface SameTeamStep extends AutoSwitchStep {
+  /**
+   * How many teammates to try, one after another, before the lead moves to another team. Each gets a
+   * full clock. If no later step is on, it keeps going through the whole team so the lead never just sits.
+   */
+  maxSalesmen?: number;
+}
+
 export interface CompanyRules {
   /** Minutes for a first action at every level of the chain. */
   clockMinutes: number;
@@ -14,11 +22,11 @@ export interface CompanyRules {
   /** Roles above the holder who get the no-action alert. The holder always gets it. */
   alertRoles: Array<Role | 'CEO'>;
   autoSwitch: {
-    /** Another salesman in the same team, the one with the fewest open fresh leads. */
-    sameTeam: AutoSwitchStep;
-    /** Another team under the same sales manager. Goes to that team leader. */
+    /** Another salesman in the same team, picked at random from those who haven't had the lead. */
+    sameTeam: SameTeamStep;
+    /** Another team under the same sales manager, picked at random. Goes to that team leader. */
     sameUnit: AutoSwitchStep;
-    /** Another sales manager. */
+    /** Another sales manager, picked at random. */
     otherUnit: AutoSwitchStep;
   };
   targets: { interestedPerDay: number; meetingsPerWeek: number };
@@ -31,7 +39,7 @@ export const DEFAULT_RULES: CompanyRules = {
   coldCallsUseClock: false,
   alertRoles: ['TEAM_LEADER', 'SALES_MANAGER', 'DIRECTOR', 'GM'],
   autoSwitch: {
-    sameTeam: { enabled: false, afterMinutes: 0 },
+    sameTeam: { enabled: false, afterMinutes: 0, maxSalesmen: 1 },
     sameUnit: { enabled: false, afterMinutes: 15 },
     otherUnit: { enabled: false, afterMinutes: 15 },
   },
