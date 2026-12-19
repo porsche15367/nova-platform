@@ -6,6 +6,7 @@ import { Live, notificationText } from '../core/live';
 import { switchLocale, switchTheme } from '../core/prefs';
 import { Session, type AnyRole } from '../core/session';
 import { Icon, Logo, type IconName } from './icons';
+import { Select, type SelectOption } from './select';
 
 interface NavItem {
   href: string;
@@ -13,22 +14,24 @@ interface NavItem {
   icon: IconName;
   roles: AnyRole[];
   badge?: 'callbacks' | 'alerts';
+  /** Shown only when the active company runs this module. */
+  module?: 'brokerage';
 }
 
 const NAV: NavItem[] = [
   { href: '/group', label: 'nav.group', icon: 'globe', roles: ['CEO'] },
-  { href: '/insights', label: 'nav.insights', icon: 'chart', roles: ['CEO', 'GM', 'DIRECTOR'] },
-  { href: '/unit', label: 'nav.unit', icon: 'chart', roles: ['SALES_MANAGER'] },
-  { href: '/team', label: 'nav.team', icon: 'chart', roles: ['TEAM_LEADER'] },
-  { href: '/intake', label: 'nav.intake', icon: 'inbox', roles: ['OPERATIONS', 'GM', 'ADMIN'] },
-  { href: '/leads', label: 'nav.myLeads', icon: 'users', roles: ['SALESMAN'] },
-  { href: '/callbacks', label: 'nav.callbacks', icon: 'calendar', roles: ['SALESMAN'], badge: 'callbacks' },
-  { href: '/my-deals', label: 'nav.myDeals', icon: 'building', roles: ['SALESMAN'] },
-  { href: '/performance', label: 'nav.myPerformance', icon: 'chart', roles: ['SALESMAN'] },
-  { href: '/all-leads', label: 'nav.allLeads', icon: 'list', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN'] },
-  { href: '/deals', label: 'nav.deals', icon: 'wallet', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE'] },
+  { href: '/insights', module: 'brokerage', label: 'nav.insights', icon: 'chart', roles: ['CEO', 'GM', 'DIRECTOR'] },
+  { href: '/unit', module: 'brokerage', label: 'nav.unit', icon: 'chart', roles: ['SALES_MANAGER'] },
+  { href: '/team', module: 'brokerage', label: 'nav.team', icon: 'chart', roles: ['TEAM_LEADER'] },
+  { href: '/intake', module: 'brokerage', label: 'nav.intake', icon: 'inbox', roles: ['OPERATIONS', 'GM', 'ADMIN'] },
+  { href: '/leads', module: 'brokerage', label: 'nav.myLeads', icon: 'users', roles: ['SALESMAN'] },
+  { href: '/callbacks', module: 'brokerage', label: 'nav.callbacks', icon: 'calendar', roles: ['SALESMAN'], badge: 'callbacks' },
+  { href: '/my-deals', module: 'brokerage', label: 'nav.myDeals', icon: 'building', roles: ['SALESMAN'] },
+  { href: '/performance', module: 'brokerage', label: 'nav.myPerformance', icon: 'chart', roles: ['SALESMAN'] },
+  { href: '/all-leads', module: 'brokerage', label: 'nav.allLeads', icon: 'list', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN'] },
+  { href: '/deals', module: 'brokerage', label: 'nav.deals', icon: 'wallet', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE'] },
   { href: '/alerts', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'ADMIN'], badge: 'alerts' },
-  { href: '/rules', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
+  { href: '/rules', module: 'brokerage', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
   { href: '/admin', label: 'nav.admin', icon: 'org', roles: ['CEO', 'GM', 'ADMIN'] },
 ];
 
@@ -42,7 +45,7 @@ const NAV: NavItem[] = [
       <div aria-live="polite" class="fixed end-4 bottom-4 z-50 flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2">
         @for (n of live.toasts(); track n.id) {
           @let text = words(n);
-          <div role="status" class="rounded-[14px] border bg-surface p-4 shadow-lg" [class]="n.type === 'CLOCK_EXPIRED' ? 'border-urgent' : 'border-line'">
+          <div role="status" animate.enter="nv-toast-in" animate.leave="nv-toast-out" class="rounded-[14px] border bg-surface p-4 shadow-lg" [class]="n.type === 'CLOCK_EXPIRED' ? 'border-urgent' : 'border-line'">
             <div class="font-semibold" [class.text-urgent]="n.type === 'CLOCK_EXPIRED'">{{ text.title }}</div>
             <div class="text-[13px] text-ink-muted">{{ text.body }}</div>
             <div class="mt-2 flex gap-3 text-[13px] font-semibold">
@@ -68,21 +71,24 @@ export class Toasts {
 @Component({
   selector: 'nv-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, Icon, Logo, Toasts],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, Icon, Logo, Select, Toasts],
   template: `
     <div class="flex min-h-screen flex-wrap items-stretch">
-      <aside class="flex max-w-[248px] flex-[1_1_220px] flex-col gap-6 border-e border-line bg-surface px-3 py-5 max-md:max-w-none max-md:flex-[1_1_100%] max-md:border-e-0 max-md:border-b max-md:py-3">
+      <aside class="flex max-w-[248px] md:sticky md:top-0 md:h-screen md:self-start md:overflow-y-auto flex-[1_1_220px] flex-col gap-6 border-e border-line bg-surface px-3 py-5 max-md:max-w-none max-md:flex-[1_1_100%] max-md:border-e-0 max-md:border-b max-md:py-3">
         <div class="px-2">
           <div class="flex items-center gap-2">
             <nv-logo />
             <span class="text-xl font-bold">{{ i.t('app.name') }}</span>
           </div>
           @if ((companies.data()?.length ?? 0) > 1) {
-            <select [attr.aria-label]="i.t('common.company')" class="mt-1 w-full rounded border-0 bg-transparent p-0 text-xs text-ink-muted" (change)="switchCompany($event)">
-              @for (c of companies.data(); track c.id) {
-                <option [value]="c.id" [selected]="c.id === s.me()?.activeCompanyId">{{ c.name }}</option>
-              }
-            </select>
+            <nv-select
+              class="mt-2"
+              [compact]="true"
+              [ariaLabel]="i.t('common.company')"
+              [value]="s.me()?.activeCompanyId ?? ''"
+              [options]="companyOptions()"
+              (valueChange)="switchCompany($event)"
+            />
           } @else {
             <div class="mt-1 text-xs leading-4 text-ink-muted">{{ s.companyName() }}</div>
           }
@@ -93,7 +99,7 @@ export class Toasts {
               [routerLink]="n.href"
               routerLinkActive="bg-action-soft font-semibold text-action! hover:bg-action-soft!"
               ariaCurrentWhenActive="page"
-              class="flex h-10 items-center gap-3 rounded-lg px-3 font-medium text-ink-muted no-underline hover:bg-sunken hover:text-ink"
+              class="flex h-10 items-center gap-3 rounded-lg px-3 font-medium text-ink-muted no-underline transition-colors duration-150 hover:bg-sunken hover:text-ink"
             >
               <nv-icon [name]="n.icon" />
               {{ i.t(n.label) }}
@@ -164,7 +170,12 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly notes = query(() => ['notifications', 'count'], () => api.notifications.list({ limit: 1 }), { refreshMs: 60_000 });
   protected readonly counts = query(() => (this.s.has('SALESMAN') ? ['counts'] : null), () => api.leads.counts());
   protected readonly companies = query(() => ['companies'], () => api.org.companies());
-  protected readonly items = computed(() => NAV.filter((n) => n.roles.some((r) => this.s.roles().has(r))));
+  protected readonly companyOptions = computed<SelectOption[]>(() =>
+    (this.companies.data() ?? []).map((c) => ({ value: c.id, label: c.name, group: c.sectorName ?? undefined })),
+  );
+  protected readonly items = computed(() =>
+    NAV.filter((n) => n.roles.some((r) => this.s.roles().has(r)) && (!n.module || this.s.modules().has(n.module))),
+  );
   protected readonly unread = computed(() => this.notes.data()?.unread ?? 0);
   protected readonly dark = signal(document.documentElement.classList.contains('dark'));
   protected readonly initials = computed(() =>
@@ -201,8 +212,9 @@ export class Shell implements OnInit, OnDestroy {
     this.dark.set(next === 'dark');
     void switchTheme(next);
   }
-  protected async switchCompany(ev: Event) {
-    await api.auth.switchCompany((ev.target as HTMLSelectElement).value);
+  protected async switchCompany(id: string) {
+    if (!id || id === this.s.me()?.activeCompanyId) return;
+    await api.auth.switchCompany(id);
     window.location.href = '/';
   }
   protected async signOut() {

@@ -4,6 +4,8 @@ import type { CompanyRules, Role } from '@nova/shared';
 import { api, errorMessage, query } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
+import { HlmCheckbox } from '../ui/hlm/checkbox';
+import { Select, type SelectOption } from '../ui/select';
 import { Empty, Notice, PageHeader, PanelTitle, type Msg } from '../ui/ui';
 
 const ALERT_ROLES: Array<Role | 'CEO'> = ['TEAM_LEADER', 'SALES_MANAGER', 'DIRECTOR', 'GM', 'CEO'];
@@ -14,7 +16,7 @@ const STEPS = ['sameTeam', 'sameUnit', 'otherUnit'] as const;
 @Component({
   selector: 'nv-personal-targets',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Empty, PanelTitle],
+  imports: [FormsModule, Empty, PanelTitle, Select],
   host: { class: 'panel block overflow-hidden' },
   template: `
     <nv-panel-title>{{ i.t('rules.personal') }}</nv-panel-title>
@@ -48,12 +50,7 @@ const STEPS = ['sameTeam', 'sameUnit', 'otherUnit'] as const;
     }
     <form #form="ngForm" class="flex flex-wrap items-end gap-3 border-t border-line p-5" (ngSubmit)="add(form)">
       <label class="field">{{ i.t('common.salesman') }}
-        <select class="input" name="userId" required ngModel="">
-          <option value="" disabled>—</option>
-          @for (p of salesmen(); track p.userId) {
-            <option [value]="p.userId">{{ p.name }}</option>
-          }
-        </select>
+        <nv-select class="w-52" name="userId" required ngModel="" placeholder="—" [options]="salesmanOptions()" />
       </label>
       <label class="field">{{ i.t('perf.interested') }}<input class="input w-24" name="i" type="number" min="0" required ngModel /></label>
       <label class="field">{{ i.t('perf.meetings') }}<input class="input w-24" name="m" type="number" min="0" required ngModel /></label>
@@ -67,6 +64,7 @@ export class PersonalTargets {
   protected readonly q = query(() => ['targets'], () => api.settings.targets());
   private readonly tree = query(() => ['tree'], () => api.org.tree());
   protected readonly salesmen = computed(() => (this.tree.data()?.people ?? []).filter((p) => p.role === 'SALESMAN' && p.isActive));
+  protected readonly salesmanOptions = computed<SelectOption[]>(() => this.salesmen().map((p) => ({ value: p.userId, label: p.name })));
 
   async remove(userId: string) {
     await api.settings.removeTarget(userId);
@@ -82,7 +80,7 @@ export class PersonalTargets {
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Notice, PageHeader, PanelTitle, PersonalTargets],
+  imports: [FormsModule, HlmCheckbox, Notice, PageHeader, PanelTitle, PersonalTargets],
   host: { class: 'contents' },
   template: `
     @if (r(); as r) {
@@ -102,7 +100,7 @@ export class PersonalTargets {
               <input class="input w-32" type="number" min="1" max="1440" [ngModel]="r.clockMinutes" (ngModelChange)="set({ clockMinutes: +$event })" />
             </label>
             <label class="flex items-start gap-2">
-              <input type="checkbox" class="mt-1" [ngModel]="r.coldCallsUseClock" (ngModelChange)="set({ coldCallsUseClock: $event })" />
+              <hlm-checkbox class="mt-0.5" [checked]="r.coldCallsUseClock" (checkedChange)="set({ coldCallsUseClock: $event })" />
               <span>{{ i.t('rules.coldClock') }}<span class="block text-[13px] text-ink-muted">{{ i.t('rules.coldClockHint') }}</span></span>
             </label>
           </div>
@@ -113,7 +111,7 @@ export class PersonalTargets {
             <p class="m-0 text-[13px] text-ink-muted">{{ i.t('rules.whoHint') }}</p>
             @for (role of alertRoles; track role) {
               <label class="flex items-center gap-2">
-                <input type="checkbox" [checked]="r.alertRoles.includes(role)" (change)="set({ alertRoles: toggle(r.alertRoles, role) })" />
+                <hlm-checkbox [checked]="r.alertRoles.includes(role)" (checkedChange)="set({ alertRoles: toggle(r.alertRoles, role) })" />
                 {{ i.t('roles.' + role) }}
               </label>
             }
@@ -128,7 +126,7 @@ export class PersonalTargets {
               <div class="flex flex-wrap items-center gap-3">
                 <span aria-hidden="true" class="grid h-7 w-7 place-items-center rounded-full bg-action-soft text-[13px] font-semibold text-action">{{ n + 1 }}</span>
                 <label class="flex flex-1 items-center gap-2">
-                  <input type="checkbox" [checked]="r.autoSwitch[k].enabled" (change)="step(k, { enabled: $any($event.target).checked })" />
+                  <hlm-checkbox [checked]="r.autoSwitch[k].enabled" (checkedChange)="step(k, { enabled: $event })" />
                   {{ i.t('rules.' + k) }}
                 </label>
                 <label class="flex items-center gap-2 text-[13px] text-ink-muted">
@@ -166,7 +164,7 @@ export class PersonalTargets {
             <span class="text-[13px] font-medium">{{ i.t('rules.recycleRoles') }}</span>
             @for (role of recycleRoles; track role) {
               <label class="flex items-center gap-2">
-                <input type="checkbox" [checked]="r.recycleRoles.includes(role)" (change)="set({ recycleRoles: toggle(r.recycleRoles, role) })" />
+                <hlm-checkbox [checked]="r.recycleRoles.includes(role)" (checkedChange)="set({ recycleRoles: toggle(r.recycleRoles, role) })" />
                 {{ i.t('roles.' + role) }}
               </label>
             }

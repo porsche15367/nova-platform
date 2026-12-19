@@ -4,6 +4,7 @@ import { LEAD_KINDS, LEAD_SOURCES, PROPERTY_TYPES, type DuplicateCheck, type Lea
 import { api, errorMessage, query } from '../core/api';
 import { parseCsv } from '../core/csv';
 import { I18n } from '../core/i18n';
+import { Select, type SelectOption } from '../ui/select';
 import { LeadText, ResponseClock } from '../ui/lead-bits';
 import { Empty, Notice, OutcomeBadge, PageHeader, PanelTitle, Stat, type Msg } from '../ui/ui';
 
@@ -27,7 +28,7 @@ function blankLead() {
 @Component({
   selector: 'nv-add-lead',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Notice, OutcomeBadge],
+  imports: [FormsModule, Notice, OutcomeBadge, Select],
   host: { class: 'panel flex min-w-0 flex-[1_1_380px] flex-col gap-4 p-6' },
   template: `
     <h2 class="m-0 text-lg font-semibold">{{ i.t('intake.add') }}</h2>
@@ -59,26 +60,13 @@ function blankLead() {
       }
       <div class="grid grid-cols-2 gap-4">
         <label class="field">{{ i.t('intake.leadSource') }}
-          <select class="input" name="source" required [(ngModel)]="f.source">
-            @for (s of sources; track s) {
-              <option [value]="s">{{ i.t('sources.' + s) }}</option>
-            }
-          </select>
+          <nv-select name="source" required [options]="sourceOptions" [(ngModel)]="f.source" />
         </label>
         <label class="field">{{ i.t('intake.kind') }}
-          <select class="input" name="kind" [(ngModel)]="f.kind">
-            @for (k of kinds; track k) {
-              <option [value]="k">{{ k === 'FRESH' ? i.t('leads.fresh') : i.t('leads.cold') }}</option>
-            }
-          </select>
+          <nv-select name="kind" [options]="kindOptions" [(ngModel)]="f.kind" />
         </label>
         <label class="field">{{ i.t('intake.lookingFor') }}
-          <select class="input" name="propertyType" [(ngModel)]="f.propertyType">
-            <option value="">—</option>
-            @for (p of types; track p) {
-              <option [value]="p">{{ i.t('types.' + p) }}</option>
-            }
-          </select>
+          <nv-select name="propertyType" [options]="typeOptions" [(ngModel)]="f.propertyType" />
         </label>
         <div class="grid grid-cols-2 gap-2">
           <label class="field">{{ i.t('intake.rooms') }}<input class="input" name="rooms" type="number" min="0" max="50" [(ngModel)]="f.rooms" /></label>
@@ -100,9 +88,15 @@ function blankLead() {
 export class AddLead {
   protected readonly i = inject(I18n);
   readonly added = output<void>();
-  protected readonly sources = LEAD_SOURCES;
-  protected readonly kinds = LEAD_KINDS;
-  protected readonly types = PROPERTY_TYPES;
+  protected readonly sourceOptions: SelectOption[] = LEAD_SOURCES.map((s) => ({ value: s, label: this.i.t('sources.' + s) }));
+  protected readonly kindOptions: SelectOption[] = LEAD_KINDS.map((k) => ({
+    value: k,
+    label: k === 'FRESH' ? this.i.t('leads.fresh') : this.i.t('leads.cold'),
+  }));
+  protected readonly typeOptions: SelectOption[] = [
+    { value: '', label: '—' },
+    ...PROPERTY_TYPES.map((p) => ({ value: p, label: this.i.t('types.' + p) })),
+  ];
   protected phone = '';
   protected f = blankLead();
   protected readonly check = signal<DuplicateCheck | null>(null);
@@ -157,7 +151,7 @@ export class AddLead {
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, AddLead, Empty, Notice, PageHeader, PanelTitle, ResponseClock, Stat],
+  imports: [FormsModule, AddLead, Empty, Notice, PageHeader, PanelTitle, ResponseClock, Select, Stat],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('intake.title')" [subtitle]="i.t('intake.subtitle')">
@@ -212,13 +206,8 @@ export class AddLead {
                       }
                     </td>
                     <td>
-                      <form class="flex gap-2" (submit)="$event.preventDefault(); route(l.id, pick.value)">
-                        <select #pick class="input" [attr.aria-label]="i.t('intake.sendTo')" required>
-                          <option value="" disabled selected>{{ i.t('intake.sendTo') }}</option>
-                          @for (p of sms(); track p.userId) {
-                            <option [value]="p.userId">{{ p.name }}</option>
-                          }
-                        </select>
+                      <form class="flex gap-2" (submit)="$event.preventDefault(); pick.selected && route(l.id, pick.selected)">
+                        <nv-select #pick class="min-w-44" [ariaLabel]="i.t('intake.sendTo')" [placeholder]="i.t('intake.sendTo')" [options]="smOptions()" />
                         <button type="submit" class="btn btn-primary">{{ i.t('common.send') }}</button>
                       </form>
                     </td>
@@ -239,6 +228,7 @@ export class IntakePage {
   protected readonly waiting = query(() => ['leads', 'waiting'], () => api.leads.list({ view: 'waiting' }), { refreshMs: 30_000 });
   private readonly tree = query(() => ['tree'], () => api.org.tree());
   protected readonly sms = computed(() => (this.tree.data()?.people ?? []).filter((p) => p.role === 'SALES_MANAGER' && p.isActive));
+  protected readonly smOptions = computed<SelectOption[]>(() => this.sms().map((p) => ({ value: p.userId, label: p.name })));
   protected readonly routeMsg = signal<Msg>(null);
   protected readonly csvMsg = signal<string | null>(null);
   protected readonly nearLimit = computed(

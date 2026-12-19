@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, inject, input, output, signal } fro
 import { FINANCE_STATUSES, type DealItem, type FinanceStatus } from '@nova/shared';
 import { api, errorMessage } from '../core/api';
 import { fmtNumber, I18n } from '../core/i18n';
+import { Select, type SelectOption } from './select';
 import { Empty, Notice, OutcomeBadge } from './ui';
 
 @Component({
   selector: 'nv-deals-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Empty, Notice, OutcomeBadge],
+  imports: [Empty, Notice, OutcomeBadge, Select],
   template: `
     @if (!deals()) {
       <nv-empty>{{ i.t('common.loading') }}</nv-empty>
@@ -69,11 +70,7 @@ import { Empty, Notice, OutcomeBadge } from './ui';
                 </td>
                 <td>
                   @if (canSetStatus()) {
-                    <select class="input" [attr.aria-label]="i.t('deals.setStatus')" [value]="d.financeStatus" (change)="setStatus(d.id, $event)">
-                      @for (s of statuses; track s) {
-                        <option [value]="s" [selected]="s === d.financeStatus">{{ i.t('finance.' + s) }}</option>
-                      }
-                    </select>
+                    <nv-select class="min-w-40" [ariaLabel]="i.t('deals.setStatus')" [value]="d.financeStatus" [options]="statusOptions" (valueChange)="setStatus(d.id, $event)" />
                   } @else {
                     {{ i.t('finance.' + d.financeStatus) }}
                   }
@@ -93,7 +90,7 @@ export class DealsTable {
   readonly canSetStatus = input(false);
   readonly showSalesman = input(false);
   readonly changed = output<void>();
-  protected readonly statuses = FINANCE_STATUSES;
+  protected readonly statusOptions: SelectOption[] = FINANCE_STATUSES.map((s) => ({ value: s, label: this.i.t('finance.' + s) }));
   protected readonly err = signal<string | null>(null);
   protected readonly num = fmtNumber;
 
@@ -106,9 +103,9 @@ export class DealsTable {
     }
   }
 
-  async setStatus(id: string, ev: Event) {
+  async setStatus(id: string, status: string) {
     try {
-      await api.deals.setStatus(id, (ev.target as HTMLSelectElement).value as FinanceStatus);
+      await api.deals.setStatus(id, status as FinanceStatus);
       this.changed.emit();
     } catch (e) {
       this.err.set(errorMessage(e));

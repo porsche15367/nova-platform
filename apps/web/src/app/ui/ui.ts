@@ -105,7 +105,7 @@ const NOTICE: Record<Tone, string> = {
 @Component({
   selector: 'nv-notice',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block rounded-lg px-4 py-2.5 text-[13px]', '[class]': 'cls()', '[attr.role]': "tone() === 'error' ? 'alert' : 'status'" },
+  host: { class: 'block rounded-lg px-4 py-2.5 text-[13px]', 'animate.enter': 'nv-enter', '[class]': 'cls()', '[attr.role]': "tone() === 'error' ? 'alert' : 'status'" },
   template: `<ng-content />`,
 })
 export class Notice {

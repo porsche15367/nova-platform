@@ -23,7 +23,9 @@ export class Session {
     return set;
   });
   readonly primaryRole = computed<AnyRole>(() => ROLE_ORDER.find((r) => this.roles().has(r)) ?? 'SALESMAN');
-  readonly companyName = computed(() => this.mine()[0]?.companyName ?? '');
+  readonly companyName = computed(() => this.me()?.activeCompany?.name ?? this.mine()[0]?.companyName ?? '');
+  /** Modules the active company runs. A company not on the platform yet has none, so its sales pages stay hidden. */
+  readonly modules = computed(() => new Set(this.me()?.activeCompany?.modules ?? []));
   readonly unitName = computed(() => this.mine()[0]?.orgUnitName ?? '');
 
   has(...r: AnyRole[]) {
@@ -41,6 +43,15 @@ export class Session {
       if (!(e instanceof ApiError && e.status === 401)) this.unreachable.set(true);
     }
   }
+}
+
+/** Where someone lands: their role's page, or a page every company has when the company doesn't run sales here. */
+export function homeOf(s: Session): string {
+  const role = s.primaryRole();
+  if (s.modules().has('brokerage')) return homeFor(role);
+  if (role === 'CEO') return '/group';
+  if (role === 'GM' || role === 'ADMIN') return '/admin';
+  return '/alerts';
 }
 
 /** Where each role lands after signing in. */
@@ -72,18 +83,26 @@ export const signedIn: CanActivateFn = () => {
 export const signedOut: CanActivateFn = () => {
   const s = inject(Session);
   const me = s.me();
-  return me ? inject(Router).parseUrl(homeFor(s.primaryRole())) : true;
+  return me ? inject(Router).parseUrl(homeOf(s)) : true;
 };
 
 /** Route guard for pages only some roles use. The API enforces access either way. */
 export function roles(...allowed: AnyRole[]): CanActivateFn {
   return () => {
     const s = inject(Session);
-    return s.has(...allowed) ? true : inject(Router).parseUrl(homeFor(s.primaryRole()));
+    return s.has(...allowed) ? true : inject(Router).parseUrl(homeOf(s));
+  };
+}
+
+/** Route guard for pages of a module, e.g. the brokerage sales pages. */
+export function needsModule(module: string): CanActivateFn {
+  return () => {
+    const s = inject(Session);
+    return s.modules().has(module) ? true : inject(Router).parseUrl(homeOf(s));
   };
 }
 
 export const homeRedirect: CanActivateFn = () => {
   const s = inject(Session);
-  return inject(Router).parseUrl(homeFor(s.primaryRole()));
+  return inject(Router).parseUrl(homeOf(s));
 };

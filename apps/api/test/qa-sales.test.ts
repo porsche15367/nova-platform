@@ -15,7 +15,7 @@ import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
 import type { Db } from '../src/database/db';
-import { clients, leads, users } from '../src/database/schema';
+import { clients, leads, memberships, users } from '../src/database/schema';
 import { EscalationService } from '../src/leads/escalation.service';
 import { SettingsService } from '../src/settings/settings.service';
 import { ClockService } from '../src/clock/clock.service';
@@ -681,6 +681,8 @@ describe('7. History and visibility', () => {
 
   it('VS-06 GM in the second company sees none of the first company’s leads', async () => {
     const gm = request.agent(app.getHttpServer());
+    // The CEO gives the GM a second role in the other company (the demo data no longer does).
+    await db.insert(memberships).values({ userId: U('gm'), companyId: seed.otherCompanyId, orgUnitId: seed.units.otherCompanySales, role: 'GM' });
     await gm.post('/api/auth/login').send({ email: 'gm@nova.test', password: seed.password }).expect(200);
     const sw = await gm.put('/api/auth/company').send({ companyId: seed.otherCompanyId });
     expect([200, 201]).toContain(sw.status);

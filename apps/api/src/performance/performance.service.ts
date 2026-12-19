@@ -216,7 +216,7 @@ export class PerformanceService {
   async group(a: Actor) {
     if (a.groupRole !== 'CEO') throw new ForbiddenException();
     const cs = await this.db.select().from(companies).orderBy(asc(companies.name));
-    const out: Array<PerformanceRow & { deals: Dashboard['deals']; leadsThisMonth: number }> = [];
+    const out: Array<PerformanceRow & { deals: Dashboard['deals']; leadsThisMonth: number; salesmen: number }> = [];
     for (const c of cs) {
       const salesmen = await this.org.membersByRole(c.id, ['SALESMAN']);
       const [row] = await this.rows(c.id, [
@@ -227,9 +227,11 @@ export class PerformanceService {
         ...row,
         deals: insights.deals,
         leadsThisMonth: Object.values(insights.funnel).reduce((s, n) => s + n, 0),
+        salesmen: salesmen.length,
       });
     }
-    return out;
+    // Companies with a sales team first; the rest of the group follows by name.
+    return out.sort((x, y) => Number(y.salesmen > 0) - Number(x.salesmen > 0)).map(({ salesmen: _, ...r }) => r);
   }
 
   // ---------- internals ----------

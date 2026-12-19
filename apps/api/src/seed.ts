@@ -1,27 +1,31 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Role } from '@nova/shared';
 import { createDb, type Db } from './database/db';
-import { companies, memberships, orgUnits, sectors, users } from './database/schema';
+import { companies, memberships, orgUnits, users } from './database/schema';
 import { hashPassword } from './auth/password';
+import { ensureGroup } from './group';
 
 /**
- * Demo data matching the approved design: one brokerage company with two sales units,
- * three teams, operations, finance, a GM and a group CEO, plus a second company to show the group view.
- * Safe to run twice: it does nothing if the demo company exists.
+ * Demo data matching the approved design: the whole group (every sector and company), then demo people in
+ * the brokerage company: two sales units, three teams, operations, finance, a GM and a group CEO.
+ * Safe to run twice: the group is only topped up, and people are skipped if the demo CEO exists.
  */
 export async function seedDemo(db: Db, password = process.env.SEED_PASSWORD ?? 'nova-demo-2026') {
-  const [exists] = await db.select().from(companies).where(eq(companies.slug, 'nova-marketing'));
+  await ensureGroup(db);
+  const [exists] = await db.select().from(users).where(eq(users.email, 'ceo@nova.test'));
   if (exists) return { skipped: true as const };
   const hash = await hashPassword(password);
 
-  const [sector] = await db.insert(sectors).values({ name: 'Real estate' }).returning();
-  const mk = async (name: string, slug: string) => {
-    const [c] = await db.insert(companies).values({ name, slug, sectorId: sector.id }).returning();
-    const [root] = await db.insert(orgUnits).values({ companyId: c.id, kind: 'COMPANY', name }).returning();
+  const company = async (slug: string) => {
+    const [c] = await db.select().from(companies).where(eq(companies.slug, slug));
+    const [root] = await db
+      .select()
+      .from(orgUnits)
+      .where(and(eq(orgUnits.companyId, c.id), isNull(orgUnits.parentId)));
     return { c, root };
   };
-  const nova = await mk('Nova Real Estate Marketing', 'nova-marketing');
-  const dev = await mk('Nova Developments', 'nova-developments');
+  const nova = await company('nova-marketing');
+  const dev = await company('nova-developments');
 
   const unit = async (companyId: string, parentId: string, kind: 'DEPARTMENT' | 'SALES_UNIT' | 'TEAM', name: string) =>
     (await db.insert(orgUnits).values({ companyId, parentId, kind, name }).returning())[0];
@@ -65,8 +69,6 @@ export async function seedDemo(db: Db, password = process.env.SEED_PASSWORD ?? '
     ids[email] = u.id;
     if (role !== 'CEO') await db.insert(memberships).values({ userId: u.id, companyId: nova.c.id, orgUnitId: unitId, role });
   }
-  // The CEO can make one person work in two companies: the GM also runs sales at Nova Developments.
-  await db.insert(memberships).values({ userId: ids['gm@nova.test'], companyId: dev.c.id, orgUnitId: devSales.id, role: 'GM' });
 
   return {
     skipped: false as const,
@@ -78,11 +80,55 @@ export async function seedDemo(db: Db, password = process.env.SEED_PASSWORD ?? '
   };
 }
 
+/** A super admin for the demo: group-wide access like the CEO, in every company, under its own login. */
+export async function ensureSuperAdmin(db: Db, password = process.env.SEED_PASSWORD ?? 'nova-demo-2026') {
+  const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, 'admin@nova.test'));
+  if (exists) return false;
+  await db.insert(users).values({ name: 'Super Admin', email: 'admin@nova.test', passwordHash: await hashPassword(password), groupRole: 'CEO' });
+  return true;
+}
+
+/**
+ * Fixes to earlier demo data: the GM had a second role in Nova Developments (the GM runs the marketing
+ * company only), and Developments and Brokerage were marked as running brokerage (only Marketing does).
+ */
+export async function tidyDemo(db: Db) {
+  await db
+    .update(companies)
+    .set({ modules: [] })
+    .where(inArray(companies.slug, ['nova-developments', 'nova-brokerage']));
+  const [gm] = await db.select().from(users).where(eq(users.email, 'gm@nova.test'));
+  const [dev] = await db.select().from(companies).where(eq(companies.slug, 'nova-developments'));
+  if (gm && dev) await db.delete(memberships).where(and(eq(memberships.userId, gm.id), eq(memberships.companyId, dev.id)));
+}
+
 if (require.main === module) {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is required');
   const { db, pool } = createDb(url);
-  seedDemo(db)
-    .then((r) => console.log(r.skipped ? 'Demo data already there' : 'Demo data added. Sign in as gm@nova.test'))
-    .finally(() => pool.end());
+  void (async () => {
+    try {
+      const r = await seedDemo(db);
+      console.log(r.skipped ? 'Demo data already there' : 'Demo data added. Sign in as gm@nova.test');
+      await tidyDemo(db);
+      if (await ensureSuperAdmin(db)) console.log('Super admin added: admin@nova.test');
+      // Three weeks of leads, actions, alerts and deals, made through the app's own services.
+      if (process.env.SEED_ACTIVITY !== 'false') {
+        const { NestFactory } = await import('@nestjs/core');
+        const { AppModule } = await import('./app.module');
+        const { seedActivity } = await import('./demo/activity');
+        const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
+        try {
+          console.log('Demo activity:', JSON.stringify(await seedActivity(app)));
+        } finally {
+          await app.close();
+        }
+      }
+    } finally {
+      await pool.end();
+    }
+  })().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
 }

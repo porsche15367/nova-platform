@@ -5,6 +5,8 @@ import { api, errorMessage, query, QueryRegistry } from '../../core/api';
 import { I18n } from '../../core/i18n';
 import { unitPath } from '../../core/org';
 import { Session } from '../../core/session';
+import { HlmCheckbox } from '../../ui/hlm/checkbox';
+import { Select, type SelectOption } from '../../ui/select';
 import { Empty, Notice, PageHeader, PanelTitle, type Msg } from '../../ui/ui';
 import { RolePlace } from './role-place';
 import { AdminTabs } from './tabs';
@@ -35,7 +37,7 @@ class Action {
   selector: 'nv-side',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PanelTitle],
-  host: { class: 'panel sticky top-6 block overflow-hidden max-xl:static' },
+  host: { class: 'panel sticky top-6 block overflow-hidden max-xl:static', 'animate.enter': 'nv-slide-in' },
   template: `
     <nv-panel-title>
       {{ heading() }}
@@ -232,7 +234,7 @@ export class Placement {
 @Component({
   selector: 'nv-second-company',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Notice, RolePlace],
+  imports: [Notice, RolePlace, Select],
   template: `
     @if (others().length) {
       <section class="flex flex-col gap-3 px-5 py-4">
@@ -242,12 +244,7 @@ export class Placement {
         </div>
         <form class="flex flex-col gap-3" (submit)="$event.preventDefault(); add()">
           <label class="field">{{ i.t('admin.company') }}
-            <select class="input" (change)="pickCompany($event)">
-              <option value="" disabled [selected]="!companyId()">{{ i.t('admin.choose') }}</option>
-              @for (c of others(); track c.id) {
-                <option [value]="c.id">{{ c.name }}</option>
-              }
-            </select>
+            <nv-select [placeholder]="i.t('admin.choose')" [value]="companyId()" [options]="otherOptions()" (valueChange)="pickCompany($event)" />
           </label>
           @if (otherTree.data(); as t) {
             <nv-role-place [units]="t.units" [(role)]="role" [(unit)]="unit" />
@@ -268,6 +265,9 @@ export class SecondCompany {
   readonly changed = output<void>();
   private readonly companies = query(() => ['companies'], () => api.org.companies());
   protected readonly others = computed(() => (this.companies.data() ?? []).filter((c) => c.id !== this.s.me()?.activeCompanyId));
+  protected readonly otherOptions = computed<SelectOption[]>(() =>
+    this.others().map((c) => ({ value: c.id, label: c.name, group: c.sectorName ?? undefined })),
+  );
   protected readonly companyId = signal('');
   protected readonly otherTree = query(
     () => (this.companyId() ? ['tree', this.companyId()] : null),
@@ -276,8 +276,8 @@ export class SecondCompany {
   protected readonly role = signal<Role | ''>('');
   protected readonly unit = signal('');
   protected readonly a = new Action(async () => this.changed.emit());
-  pickCompany(ev: Event) {
-    this.companyId.set((ev.target as HTMLSelectElement).value);
+  pickCompany(id: string) {
+    this.companyId.set(id);
     this.unit.set('');
   }
   async add() {
@@ -363,6 +363,7 @@ export class LoginSwitch {
     FormsModule,
     AdminTabs,
     Empty,
+    HlmCheckbox,
     LoginSwitch,
     NewPerson,
     PageHeader,
@@ -382,7 +383,7 @@ export class LoginSwitch {
       <section class="panel overflow-hidden">
         <div class="flex flex-wrap items-center gap-4 border-b border-line px-5 py-3">
           <input class="input w-72 max-sm:w-full" type="search" [attr.aria-label]="i.t('admin.filter')" [placeholder]="i.t('admin.filter')" [(ngModel)]="q" />
-          <label class="flex items-center gap-2 text-[13px] text-ink-muted"><input type="checkbox" [(ngModel)]="showOff" />{{ i.t('admin.showOff') }}</label>
+          <label class="flex cursor-pointer items-center gap-2 text-[13px] text-ink-muted"><hlm-checkbox [(ngModel)]="showOff" />{{ i.t('admin.showOff') }}</label>
         </div>
         @if (!people.data() || !tree.data()) {
           <nv-empty>{{ i.t('common.loading') }}</nv-empty>

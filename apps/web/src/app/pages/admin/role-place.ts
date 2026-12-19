@@ -2,28 +2,20 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, model } fr
 import type { OrgUnitItem, Role } from '@nova/shared';
 import { I18n } from '../../core/i18n';
 import { ADMIN_ROLES, unitPath, unitsForRole } from '../../core/org';
+import { Select, type SelectOption } from '../../ui/select';
 
 /** Pick a role and a unit that suits it: salesmen and team leaders go in teams, sales managers in sales units. */
 @Component({
   selector: 'nv-role-place',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Select],
   host: { class: 'grid gap-3' },
   template: `
     <label class="field">{{ i.t('admin.role') }}
-      <select class="input" (change)="pickRole($event)">
-        <option value="" disabled [selected]="!role()">{{ i.t('admin.choose') }}</option>
-        @for (r of roles; track r) {
-          <option [value]="r" [selected]="r === role()">{{ i.t('roles.' + r) }}</option>
-        }
-      </select>
+      <nv-select [placeholder]="i.t('admin.choose')" [value]="role()" [options]="roleOptions" (valueChange)="pickRole($event)" />
     </label>
     <label class="field">{{ i.t('admin.placeIn') }}
-      <select class="input" [disabled]="!role()" (change)="unit.set($any($event.target).value)">
-        <option value="" disabled [selected]="!unit()">{{ i.t('admin.choose') }}</option>
-        @for (u of options(); track u.id) {
-          <option [value]="u.id" [selected]="u.id === unit()">{{ path(u.id) }}</option>
-        }
-      </select>
+      <nv-select [placeholder]="i.t('admin.choose')" [disabled]="!role()" [value]="unit()" [options]="unitOptions()" (valueChange)="unit.set($event)" />
     </label>
   `,
 })
@@ -32,13 +24,12 @@ export class RolePlace {
   readonly units = input.required<OrgUnitItem[]>();
   readonly role = model<Role | ''>('');
   readonly unit = model('');
-  protected readonly roles = ADMIN_ROLES;
-  protected readonly options = computed(() => unitsForRole(this.units(), this.role()));
-  protected path(id: string) {
-    return unitPath(this.units(), id);
-  }
-  protected pickRole(ev: Event) {
-    const r = (ev.target as HTMLSelectElement).value as Role;
+  protected readonly roleOptions: SelectOption[] = ADMIN_ROLES.map((r) => ({ value: r, label: this.i.t('roles.' + r) }));
+  protected readonly unitOptions = computed<SelectOption[]>(() =>
+    unitsForRole(this.units(), this.role()).map((u) => ({ value: u.id, label: unitPath(this.units(), u.id) })),
+  );
+  protected pickRole(value: string) {
+    const r = value as Role;
     this.role.set(r);
     if (this.unit() && !unitsForRole(this.units(), r).some((u) => u.id === this.unit())) this.unit.set('');
   }

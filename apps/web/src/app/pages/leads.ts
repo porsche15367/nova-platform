@@ -5,6 +5,8 @@ import { LEAD_KINDS, LEAD_STAGES, LEAD_STATUSES, type LeadKind, type LeadStage, 
 import { api, query } from '../core/api';
 import { I18n } from '../core/i18n';
 import { ActionForm } from '../ui/action-form';
+import { HlmCheckbox } from '../ui/hlm/checkbox';
+import { Select, type SelectOption } from '../ui/select';
 import { Icon } from '../ui/icons';
 import { LeadText, nowSignal, ResponseClock } from '../ui/lead-bits';
 import { Empty, Notice, OutcomeBadge, PageHeader, Stat } from '../ui/ui';
@@ -180,31 +182,16 @@ export class MyLeadsPage {
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, Empty, OutcomeBadge, PageHeader, ResponseClock],
+  imports: [FormsModule, RouterLink, Empty, HlmCheckbox, OutcomeBadge, PageHeader, ResponseClock, Select],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('allLeads.title')" [subtitle]="i.t('allLeads.subtitle')" />
     <div class="flex flex-wrap items-end gap-3">
       <input class="input w-64" type="search" [placeholder]="i.t('common.search')" [attr.aria-label]="i.t('common.search')" [(ngModel)]="q" />
-      <select class="input" [attr.aria-label]="i.t('common.status')" [(ngModel)]="status">
-        <option value="">{{ i.t('common.status') }}: {{ i.t('common.all') }}</option>
-        @for (s of statuses; track s) {
-          <option [value]="s">{{ i.t('actions.' + s) }}</option>
-        }
-      </select>
-      <select class="input" [attr.aria-label]="i.t('common.stage')" [(ngModel)]="stage">
-        <option value="">{{ i.t('common.stage') }}: {{ i.t('common.all') }}</option>
-        @for (s of stages; track s) {
-          <option [value]="s">{{ i.t('stages.' + s) }}</option>
-        }
-      </select>
-      <select class="input" [attr.aria-label]="i.t('intake.kind')" [(ngModel)]="kind">
-        <option value="">{{ i.t('intake.kind') }}: {{ i.t('common.all') }}</option>
-        @for (k of kinds; track k) {
-          <option [value]="k">{{ k === 'FRESH' ? i.t('leads.fresh') : i.t('leads.cold') }}</option>
-        }
-      </select>
-      <label class="flex h-10 items-center gap-2"><input type="checkbox" [(ngModel)]="overdue" />{{ i.t('manage.overdueNow') }}</label>
+      <nv-select class="w-48" [ariaLabel]="i.t('common.status')" [options]="statusOptions" [(ngModel)]="status" />
+      <nv-select class="w-48" [ariaLabel]="i.t('common.stage')" [options]="stageOptions" [(ngModel)]="stage" />
+      <nv-select class="w-44" [ariaLabel]="i.t('intake.kind')" [options]="kindOptions" [(ngModel)]="kind" />
+      <label class="flex h-10 cursor-pointer items-center gap-2"><hlm-checkbox [(ngModel)]="overdue" />{{ i.t('manage.overdueNow') }}</label>
     </div>
     <section class="panel overflow-hidden">
       @if (!list.data()) {
@@ -255,9 +242,18 @@ export class MyLeadsPage {
 export class AllLeadsPage {
   protected readonly i = inject(I18n);
   protected readonly txt = inject(LeadText);
-  protected readonly statuses = LEAD_STATUSES;
-  protected readonly stages = LEAD_STAGES;
-  protected readonly kinds = LEAD_KINDS;
+  protected readonly statusOptions: SelectOption[] = [
+    { value: '', label: `${this.i.t('common.status')}: ${this.i.t('common.all')}` },
+    ...LEAD_STATUSES.map((s) => ({ value: s, label: this.i.t('actions.' + s) })),
+  ];
+  protected readonly stageOptions: SelectOption[] = [
+    { value: '', label: `${this.i.t('common.stage')}: ${this.i.t('common.all')}` },
+    ...LEAD_STAGES.map((s) => ({ value: s, label: this.i.t('stages.' + s) })),
+  ];
+  protected readonly kindOptions: SelectOption[] = [
+    { value: '', label: `${this.i.t('intake.kind')}: ${this.i.t('common.all')}` },
+    ...LEAD_KINDS.map((k) => ({ value: k, label: k === 'FRESH' ? this.i.t('leads.fresh') : this.i.t('leads.cold') })),
+  ];
   protected readonly q = signal('');
   protected readonly status = signal<LeadStatus | ''>('');
   protected readonly stage = signal<LeadStage | ''>('');

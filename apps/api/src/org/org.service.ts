@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { OrgUnitKind, Role } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx } from '../database/db';
@@ -141,12 +141,26 @@ export class OrgService {
 
   // ---------- administration ----------
 
+  /** Companies the actor can see, with their sector, in group order (sector, then name). */
   async listCompanies(actor: Actor) {
-    if (actor.groupRole === 'CEO') return this.db.select().from(companies);
+    const q = () =>
+      this.db
+        .select({
+          id: companies.id,
+          name: companies.name,
+          slug: companies.slug,
+          modules: companies.modules,
+          sectorId: companies.sectorId,
+          sectorName: sectors.name,
+        })
+        .from(companies)
+        .leftJoin(sectors, eq(sectors.id, companies.sectorId));
+    const order = [asc(sectors.createdAt), asc(companies.createdAt)] as const;
+    if (actor.groupRole === 'CEO') return q().orderBy(...order);
     const ids = (
       await this.db.select({ c: memberships.companyId }).from(memberships).where(eq(memberships.userId, actor.userId))
     ).map((r) => r.c);
-    return ids.length ? this.db.select().from(companies).where(inArray(companies.id, ids)) : [];
+    return ids.length ? q().where(inArray(companies.id, ids)).orderBy(...order) : [];
   }
 
   async createSector(name: string) {

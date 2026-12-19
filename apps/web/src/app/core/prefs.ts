@@ -13,6 +13,10 @@ export async function switchLocale(next: 'en' | 'ar') {
 
 export async function switchTheme(next: 'light' | 'dark') {
   setCookie('nova_theme', next);
-  document.documentElement.classList.toggle('dark', next === 'dark');
+  // Fade between light and dark instead of snapping, where the browser can.
+  const apply = () => document.documentElement.classList.toggle('dark', next === 'dark');
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(apply);
+  else apply();
   await api.auth.preferences({ theme: next }).catch(() => undefined);
 }
