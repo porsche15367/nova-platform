@@ -4,7 +4,7 @@ Build tested: `main` @ c9da2ff · Date: 2026-12-19 · Plan: [sales-test-plan.md]
 
 ## Summary
 
-- **API suite** (`apps/api/test/qa-sales.test.ts`, real Postgres, Redis and BullMQ worker): 54 cases, **44 pass, 10 fail**.
+- **API suite** (`apps/api/test/qa-sales.test.ts`, real Postgres, Redis and BullMQ worker): 56 cases, **44 pass, 12 fail** (updated after Ahmed's answers: bug 6 is now two tests, and bug 11 is new).
 - **Browser checks** (Angular app on the same commit, run locally with the demo data, 8 roles): every nav page
   for every role loads with no script errors and no failed API calls; URL guards, sign-out, Arabic RTL, dark mode
   (kept after reload), live alerts and phone width all work. 2 small UI bugs.
@@ -27,11 +27,12 @@ cold calls stay off the clock; salesmen never get history; each role sees only i
 | 3 | High | A lead can be handed to someone whose login is turned off | LC-08 |
 | 4 | Medium | A sales manager can skip the team leader and send a lead straight to a salesman | LC-04 |
 | 5 | Medium | Team leaders and sales managers can change anyone's personal targets | VS-10 |
-| 6 | Medium | Auto-switch tries only one other salesman in the team | AS-01b |
+| 6 | Medium | Auto-switch tries only one teammate and always the least loaded; should be a configurable number, picked at random | AS-10, AS-11 |
 | 7 | Medium | When auto-switch finds nobody, nothing is logged and nobody is told | AS-08 |
 | 8 | Medium | Bulk import rejects the whole sheet when one row is invalid | IN-10 |
 | 9 | Low | Arabic: count and percentage run together in "Leads by source" | UI-03 |
 | 10 | Low | After saving an action, the salesman sees no confirmation | AC-17 |
+| 11 | High | A missed callback alerts nobody above the salesman | CB-01 |
 
 ### 1. A salesman (or Finance) can look up any phone number and see the client and who handles them — High
 
@@ -59,7 +60,7 @@ cold calls stay off the clock; salesmen never get history; each role sees only i
 - **Steps:** Ops sends a lead to Omar. Omar sends it to Youssef (a salesman).
 - **Expected:** refused, or only through a deliberate "skip" with a reason. The requirement is that the lead passes every level so the team leader can choose the salesman.
 - **Actual:** 201, logged as a normal routing step. The SM's Move list offers salesmen too.
-- **Note:** GM, Director and CEO can still move a lead anywhere, which is intended. Please confirm with Ahmed whether SMs should ever skip the TL.
+- **Confirmed by Ahmed:** leads must pass every level. Only the top (GM) moves a lead anywhere.
 
 ### 5. Team leaders and sales managers can change anyone's personal targets — Medium
 
@@ -67,13 +68,17 @@ cold calls stay off the clock; salesmen never get history; each role sees only i
 - **Expected:** 403. A TL sets targets only for their own salesmen; an SM only inside their unit.
 - **Actual:** 200 both times. The same goes for `DELETE /api/settings/targets/:userId`, and `GET /api/settings/targets` lists every override in the company.
 
-### 6. Auto-switch tries only one other salesman in the team — Medium
+### 6. Auto-switch tries only one teammate, and always the least loaded — Medium
 
-- **Steps:** Rules: auto-switch "same team" on (0 min). Lead with Youssef runs out of time and goes to a teammate. The teammate also takes no action.
-- **Expected:** it moves to the next teammate who hasn't had it, and only then to another team ("switch on the team level, and if no one took action, to another team").
-- **Actual:** nothing more happens when only "same team" is on. With all levels on, it jumps to another team after a single teammate. The order is right, but each level is tried only once.
-- **Where:** `EscalationService.expire` picks the next step with `level > lead.autoSwitchLevel`.
-- **Note:** confirm with Ahmed whether "team level" means every salesman in the team or just one.
+Ahmed's rule: the number of teammates tried before moving to another team is **configurable**, and the teammate is picked **at random**.
+
+- **Settings the tests expect:** `rules.autoSwitch.sameTeam.maxSalesmen` (whole number, at least 1, default 1), also on the Rules screen.
+- **AS-10 steps:** same team on, with `maxSalesmen: 2`, and another team on. A lead with Youssef runs out of time, then the next holder also runs out.
+- **Expected:** a second teammate, picked at random and not tried before, gets it. Only after 2 teammates does it go to another team's leader.
+- **Actual:** it goes to another team after one teammate (there's no such setting). With only "same team" on, nothing more happens.
+- **AS-11 steps:** Ahmed Samir and Mona each hold 15 open leads, and Rania holds none. 10 leads with Youssef run out of time.
+- **Expected:** a random teammate, so some leads go to Ahmed Samir or Mona.
+- **Actual:** all 10 go to Rania, because `pickTarget` always picks the least loaded.
 
 ### 7. When auto-switch finds nobody, nothing is logged and nobody is told — Medium
 
@@ -100,17 +105,26 @@ cold calls stay off the clock; salesmen never get history; each role sees only i
 - **Expected:** a clear "Saved, sent to Finance" message.
 - **Actual:** the deal saves (checked in the database), but the next lead is selected right away and the success message is never seen.
 
-## Questions for Ahmed (not bugs)
+### 11. A missed callback alerts nobody above the salesman — High
 
-1. The 15-minute clock runs around the clock. A lead added at 11 PM alerts the GM at 11:15 PM. Should the clock pause outside working hours?
-2. A missed callback only reminds the salesman. Should a callback that is still open, say 30 minutes after its time, alert the team leader?
-3. Bugs 4 and 6 depend on how you read the routing rules. See the notes there.
+Ahmed's rule: if a callback is missed, the team leader, the sales manager and the GM are alerted too.
+
+- **What the test expects:** when a Call back's time comes and the salesman records no new action within the clock minutes (15 by default), the salesman, TL, SM and GM each get one alert of type `CALLBACK_MISSED` with the lead details, and it is logged in history. A callback the salesman acted on alerts nobody.
+- **Steps (CB-01, real worker, 1-minute clock):** Mona sets a callback 5 s ahead and does nothing. Rania sets one too and records Interested after it is due.
+- **Expected:** after about 65 s, Mona, Mahmoud, Omar and the GM have the alert for Mona's lead and none for Rania's.
+- **Actual:** only the "Callback due" reminder to the salesman exists. Nobody is alerted that it was missed.
+
+## Answered by Ahmed
+
+1. The 15-minute clock does **not** pause outside working hours. It stays as it is.
+2. Missed callbacks also alert the TL, SM and GM (bug 11).
+3. Bug 4 is a bug. Bug 6: the number of teammates is configurable and the pick is random.
 
 ## How to re-run
 
 ```bash
 docker compose up -d            # or local Postgres 16 + Redis 7
 pnpm install && pnpm --filter @nova/shared build
-cd apps/api && npx vitest run test/qa-sales.test.ts          # ~4 min, includes a 3-minute real-timer run
+cd apps/api && npx vitest run test/qa-sales.test.ts          # ~6 min, includes the real-timer runs
 npx vitest run test/qa-sales.test.ts -t "^(?!.*Real queue)"  # fast cases only, ~5 s
 ```

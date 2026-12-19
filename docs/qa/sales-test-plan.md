@@ -67,6 +67,8 @@ Severity scale used in the bug report: **Critical** (breaks the core flow or lea
 | AC-08 | Call back with no date/time | 400 | [auto] |
 | AC-09 | Call back in the past | 400 | [auto] |
 | AC-10 | Call back reminder | At the chosen time the salesman gets a "Callback due" alert, logged in history | [auto] |
+| CB-01 | Callback missed (no new action within the clock minutes after its time) | Salesman, TL, SM and GM each get a `CALLBACK_MISSED` alert with the lead details, and it is logged | [auto] |
+| CB-02 | Callback acted on in time | No missed alert | [auto] |
 | AC-11 | Reservation / Done deal with 0–4 contract pages | 400 | [auto] |
 | AC-12 | Deal with pages uploaded by someone else, or pages already used on another deal | 400 | [auto] |
 | AC-13 | Deal with 5 pages, unit and value | Deal created, status SENT_TO_FINANCE, Finance + TL + SM notified, pages viewable by Finance | [auto] |
@@ -91,6 +93,7 @@ Severity scale used in the bug report: **Critical** (breaks the core flow or lea
 | TM-10 | Stale / duplicate job | Does nothing, alert sent only once | [auto] |
 | TM-11 | Worker restart with running clocks | Clocks re-armed | [auto] |
 | TM-12 | Live in-app alert (socket) and the bell count | Alert appears without reload | [ui] |
+| TM-13 | The clock runs around the clock (no pause outside working hours), confirmed by Ahmed | | [auto] |
 
 ## 5. Auto-switch
 
@@ -105,6 +108,8 @@ Severity scale used in the bug report: **Critical** (breaks the core flow or lea
 | AS-07 | Action taken between expiry and switch | Switch cancelled | [auto] |
 | AS-08 | Nobody available at a level | Falls through to the next enabled level; logs/alerts if nobody at all | [auto] |
 | AS-09 | People told: new holder, old holder, chain | | [auto] |
+| AS-10 | Teammates tried before another team = `autoSwitch.sameTeam.maxSalesmen` (configurable) | e.g. 2: two teammates, then another team | [auto] |
+| AS-11 | Teammate picked at random among untried, active teammates | Not always the least loaded | [auto] |
 
 ## 6. Fresh leads vs cold calls
 

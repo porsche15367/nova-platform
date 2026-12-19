@@ -505,17 +505,69 @@ describe('5. Auto-switch', () => {
     }
   });
 
-  it('AS-01b with only "same team" on, a still-idle second salesman is moved again, not left forever', async () => {
-    await setRules({ autoSwitch: { ...DEFAULT_RULES.autoSwitch, sameTeam: { enabled: true, afterMinutes: 0 } } });
+  /** Run whatever auto-switch the worker planned for this lead, without assuming its level numbering. */
+  async function runPlannedSwitch(id: string) {
+    const jobs = await app.get(ClockService).queue.getJobs(['delayed', 'waiting']);
+    const job = jobs.find((j) => j.name === 'auto-switch' && j.data.leadId === id);
+    if (!job) return 'none planned';
+    await job.remove();
+    return app.get(EscalationService).autoSwitch(job.data.leadId, job.data.seq, job.data.level);
+  }
+
+  it('AS-10 the number of teammates tried before moving to another team is configurable (rules.autoSwitch.sameTeam.maxSalesmen)', async () => {
+    await setRules({
+      autoSwitch: {
+        ...DEFAULT_RULES.autoSwitch,
+        sameTeam: { enabled: true, afterMinutes: 0, maxSalesmen: 2 },
+        sameUnit: { enabled: true, afterMinutes: 0 },
+      } as CompanyRules['autoSwitch'],
+    });
     try {
-      const esc = app.get(EscalationService);
       const id = await newLead();
       await routeDown(id, 'youssef');
-      let { seq } = await expireNow(id);
-      expect(await esc.autoSwitch(id, seq, 1)).toBe('switched');
-      ({ seq } = await expireNow(id));
-      const planned = await app.get(ClockService).queue.getJob(jobId.autoSwitch(id, seq, 1));
-      expect(planned, 'second idle salesman in the team: no further switch is planned').toBeTruthy();
+      const team3 = ['ahmed.samir', 'mona', 'rania'].map(U);
+      await expireNow(id);
+      expect(await runPlannedSwitch(id)).toBe('switched');
+      const first = (await lead(id)).holderUserId;
+      expect(team3, 'first switch stays in Team 3').toContain(first);
+      await expireNow(id);
+      expect(await runPlannedSwitch(id), 'second teammate should be tried').toBe('switched');
+      const second = await lead(id);
+      expect(second.stage, 'with maxSalesmen = 2 the lead should still be with a Team 3 salesman').toBe('SALESMAN');
+      expect(team3).toContain(second.holderUserId);
+      expect(second.holderUserId).not.toBe(first);
+      await expireNow(id);
+      expect(await runPlannedSwitch(id)).toBe('switched');
+      expect(await lead(id), 'after 2 teammates it moves to another team').toMatchObject({ stage: 'TEAM_LEADER', holderUserId: U('hady') });
+    } finally {
+      await setRules({});
+    }
+  });
+
+  it('AS-11 the teammate is picked at random, not always the least loaded', async () => {
+    await setRules({ autoSwitch: { ...DEFAULT_RULES.autoSwitch, sameTeam: { enabled: true, afterMinutes: 0 } } });
+    try {
+      // Load Ahmed Samir and Mona with open fresh leads so "least loaded" would always pick Rania.
+      for (let i = 0; i < 15; i++) {
+        for (const who of ['ahmed.samir', 'mona']) {
+          const x = await newLead();
+          await routeDown(x, who);
+        }
+      }
+      const picks: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        const id = await newLead();
+        await routeDown(id, 'youssef');
+        await expireNow(id);
+        expect(await runPlannedSwitch(id)).toBe('switched');
+        picks.push((await lead(id)).holderUserId!);
+        // Take the lead back off the clock so it does not change the load.
+        await (await as(Object.keys(seed.users).find((e) => seed.users[e] === picks.at(-1))!.split('@')[0]))
+          .post(`/api/leads/${id}/actions`)
+          .send({ action: 'NOT_REACHABLE' });
+      }
+      const others = picks.filter((u) => u !== U('rania')).length;
+      expect(others, `10 switches all went to the least-loaded salesman: picks are not random`).toBeGreaterThan(0);
     } finally {
       await setRules({});
     }
@@ -777,5 +829,36 @@ describe('9. Real queue and worker with a 1-minute clock', () => {
       }
     },
     6 * 60_000,
+  );
+
+  it(
+    'CB-01/02 a callback left open past its time alerts the salesman, TL, SM and GM; one acted on in time alerts nobody',
+    async () => {
+      await setRules({ clockMinutes: 1 });
+      const worker = new ClockWorker(app.get(EscalationService));
+      await worker.onApplicationBootstrap();
+      try {
+        const missed = await newLead();
+        await routeDown(missed, 'mona');
+        const done = await newLead();
+        await routeDown(done, 'rania');
+        const at = new Date(Date.now() + 5000).toISOString();
+        await (await as('mona')).post(`/api/leads/${missed}/actions`).send({ action: 'CALL_BACK', callbackAt: at }).expect(201);
+        await (await as('rania')).post(`/api/leads/${done}/actions`).send({ action: 'CALL_BACK', callbackAt: at }).expect(201);
+        await new Promise((r) => setTimeout(r, 15_000));
+        await (await as('rania')).post(`/api/leads/${done}/actions`).send({ action: 'INTERESTED' }).expect(201);
+        await new Promise((r) => setTimeout(r, 65_000)); // callback time + 1-minute clock + slack
+        for (const who of ['mona', 'mahmoud', 'omar', 'gm']) {
+          expect((await alertsFor(who, missed, 'CALLBACK_MISSED')).length, `${who} alerted about the missed callback`).toBe(1);
+        }
+        for (const who of ['rania', 'mahmoud', 'omar', 'gm']) {
+          expect((await alertsFor(who, done, 'CALLBACK_MISSED')).length, `${who}: callback was acted on`).toBe(0);
+        }
+      } finally {
+        await worker.onApplicationShutdown();
+        await setRules({});
+      }
+    },
+    3 * 60_000,
   );
 });
