@@ -66,8 +66,10 @@ The CEO, the GM and admins manage people from **People and teams**:
 - **People**: add a login straight into a team or unit, edit details, set a new password (signs them
   out everywhere), turn a login off or on, move someone to another team or role, and give them more
   than one role. Only the CEO can give someone a role in a second company.
-- **Org chart**: the company's tree with who sits where. Add departments, sales units and teams, rename
-  them, and remove a unit only while it is empty and no lead has passed through it, so history stays whole.
+- **Org chart**: a drawn chart of the company, one box per unit with its head (GM, director, sales manager,
+  team leader) and head count, joined by lines. A sales unit's teams stack in a column so the chart stays
+  narrow. Pick a box to see everyone in it, add a department, sales unit or team under it, rename it, or
+  remove it while it is empty and no lead has passed through it, so history stays whole.
 - **Companies** (CEO only): add a group company and switch into it to build its chart and add its GM.
 
 ## Run it locally

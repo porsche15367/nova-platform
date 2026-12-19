@@ -130,3 +130,103 @@ body {
   .table-std td { @apply border-b border-line px-3 py-2.5 align-middle; }
   .table-std tbody tr:last-child td { @apply border-b-0; }
 }
+
+/* Org chart: a top-down tree with connector lines. Logical properties keep it right in Arabic. */
+@layer components {
+  .org-tree {
+    --org-gap: 28px;
+    --org-card: 14rem;
+    --org-line: 2px solid var(--line-strong);
+  }
+  .org-tree ul {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    margin: 0;
+    padding: var(--org-gap) 0 0;
+    list-style: none;
+  }
+  .org-tree > ul { padding-top: 0; }
+  .org-tree li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: var(--org-gap) 8px 0;
+  }
+  .org-tree > ul > li { padding-top: 0; }
+  .org-tree li::before,
+  .org-tree li::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    width: 50%;
+    height: var(--org-gap);
+    border-top: var(--org-line);
+  }
+  .org-tree li::before { inset-inline-end: 50%; }
+  .org-tree li::after { inset-inline-start: 50%; border-inline-start: var(--org-line); }
+  .org-tree li:first-child::before,
+  .org-tree li:last-child::after { border: 0; }
+  .org-tree li:last-child::before { border-inline-end: var(--org-line); border-start-end-radius: 10px; }
+  .org-tree li:first-child::after { border-start-start-radius: 10px; }
+  .org-tree li:only-child::before { display: none; }
+  .org-tree li:only-child::after { border: 0; border-inline-start: var(--org-line); border-radius: 0; }
+  .org-tree > ul > li::before,
+  .org-tree > ul > li::after { display: none; }
+  .org-tree ul ul::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    inset-inline-start: 50%;
+    height: var(--org-gap);
+    border-inline-start: var(--org-line);
+  }
+
+  /* Leaf teams under one parent stack in a column under it, on a spine near its start edge,
+     so a sales unit with many teams stays one box wide. */
+  .org-tree ul.org-stack {
+    flex-direction: column;
+    align-items: stretch;
+    width: var(--org-card);
+    padding-top: 12px;
+  }
+  .org-tree ul.org-stack::before {
+    inset-inline-start: 12px;
+    width: calc(50% - 12px + 2px);
+    height: 14px;
+    border-inline-start: 0;
+    border-inline-end: var(--org-line);
+    border-bottom: var(--org-line);
+    border-end-end-radius: 8px;
+  }
+  .org-tree ul.org-stack > li {
+    align-items: flex-start;
+    padding: 16px 0 0;
+    padding-inline-start: var(--org-gap);
+  }
+  .org-tree ul.org-stack > li::before {
+    top: 0;
+    bottom: 0;
+    inset-inline-start: 12px;
+    inset-inline-end: auto;
+    width: 0;
+    height: auto;
+    border: 0;
+    border-inline-start: var(--org-line);
+    border-radius: 0;
+    display: block;
+  }
+  .org-tree ul.org-stack > li:last-child::before { bottom: auto; height: 46px; }
+  .org-tree ul.org-stack > li::after {
+    top: 46px;
+    inset-inline-start: 12px;
+    width: calc(var(--org-gap) - 12px);
+    height: 0;
+    border: 0;
+    border-top: var(--org-line);
+    border-radius: 0;
+  }
+  .org-tree ul.org-stack .org-card { width: calc(var(--org-card) - var(--org-gap)); }
+  .org-card { width: var(--org-card); }
+}
