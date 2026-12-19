@@ -1,0 +1,127 @@
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { FINISHINGS, PROPERTY_STATUSES, PROPERTY_TYPES } from '@nova/shared';
+import { ZodPipe } from '../common/zod.pipe';
+import { CurrentActor, type CompanyActor } from '../auth/decorators';
+import { InventoryService } from './inventory.service';
+
+const text = (max: number) => z.string().trim().max(max).nullish();
+const count = z.number().int().min(0).max(1000).nullish();
+
+const developerSchema = z.object({ name: z.string().trim().min(2).max(120), notes: text(1000) });
+const projectSchema = z.object({
+  developerId: z.string().uuid(),
+  name: z.string().trim().min(2).max(120),
+  location: text(200),
+  deliveryYear: z.number().int().min(1990).max(2100).nullish(),
+  notes: text(1000),
+});
+const propertySchema = z.object({
+  projectId: z.string().uuid(),
+  code: z.string().trim().min(1).max(40),
+  propertyType: z.enum(PROPERTY_TYPES),
+  building: text(40),
+  floor: z.number().int().min(-5).max(200).nullish(),
+  areaSqm: z.number().int().min(1).max(100_000).nullish(),
+  rooms: count,
+  bathrooms: count,
+  finishing: z.enum(FINISHINGS).nullish(),
+  price: z.number().positive().max(100_000_000_000),
+  status: z.enum(PROPERTY_STATUSES).optional(),
+  notes: text(1000),
+});
+
+type DeveloperBody = z.infer<typeof developerSchema>;
+type ProjectBody = z.infer<typeof projectSchema>;
+type PropertyBody = z.infer<typeof propertySchema>;
+
+@Controller('inventory')
+export class InventoryController {
+  constructor(private readonly inv: InventoryService) {}
+
+  @Get('developers')
+  developers(@CurrentActor() a: CompanyActor) {
+    return this.inv.developers(a);
+  }
+
+  @Post('developers')
+  createDeveloper(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(developerSchema)) b: DeveloperBody) {
+    return this.inv.createDeveloper(a, b);
+  }
+
+  @Patch('developers/:id')
+  updateDeveloper(
+    @CurrentActor() a: CompanyActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(developerSchema.partial())) b: Partial<DeveloperBody>,
+  ) {
+    return this.inv.updateDeveloper(a, id, b);
+  }
+
+  @Delete('developers/:id')
+  deleteDeveloper(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.inv.deleteDeveloper(a, id);
+  }
+
+  @Get('projects')
+  projects(@CurrentActor() a: CompanyActor, @Query('developerId') developerId?: string) {
+    return this.inv.projects(a, z.string().uuid().safeParse(developerId).success ? developerId : undefined);
+  }
+
+  @Post('projects')
+  createProject(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(projectSchema)) b: ProjectBody) {
+    return this.inv.createProject(a, b);
+  }
+
+  @Patch('projects/:id')
+  updateProject(
+    @CurrentActor() a: CompanyActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(projectSchema.partial())) b: Partial<ProjectBody>,
+  ) {
+    return this.inv.updateProject(a, id, b);
+  }
+
+  @Delete('projects/:id')
+  deleteProject(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.inv.deleteProject(a, id);
+  }
+
+  @Get('properties')
+  properties(
+    @CurrentActor() a: CompanyActor,
+    @Query(
+      new ZodPipe(
+        z.object({
+          developerId: z.string().uuid().optional(),
+          projectId: z.string().uuid().optional(),
+          status: z.enum(PROPERTY_STATUSES).optional(),
+          propertyType: z.enum(PROPERTY_TYPES).optional(),
+          q: z.string().max(80).optional(),
+        }),
+      ),
+    )
+    f: { developerId?: string; projectId?: string; status?: (typeof PROPERTY_STATUSES)[number]; propertyType?: (typeof PROPERTY_TYPES)[number]; q?: string },
+  ) {
+    return this.inv.properties(a, f);
+  }
+
+  @Post('properties')
+  createProperty(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(propertySchema)) b: PropertyBody) {
+    return this.inv.createProperty(a, b);
+  }
+
+  @Patch('properties/:id')
+  updateProperty(
+    @CurrentActor() a: CompanyActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(propertySchema.partial())) b: Partial<PropertyBody>,
+  ) {
+    return this.inv.updateProperty(a, id, b);
+  }
+
+  @Delete('properties/:id')
+  deleteProperty(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.inv.deleteProperty(a, id);
+  }
+}

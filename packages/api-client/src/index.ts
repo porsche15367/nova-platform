@@ -5,6 +5,8 @@ import type {
   CreateLeadInput,
   Dashboard,
   DealItem,
+  DeveloperInput,
+  DeveloperItem,
   DuplicateCheck,
   FinanceStatus,
   LeadDetail,
@@ -20,6 +22,12 @@ import type {
   OrgUnitKind,
   PerformanceRow,
   PersonItem,
+  ProjectInput,
+  ProjectItem,
+  PropertyInput,
+  PropertyItem,
+  PropertyStatus,
+  PropertyType,
   RecordActionInput,
   Role,
 } from '@nova/shared';
@@ -130,6 +138,21 @@ export function createApiClient(opts: ClientOptions) {
       list: (q: { unread?: boolean; limit?: number } = {}) =>
         call<{ items: NotificationItem[]; unread: number }>('GET', '/notifications', undefined, q),
       read: (ids: string[] | 'all') => call('POST', '/notifications/read', { ids }),
+    },
+    inventory: {
+      developers: () => call<DeveloperItem[]>('GET', '/inventory/developers'),
+      createDeveloper: (b: DeveloperInput) => call<{ id: string }>('POST', '/inventory/developers', b),
+      updateDeveloper: (id: string, b: Partial<DeveloperInput>) => call('PATCH', `/inventory/developers/${id}`, b),
+      deleteDeveloper: (id: string) => call('DELETE', `/inventory/developers/${id}`),
+      projects: (developerId?: string) => call<ProjectItem[]>('GET', '/inventory/projects', undefined, { developerId }),
+      createProject: (b: ProjectInput) => call<{ id: string }>('POST', '/inventory/projects', b),
+      updateProject: (id: string, b: Partial<ProjectInput>) => call('PATCH', `/inventory/projects/${id}`, b),
+      deleteProject: (id: string) => call('DELETE', `/inventory/projects/${id}`),
+      properties: (q: { developerId?: string; projectId?: string; status?: PropertyStatus; propertyType?: PropertyType; q?: string } = {}) =>
+        call<PropertyItem[]>('GET', '/inventory/properties', undefined, q),
+      createProperty: (b: PropertyInput) => call<{ id: string }>('POST', '/inventory/properties', b),
+      updateProperty: (id: string, b: Partial<PropertyInput>) => call('PATCH', `/inventory/properties/${id}`, b),
+      deleteProperty: (id: string) => call('DELETE', `/inventory/properties/${id}`),
     },
     settings: {
       rules: () => call<CompanyRules>('GET', '/settings/rules'),

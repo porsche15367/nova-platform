@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-export type IconName = 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | 'list' | 'bell' | 'sliders' | 'wallet' | 'globe' | 'moon' | 'sun' | 'phone' | 'clock' | 'logout' | 'upload' | 'check' | 'org';
+export type IconName = 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | 'list' | 'bell' | 'sliders' | 'wallet' | 'globe' | 'moon' | 'sun' | 'phone' | 'clock' | 'logout' | 'upload' | 'check' | 'org' | 'home';
 
 /** Stroke icons, inheriting text colour. Decorative unless labelled by their button. */
 @Component({
@@ -9,6 +9,9 @@ export type IconName = 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | '
   host: { class: 'inline-flex shrink-0' },
   template: `
     @switch (name()) {
+      @case ('home') {
+        <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9v12h14V9" /><path d="M10 21v-6h4v6" /></svg>
+      }
       @case ('users') {
         <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
       }

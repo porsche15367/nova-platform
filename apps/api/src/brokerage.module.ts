@@ -10,6 +10,8 @@ import { AttachmentsController } from './attachments/attachments.controller';
 import { StorageService } from './attachments/storage.service';
 import { PerformanceController } from './performance/performance.controller';
 import { PerformanceService } from './performance/performance.service';
+import { InventoryController } from './inventory/inventory.controller';
+import { InventoryService } from './inventory/inventory.service';
 
 const providers = [
   LeadsService,
@@ -19,6 +21,7 @@ const providers = [
   DealsService,
   StorageService,
   PerformanceService,
+  InventoryService,
 ];
 
 /**
@@ -26,7 +29,7 @@ const providers = [
  * notifications, clock), never on HR or Finance, so it can be sold on its own.
  */
 @Module({
-  controllers: [LeadsController, DealsController, AttachmentsController, PerformanceController],
+  controllers: [LeadsController, DealsController, AttachmentsController, PerformanceController, InventoryController],
   providers,
   exports: providers,
 })

@@ -1,0 +1,314 @@
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, asc, count, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import {
+  INVENTORY_EDITORS,
+  type DeveloperInput,
+  type DeveloperItem,
+  type ProjectInput,
+  type ProjectItem,
+  type PropertyInput,
+  type PropertyItem,
+  type PropertyStatus,
+  type PropertyType,
+} from '@nova/shared';
+import { DB } from '../common/tokens';
+import type { Db } from '../database/db';
+import { developers, projects, properties } from '../database/schema';
+import { hasRole } from '../auth/actor';
+import type { CompanyActor } from '../auth/decorators';
+
+export interface PropertyFilter {
+  developerId?: string;
+  projectId?: string;
+  status?: PropertyStatus;
+  propertyType?: PropertyType;
+  q?: string;
+}
+
+/** Postgres unique violation, e.g. a second developer with the same name. */
+function isDuplicate(e: unknown) {
+  const err = e as { code?: string; cause?: { code?: string } };
+  return err?.code === '23505' || err?.cause?.code === '23505';
+}
+
+/**
+ * The company's stock: developers, their projects, and the properties in each project.
+ * Everyone in the company can look; Operations and management keep it up to date.
+ */
+@Injectable()
+export class InventoryService {
+  constructor(@Inject(DB) private readonly db: Db) {}
+
+  private assertEditor(a: CompanyActor) {
+    if (!hasRole(a, ...INVENTORY_EDITORS)) throw new ForbiddenException('Your role cannot change the inventory');
+  }
+
+  private async guard<T>(work: () => Promise<T>, what: string): Promise<T> {
+    try {
+      return await work();
+    } catch (e) {
+      if (isDuplicate(e)) throw new ConflictException(`${what} already exists`);
+      throw e;
+    }
+  }
+
+  // ---------- developers ----------
+
+  async developers(a: CompanyActor): Promise<DeveloperItem[]> {
+    const rows = await this.db
+      .select({
+        id: developers.id,
+        name: developers.name,
+        notes: developers.notes,
+        projects: sql<number>`count(distinct ${projects.id})::int`,
+        properties: sql<number>`count(${properties.id})::int`,
+        available: sql<number>`count(${properties.id}) filter (where ${properties.status} = 'AVAILABLE')::int`,
+        reserved: sql<number>`count(${properties.id}) filter (where ${properties.status} = 'RESERVED')::int`,
+        sold: sql<number>`count(${properties.id}) filter (where ${properties.status} = 'SOLD')::int`,
+      })
+      .from(developers)
+      .leftJoin(projects, eq(projects.developerId, developers.id))
+      .leftJoin(properties, eq(properties.projectId, projects.id))
+      .where(eq(developers.companyId, a.companyId))
+      .groupBy(developers.id)
+      .orderBy(asc(developers.name));
+    return rows;
+  }
+
+  async createDeveloper(a: CompanyActor, input: DeveloperInput) {
+    this.assertEditor(a);
+    const [d] = await this.guard(
+      () =>
+        this.db
+          .insert(developers)
+          .values({ companyId: a.companyId, name: input.name.trim(), notes: input.notes?.trim() || null })
+          .returning(),
+      'A developer with this name',
+    );
+    return d;
+  }
+
+  async updateDeveloper(a: CompanyActor, id: string, input: Partial<DeveloperInput>) {
+    this.assertEditor(a);
+    const [d] = await this.guard(
+      () =>
+        this.db
+          .update(developers)
+          .set({
+            ...(input.name !== undefined && { name: input.name.trim() }),
+            ...(input.notes !== undefined && { notes: input.notes?.trim() || null }),
+          })
+          .where(and(eq(developers.id, id), eq(developers.companyId, a.companyId)))
+          .returning(),
+      'A developer with this name',
+    );
+    if (!d) throw new NotFoundException('Developer not found');
+    return d;
+  }
+
+  async deleteDeveloper(a: CompanyActor, id: string) {
+    this.assertEditor(a);
+    const [{ n }] = await this.db.select({ n: count() }).from(projects).where(eq(projects.developerId, id));
+    if (n > 0) throw new ConflictException('Remove the developer’s projects first');
+    const [d] = await this.db
+      .delete(developers)
+      .where(and(eq(developers.id, id), eq(developers.companyId, a.companyId)))
+      .returning({ id: developers.id });
+    if (!d) throw new NotFoundException('Developer not found');
+    return { ok: true };
+  }
+
+  // ---------- projects ----------
+
+  async projects(a: CompanyActor, developerId?: string): Promise<ProjectItem[]> {
+    const where = [eq(projects.companyId, a.companyId)];
+    if (developerId) where.push(eq(projects.developerId, developerId));
+    return this.db
+      .select({
+        id: projects.id,
+        developerId: projects.developerId,
+        developerName: developers.name,
+        name: projects.name,
+        location: projects.location,
+        deliveryYear: projects.deliveryYear,
+        notes: projects.notes,
+        properties: sql<number>`count(${properties.id})::int`,
+        available: sql<number>`count(${properties.id}) filter (where ${properties.status} = 'AVAILABLE')::int`,
+        priceFrom: sql<number | null>`(min(${properties.price}) filter (where ${properties.status} = 'AVAILABLE'))::bigint`.mapWith(
+          (v) => (v === null ? null : Number(v)),
+        ),
+      })
+      .from(projects)
+      .innerJoin(developers, eq(developers.id, projects.developerId))
+      .leftJoin(properties, eq(properties.projectId, projects.id))
+      .where(and(...where))
+      .groupBy(projects.id, developers.name)
+      .orderBy(asc(developers.name), asc(projects.name));
+  }
+
+  private async ownDeveloper(a: CompanyActor, id: string) {
+    const [d] = await this.db.select().from(developers).where(and(eq(developers.id, id), eq(developers.companyId, a.companyId)));
+    if (!d) throw new BadRequestException('Pick a developer from this company');
+    return d;
+  }
+
+  async createProject(a: CompanyActor, input: ProjectInput) {
+    this.assertEditor(a);
+    await this.ownDeveloper(a, input.developerId);
+    const [p] = await this.guard(
+      () =>
+        this.db
+          .insert(projects)
+          .values({
+            companyId: a.companyId,
+            developerId: input.developerId,
+            name: input.name.trim(),
+            location: input.location?.trim() || null,
+            deliveryYear: input.deliveryYear ?? null,
+            notes: input.notes?.trim() || null,
+          })
+          .returning(),
+      'A project with this name for this developer',
+    );
+    return p;
+  }
+
+  async updateProject(a: CompanyActor, id: string, input: Partial<ProjectInput>) {
+    this.assertEditor(a);
+    if (input.developerId) await this.ownDeveloper(a, input.developerId);
+    const [p] = await this.guard(
+      () =>
+        this.db
+          .update(projects)
+          .set({
+            ...(input.developerId !== undefined && { developerId: input.developerId }),
+            ...(input.name !== undefined && { name: input.name.trim() }),
+            ...(input.location !== undefined && { location: input.location?.trim() || null }),
+            ...(input.deliveryYear !== undefined && { deliveryYear: input.deliveryYear }),
+            ...(input.notes !== undefined && { notes: input.notes?.trim() || null }),
+          })
+          .where(and(eq(projects.id, id), eq(projects.companyId, a.companyId)))
+          .returning(),
+      'A project with this name for this developer',
+    );
+    if (!p) throw new NotFoundException('Project not found');
+    return p;
+  }
+
+  async deleteProject(a: CompanyActor, id: string) {
+    this.assertEditor(a);
+    const [{ n }] = await this.db.select({ n: count() }).from(properties).where(eq(properties.projectId, id));
+    if (n > 0) throw new ConflictException('Remove the project’s properties first');
+    const [p] = await this.db
+      .delete(projects)
+      .where(and(eq(projects.id, id), eq(projects.companyId, a.companyId)))
+      .returning({ id: projects.id });
+    if (!p) throw new NotFoundException('Project not found');
+    return { ok: true };
+  }
+
+  // ---------- properties ----------
+
+  async properties(a: CompanyActor, f: PropertyFilter): Promise<PropertyItem[]> {
+    const where: SQL[] = [eq(properties.companyId, a.companyId)];
+    if (f.projectId) where.push(eq(properties.projectId, f.projectId));
+    if (f.developerId) where.push(eq(projects.developerId, f.developerId));
+    if (f.status) where.push(eq(properties.status, f.status));
+    if (f.propertyType) where.push(eq(properties.propertyType, f.propertyType));
+    if (f.q?.trim()) {
+      const like = `%${f.q.trim().replace(/[%_]/g, '')}%`;
+      where.push(or(ilike(properties.code, like), ilike(projects.name, like), ilike(developers.name, like), ilike(properties.building, like))!);
+    }
+    const rows = await this.db
+      .select({
+        id: properties.id,
+        projectId: properties.projectId,
+        projectName: projects.name,
+        developerId: projects.developerId,
+        developerName: developers.name,
+        code: properties.code,
+        propertyType: properties.propertyType,
+        building: properties.building,
+        floor: properties.floor,
+        areaSqm: properties.areaSqm,
+        rooms: properties.rooms,
+        bathrooms: properties.bathrooms,
+        finishing: properties.finishing,
+        price: properties.price,
+        status: properties.status,
+        notes: properties.notes,
+        updatedAt: properties.updatedAt,
+      })
+      .from(properties)
+      .innerJoin(projects, eq(projects.id, properties.projectId))
+      .innerJoin(developers, eq(developers.id, projects.developerId))
+      .where(and(...where))
+      .orderBy(asc(developers.name), asc(projects.name), asc(properties.code))
+      .limit(1000);
+    return rows.map((r) => ({ ...r, updatedAt: r.updatedAt.toISOString() }));
+  }
+
+  private async ownProject(a: CompanyActor, id: string) {
+    const [p] = await this.db.select().from(projects).where(and(eq(projects.id, id), eq(projects.companyId, a.companyId)));
+    if (!p) throw new BadRequestException('Pick a project from this company');
+    return p;
+  }
+
+  private values(input: Partial<PropertyInput>) {
+    return {
+      ...(input.projectId !== undefined && { projectId: input.projectId }),
+      ...(input.code !== undefined && { code: input.code.trim() }),
+      ...(input.propertyType !== undefined && { propertyType: input.propertyType }),
+      ...(input.building !== undefined && { building: input.building?.trim() || null }),
+      ...(input.floor !== undefined && { floor: input.floor }),
+      ...(input.areaSqm !== undefined && { areaSqm: input.areaSqm }),
+      ...(input.rooms !== undefined && { rooms: input.rooms }),
+      ...(input.bathrooms !== undefined && { bathrooms: input.bathrooms }),
+      ...(input.finishing !== undefined && { finishing: input.finishing }),
+      ...(input.price !== undefined && { price: Math.round(input.price) }),
+      ...(input.status !== undefined && { status: input.status }),
+      ...(input.notes !== undefined && { notes: input.notes?.trim() || null }),
+    };
+  }
+
+  async createProperty(a: CompanyActor, input: PropertyInput) {
+    this.assertEditor(a);
+    await this.ownProject(a, input.projectId);
+    const [p] = await this.guard(
+      () =>
+        this.db
+          .insert(properties)
+          .values({ companyId: a.companyId, ...this.values(input) } as typeof properties.$inferInsert)
+          .returning(),
+      'A property with this code in this project',
+    );
+    return p;
+  }
+
+  async updateProperty(a: CompanyActor, id: string, input: Partial<PropertyInput>) {
+    this.assertEditor(a);
+    if (input.projectId) await this.ownProject(a, input.projectId);
+    const [p] = await this.guard(
+      () =>
+        this.db
+          .update(properties)
+          .set({ ...this.values(input), updatedAt: new Date() })
+          .where(and(eq(properties.id, id), eq(properties.companyId, a.companyId)))
+          .returning(),
+      'A property with this code in this project',
+    );
+    if (!p) throw new NotFoundException('Property not found');
+    return p;
+  }
+
+  async deleteProperty(a: CompanyActor, id: string) {
+    this.assertEditor(a);
+    const [p] = await this.db
+      .delete(properties)
+      .where(and(eq(properties.id, id), eq(properties.companyId, a.companyId)))
+      .returning({ id: properties.id });
+    if (!p) throw new NotFoundException('Property not found');
+    return { ok: true };
+  }
+}
+
