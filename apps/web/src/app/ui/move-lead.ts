@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { api, errorMessage, query, QueryRegistry } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Select, type SelectOption } from './select';
 import { Notice, type Msg } from './ui';
 
 /**
@@ -12,15 +13,16 @@ import { Notice, type Msg } from './ui';
 @Component({
   selector: 'nv-move-lead',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgTemplateOutlet, Notice],
+  imports: [FormsModule, NgTemplateOutlet, Notice, Select],
   template: `
     <ng-template #picker>
-      <select class="input" [class]="compact() ? 'min-w-44' : 'w-full'" [attr.aria-label]="i.t('history.moveTo')" [(ngModel)]="to">
-        <option value="" disabled>{{ mode() === 'assign' ? i.t('manage.assignTo') : i.t('history.moveTo') }}</option>
-        @for (x of list(); track x.id) {
-          <option [value]="x.id">{{ x.name }}, {{ x.teamName ?? i.t('roles.' + x.role) }} ({{ x.openFresh }})</option>
-        }
-      </select>
+      <nv-select
+        [class]="compact() ? 'min-w-56' : 'w-full'"
+        [ariaLabel]="i.t('history.moveTo')"
+        [placeholder]="mode() === 'assign' ? i.t('manage.assignTo') : i.t('history.moveTo')"
+        [options]="options()"
+        [(ngModel)]="to"
+      />
     </ng-template>
     @if (compact()) {
       <div class="flex flex-wrap items-center gap-2">
@@ -69,6 +71,9 @@ export class MoveLead {
     () => api.leads.targets(this.leadId()),
   );
   protected readonly list = computed(() => (this.targets.data() ?? []).filter((x) => this.mode() !== 'recycle' || x.role === 'SALESMAN'));
+  protected readonly options = computed<SelectOption[]>(() =>
+    this.list().map((x) => ({ value: x.id, label: `${x.name}, ${x.teamName ?? this.i.t('roles.' + x.role)} (${x.openFresh})` })),
+  );
   protected readonly to = signal('');
   protected readonly reason = signal('');
   protected readonly msg = signal<Msg>(null);

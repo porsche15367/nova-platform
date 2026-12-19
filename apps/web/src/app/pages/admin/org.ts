@@ -5,6 +5,7 @@ import { api, errorMessage, query, QueryRegistry } from '../../core/api';
 import { I18n } from '../../core/i18n';
 import { buildChart, CHILD_KINDS, unitPath, type ChartNode } from '../../core/org';
 import { Session } from '../../core/session';
+import { Select, type SelectOption } from '../../ui/select';
 import { Empty, Notice, PageHeader, type Msg } from '../../ui/ui';
 import { Side } from './people';
 import { AdminTabs } from './tabs';
@@ -87,7 +88,7 @@ export class OrgNode {
 /** The company's org chart. Pick a box to see who is in it, rename it, add a unit under it, or remove it. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, AdminTabs, Empty, Notice, OrgNode, PageHeader, Side],
+  imports: [FormsModule, AdminTabs, Empty, Notice, OrgNode, PageHeader, Select, Side],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('nav.admin')" [subtitle]="i.t('admin.orgSubtitle', { company: s.companyName() })" />
@@ -157,11 +158,7 @@ export class OrgNode {
             <form class="flex flex-col gap-3 px-5 py-4" (submit)="$event.preventDefault(); add(n)">
               <h3 class="m-0 text-sm font-semibold">{{ i.t('admin.addUnderThis') }}</h3>
               <label class="field">{{ i.t('admin.kind') }}
-                <select class="input" name="kind" [(ngModel)]="newKind">
-                  @for (k of kindsUnder(n.unit.kind); track k) {
-                    <option [value]="k">{{ i.t('kinds.' + k) }}</option>
-                  }
-                </select>
+                <nv-select name="kind" [options]="kindOptions[n.unit.kind]" [(ngModel)]="newKind" />
               </label>
               <label class="field">{{ i.t('admin.unitName') }}<input class="input" name="newName" required maxlength="80" [(ngModel)]="newName" /></label>
               <button type="submit" class="btn btn-primary" [disabled]="!newName.trim() || busy()">{{ i.t('admin.addUnit') }}</button>
@@ -207,6 +204,9 @@ export class OrgPage {
   protected newKind: OrgUnitKind = 'TEAM';
   protected ini = initials;
 
+  protected readonly kindOptions = Object.fromEntries(
+    Object.entries(CHILD_KINDS).map(([k, list]) => [k, list.map((c) => ({ value: c, label: this.i.t('kinds.' + c) }))]),
+  ) as Record<OrgUnitKind, SelectOption[]>;
   protected kindsUnder(kind: OrgUnitKind) {
     return CHILD_KINDS[kind];
   }

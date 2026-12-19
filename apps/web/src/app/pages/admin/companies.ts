@@ -24,6 +24,7 @@ import { AdminTabs } from './tabs';
               <thead>
                 <tr>
                   <th>{{ i.t('admin.company') }}</th>
+                  <th>{{ i.t('admin.sector') }}</th>
                   <th>{{ i.t('admin.slug') }}</th>
                   <th>{{ i.t('admin.modules') }}</th>
                   <th></th>
@@ -33,6 +34,7 @@ import { AdminTabs } from './tabs';
                 @for (c of q.data(); track c.id) {
                   <tr>
                     <td class="font-semibold">{{ c.name }}</td>
+                    <td class="text-ink-muted">{{ c.sectorName ?? '—' }}</td>
                     <td class="text-ink-muted" dir="ltr">{{ c.slug }}</td>
                     <td>
                       @for (m of c.modules; track m) {

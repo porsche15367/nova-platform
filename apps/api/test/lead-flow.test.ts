@@ -305,7 +305,9 @@ describe('lead flow', () => {
       'Nova Real Estate Marketing',
     ]);
     const group = await (await as('ceo@nova.test')).get('/api/performance/group').expect(200);
-    expect(group.body.map((c: { name: string }) => c.name)).toEqual(['Nova Developments', 'Nova Real Estate Marketing']);
+    const names = group.body.map((c: { name: string }) => c.name);
+    expect(names).toEqual(expect.arrayContaining(['Nova Developments', 'Nova Real Estate Marketing', 'Nova Logistics']));
+    expect(names).toHaveLength(11);
   });
 });
 

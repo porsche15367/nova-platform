@@ -200,6 +200,8 @@ export interface CompanyItem {
   name: string;
   slug: string;
   modules: string[];
+  sectorId: string | null;
+  sectorName: string | null;
 }
 
 /** One person in the admin list for the active company. */

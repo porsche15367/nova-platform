@@ -32,7 +32,12 @@ import {
 } from '@nova/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
-const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+// Set by the app on insert (the database default stays as a fallback), so all times come from one clock.
+const createdAt = () =>
+  timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(() => new Date());
 const companyId = () =>
   uuid('company_id')
     .notNull()
