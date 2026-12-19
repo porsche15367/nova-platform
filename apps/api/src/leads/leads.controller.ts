@@ -38,7 +38,8 @@ const actionSchema = z.object({
   callbackAt: z.string().datetime({ offset: true }).nullish(),
   deal: z
     .object({
-      unit: z.string().min(1).max(120),
+      propertyId: z.string().uuid().nullish(),
+      unit: z.string().trim().max(120).nullish(),
       value: z.number().positive(),
       project: z.string().max(120).nullish(),
       developer: z.string().max(120).nullish(),

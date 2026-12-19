@@ -132,6 +132,8 @@ body {
   .table-std th { @apply border-b border-line bg-sunken px-3 py-2.5 text-start text-[13px] font-medium text-ink-muted; }
   .table-std td { @apply border-b border-line px-3 py-2.5 align-middle transition-colors duration-150; }
   .table-std tbody tr:hover td { @apply bg-sunken/50; }
+  .tree-row { @apply flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-3 py-2 text-start text-sm text-ink transition-colors duration-150 hover:bg-sunken; }
+  .tree-on { @apply bg-action-soft text-action hover:bg-action-soft; }
   .table-std tbody tr:last-child td { @apply border-b-0; }
 }
 

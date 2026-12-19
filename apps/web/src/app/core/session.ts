@@ -28,6 +28,13 @@ export class Session {
   readonly modules = computed(() => new Set(this.me()?.activeCompany?.modules ?? []));
   readonly unitName = computed(() => this.mine()[0]?.orgUnitName ?? '');
 
+  /** Where a lead link goes for this user: the lead page for those who can open it, a salesman's own list otherwise, or nowhere. */
+  leadLink(leadId: string): string[] | null {
+    if (this.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN')) return ['/lead', leadId];
+    if (this.has('SALESMAN')) return ['/leads'];
+    return null;
+  }
+
   has(...r: AnyRole[]) {
     const roles = this.roles();
     return r.some((x) => roles.has(x));

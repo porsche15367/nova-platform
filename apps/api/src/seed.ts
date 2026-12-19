@@ -112,6 +112,8 @@ if (require.main === module) {
       console.log(r.skipped ? 'Demo data already there' : 'Demo data added. Sign in as gm@nova.test');
       await tidyDemo(db);
       if (await ensureSuperAdmin(db)) console.log('Super admin added: admin@nova.test');
+      const { seedInventory } = await import('./demo/inventory');
+      console.log('Demo inventory:', JSON.stringify(await seedInventory(db)));
       // Three weeks of leads, actions, alerts and deals, made through the app's own services.
       if (process.env.SEED_ACTIVITY !== 'false') {
         const { NestFactory } = await import('@nestjs/core');
@@ -124,6 +126,8 @@ if (require.main === module) {
           await app.close();
         }
       }
+      const { linkDemoDeals } = await import('./demo/inventory');
+      console.log('Demo deals linked to units:', JSON.stringify(await linkDemoDeals(db)));
     } finally {
       await pool.end();
     }

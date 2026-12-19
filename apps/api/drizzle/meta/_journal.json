@@ -22,6 +22,27 @@
       "when": 1797714025120,
       "tag": "0002_new_event_types",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797719596722,
+      "tag": "0003_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797721374661,
+      "tag": "0004_inventory_case_insensitive",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797721851198,
+      "tag": "0005_deal_property",
+      "breakpoints": true
     }
   ]
 }

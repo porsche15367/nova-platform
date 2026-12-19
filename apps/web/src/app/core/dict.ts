@@ -2,7 +2,7 @@
 export const en = {
   app: { name: 'Nova', tagline: 'Brokerage' },
   common: {
-    save: 'Save', cancel: 'Cancel', loading: 'Loading…', none: 'None', search: 'Search', all: 'All', close: 'Close',
+    save: 'Save', edit: 'Edit', delete: 'Delete', cancel: 'Cancel', loading: 'Loading…', none: 'None', search: 'Search', all: 'All', close: 'Close',
     reason: 'Reason', send: 'Send', today: 'Today', week: 'This week', month: 'This month', of: 'of', min: 'min',
     targetMet: 'Target met', noData: 'Nothing here yet.', error: 'Something went wrong. Try again.', open: 'Open',
     signOut: 'Sign out', company: 'Company', arabic: 'عربي', english: 'English', darkMode: 'Switch to dark mode',
@@ -14,7 +14,7 @@ export const en = {
   nav: {
     myLeads: 'My leads', callbacks: 'Callbacks', myDeals: 'My deals', myPerformance: 'My performance',
     intake: 'Leads intake', allLeads: 'All leads', team: 'Team dashboard', unit: 'Sales unit', insights: 'Company insights',
-    group: 'Group overview', alerts: 'Alerts', deals: 'Deals and Finance', rules: 'Rules and targets', admin: 'People and teams',
+    group: 'Group overview', inventory: 'Inventory', alerts: 'Alerts', deals: 'Deals and Finance', rules: 'Rules and targets', admin: 'People and teams',
   },
   login: {
     title: 'Sign in to Nova', email: 'Work email', password: 'Password', submit: 'Sign in', wrong: 'Wrong email or password',
@@ -54,7 +54,8 @@ export const en = {
     avgFirst: 'Average first action', pick: 'Pick a lead to work on it.', callClient: 'Call client',
     assignedBy: 'Assigned to you {ago}', lookingFor: 'Looking for', budget: 'Budget', project: 'Project', developer: 'Developer',
     roomsBaths: 'Rooms, baths', whatHappened: 'What happened on the call?', callbackDate: 'Callback date', time: 'Time',
-    unit: 'Unit', dealValue: 'Deal value (EGP)', contract: 'Contract with the developer, first 5 pages (required)',
+    unit: 'Unit', unitFromInventory: 'Unit (from Inventory)', pickUnit: 'Pick the unit', reservedByThis: 'reserved for this client',
+    noUnits: 'No available units in Inventory. Ask Operations to add the unit first.', dealValue: 'Deal value (EGP)', contract: 'Contract with the developer, first 5 pages (required)',
     addPage: 'Add page {n}', pageAdded: 'Page {n} added', toFinance: 'When you save, this deal goes to Finance for collection.',
     note: 'Note', saveAction: 'Save action', saved: 'Saved.', savedFor: 'Saved: {action} for {client}.', savedDeal: 'Saved: {action} for {client}, sent to Finance.', lastAction: 'Your last action', otherRequests: 'Other requests from this client',
     empty: 'No leads here. Nice work.',
@@ -75,8 +76,14 @@ export const en = {
     added: 'Lead added. It is waiting to route, and its clock started.', sendSame: 'Add as a new request and send to {name}',
     routeFresh: 'Add as a new request and route it fresh', waiting: 'Waiting to route', sendTo: 'Send to sales manager',
     sent: 'Sent. Logged in the history.', opsClock: 'Operations has the same clock. A lead left here alerts the GM.',
-    importCsv: 'Import CSV', importHint: 'Columns: name, phone, source, type, rooms, baths, project, developer, budget_from, budget_to, note',
+    importCsv: 'Import Excel or CSV', importHint: 'Columns: name, phone, source, kind (fresh or cold), type, rooms, baths, project, developer, budget_from, budget_to, note',
+    template: 'Download template', importEmpty: 'No rows found. Use the template’s header row.', importRow: 'Row {n}: {error}',
     imported: '{ok} added, {bad} with problems',
+    bad: {
+      source: 'Source "{value}" isn’t one we know. Use Facebook, Instagram, Website, Hotline, Referral, Event or Other.',
+      kind: 'Lead type "{value}" should be Fresh or Cold.',
+      budget: 'Budget "{value}" can’t be read. Write it like 4500000, 4.5M or 750K.',
+    },
   },
   manage: {
     teamTitle: 'Team dashboard', unitTitle: 'Sales unit', insightsTitle: 'Company insights', groupTitle: 'Group overview',
@@ -145,6 +152,21 @@ export const en = {
   },
   kinds: { COMPANY: 'Company', DEPARTMENT: 'Department', SALES_UNIT: 'Sales unit', TEAM: 'Team' },
   modules: { brokerage: 'Brokerage' },
+  inv: {
+    title: 'Inventory', subtitle: 'Every property the company sells, by developer and project.',
+    developers: 'Developers', projects: 'Projects', available: 'Available properties', ofTotal: 'of {n} in stock', reservedSold: 'Reserved / sold',
+    all: 'All developers', allProperties: 'All properties', availableOf: '{a} available of {n}', noProjects: 'No projects yet.',
+    noDevelopers: 'No developers yet. Add the first one.', noProperties: 'No properties match.', search: 'Unit, project or developer',
+    unit: 'Unit', project: 'Project', developer: 'Developer', type: 'Type', area: 'Area', roomsBaths: 'Rooms / baths', finishing: 'Finishing',
+    price: 'Price (EGP)', sqm: 'm²', floorN: 'Floor {n}', delivery: 'delivery {y}',
+    addDeveloper: 'Add developer', addProject: 'Add project', addProperty: 'Add property',
+    editDeveloper: 'Edit developer', editProject: 'Edit project', editProperty: 'Edit property',
+    developerName: 'Developer name', projectName: 'Project name', location: 'Location', deliveryYear: 'Delivery year', notes: 'Notes',
+    unitCode: 'Unit code', building: 'Building', floor: 'Floor', areaSqm: 'Area (m²)', priceEgp: 'Price (EGP)',
+    saved: 'Saved.', deleted: 'Deleted.', propertyAdded: 'Added {code}. Add the next one or close.', confirmDelete: 'Yes, delete',
+  },
+  propStatus: { AVAILABLE: 'Available', RESERVED: 'Reserved', SOLD: 'Sold' },
+  finishing: { CORE_SHELL: 'Core and shell', SEMI_FINISHED: 'Semi-finished', FULLY_FINISHED: 'Fully finished', FURNISHED: 'Furnished' },
 };
 
 type Shape<T> = { [K in keyof T]: T[K] extends string ? string : T[K] extends readonly string[] ? string[] : Shape<T[K]> };
@@ -153,7 +175,7 @@ export type Dict = Shape<typeof en>;
 export const ar: Dict = {
   app: { name: 'نوفا', tagline: 'الوساطة' },
   common: {
-    save: 'حفظ', cancel: 'إلغاء', loading: 'جارٍ التحميل…', none: 'لا يوجد', search: 'بحث', all: 'الكل', close: 'إغلاق',
+    save: 'حفظ', edit: 'تعديل', delete: 'حذف', cancel: 'إلغاء', loading: 'جارٍ التحميل…', none: 'لا يوجد', search: 'بحث', all: 'الكل', close: 'إغلاق',
     reason: 'السبب', send: 'إرسال', today: 'اليوم', week: 'هذا الأسبوع', month: 'هذا الشهر', of: 'من', min: 'دقيقة',
     targetMet: 'تم تحقيق الهدف', noData: 'لا يوجد شيء بعد.', error: 'حدث خطأ. حاول مرة أخرى.', open: 'فتح',
     signOut: 'تسجيل الخروج', company: 'الشركة', arabic: 'عربي', english: 'English', darkMode: 'الوضع الداكن',
@@ -165,7 +187,7 @@ export const ar: Dict = {
   nav: {
     myLeads: 'عملائي', callbacks: 'المكالمات المؤجلة', myDeals: 'صفقاتي', myPerformance: 'أدائي',
     intake: 'استقبال العملاء', allLeads: 'كل العملاء', team: 'لوحة الفريق', unit: 'وحدة المبيعات', insights: 'مؤشرات الشركة',
-    group: 'نظرة على المجموعة', alerts: 'التنبيهات', deals: 'الصفقات والمالية', rules: 'القواعد والأهداف', admin: 'الأفراد والفرق',
+    group: 'نظرة على المجموعة', inventory: 'المخزون', alerts: 'التنبيهات', deals: 'الصفقات والمالية', rules: 'القواعد والأهداف', admin: 'الأفراد والفرق',
   },
   login: {
     title: 'تسجيل الدخول إلى نوفا', email: 'البريد الإلكتروني للعمل', password: 'كلمة المرور', submit: 'دخول',
@@ -205,7 +227,8 @@ export const ar: Dict = {
     avgFirst: 'متوسط أول إجراء', pick: 'اختر عميلًا للعمل عليه.', callClient: 'اتصل بالعميل',
     assignedBy: 'وصلك {ago}', lookingFor: 'يبحث عن', budget: 'الميزانية', project: 'المشروع', developer: 'المطور',
     roomsBaths: 'غرف، حمامات', whatHappened: 'ماذا حدث في المكالمة؟', callbackDate: 'تاريخ المعاودة', time: 'الوقت',
-    unit: 'الوحدة', dealValue: 'قيمة الصفقة (ج.م)', contract: 'عقد المطور، أول 5 صفحات (مطلوب)',
+    unit: 'الوحدة', unitFromInventory: 'الوحدة (من المخزون)', pickUnit: 'اختر الوحدة', reservedByThis: 'محجوزة لهذا العميل',
+    noUnits: 'لا توجد وحدات متاحة في المخزون. اطلب من العمليات إضافة الوحدة أولًا.', dealValue: 'قيمة الصفقة (ج.م)', contract: 'عقد المطور، أول 5 صفحات (مطلوب)',
     addPage: 'أضف صفحة {n}', pageAdded: 'أُضيفت صفحة {n}', toFinance: 'عند الحفظ تذهب الصفقة إلى المالية للتحصيل.',
     note: 'ملاحظة', saveAction: 'حفظ النتيجة', saved: 'تم الحفظ.', savedFor: 'تم الحفظ: {action} لـ {client}.', savedDeal: 'تم الحفظ: {action} لـ {client}، وأُرسلت للمالية.', lastAction: 'آخر إجراء لك', otherRequests: 'طلبات أخرى لهذا العميل',
     empty: 'لا يوجد عملاء هنا. عمل رائع.',
@@ -226,8 +249,14 @@ export const ar: Dict = {
     added: 'تمت الإضافة. العميل بانتظار التوزيع وبدأ مؤقته.', sendSame: 'أضفه كطلب جديد وأرسله إلى {name}',
     routeFresh: 'أضفه كطلب جديد ووزّعه من جديد', waiting: 'بانتظار التوزيع', sendTo: 'أرسل لمدير مبيعات',
     sent: 'تم الإرسال وتسجيله في السجل.', opsClock: 'للعمليات نفس المؤقت. العميل المتروك هنا ينبه المدير العام.',
-    importCsv: 'استيراد CSV', importHint: 'الأعمدة: name, phone, source, type, rooms, baths, project, developer, budget_from, budget_to, note',
+    importCsv: 'استيراد Excel أو CSV', importHint: 'الأعمدة: name, phone, source, kind, type, rooms, baths, project, developer, budget_from, budget_to, note (أو بالعربية: الاسم، الهاتف، المصدر...)',
+    template: 'تنزيل القالب', importEmpty: 'لا توجد صفوف. استخدم صف العناوين في القالب.', importRow: 'الصف {n}: {error}',
     imported: 'أُضيف {ok}، و{bad} بها مشاكل',
+    bad: {
+      source: 'المصدر "{value}" غير معروف. استخدم فيسبوك أو إنستجرام أو الموقع أو الخط الساخن أو ترشيح أو معرض أو أخرى.',
+      kind: 'نوع العميل "{value}" يجب أن يكون جديد أو بارد.',
+      budget: 'الميزانية "{value}" غير مفهومة. اكتبها مثل 4500000 أو 4.5M أو 750K.',
+    },
   },
   manage: {
     teamTitle: 'لوحة الفريق', unitTitle: 'وحدة المبيعات', insightsTitle: 'مؤشرات الشركة', groupTitle: 'نظرة على المجموعة',
@@ -296,4 +325,19 @@ export const ar: Dict = {
   },
   kinds: { COMPANY: 'الشركة', DEPARTMENT: 'إدارة', SALES_UNIT: 'وحدة مبيعات', TEAM: 'فريق' },
   modules: { brokerage: 'الوساطة' },
+  inv: {
+    title: 'المخزون', subtitle: 'كل الوحدات التي تبيعها الشركة، حسب المطور والمشروع.',
+    developers: 'المطورون', projects: 'المشروعات', available: 'وحدات متاحة', ofTotal: 'من {n} في المخزون', reservedSold: 'محجوزة / مباعة',
+    all: 'كل المطورين', allProperties: 'كل الوحدات', availableOf: '{a} متاحة من {n}', noProjects: 'لا توجد مشروعات بعد.',
+    noDevelopers: 'لا يوجد مطورون بعد. أضف أول مطور.', noProperties: 'لا توجد وحدات مطابقة.', search: 'الوحدة أو المشروع أو المطور',
+    unit: 'الوحدة', project: 'المشروع', developer: 'المطور', type: 'النوع', area: 'المساحة', roomsBaths: 'غرف / حمامات', finishing: 'التشطيب',
+    price: 'السعر (ج.م)', sqm: 'م²', floorN: 'الدور {n}', delivery: 'الاستلام {y}',
+    addDeveloper: 'إضافة مطور', addProject: 'إضافة مشروع', addProperty: 'إضافة وحدة',
+    editDeveloper: 'تعديل المطور', editProject: 'تعديل المشروع', editProperty: 'تعديل الوحدة',
+    developerName: 'اسم المطور', projectName: 'اسم المشروع', location: 'الموقع', deliveryYear: 'سنة الاستلام', notes: 'ملاحظات',
+    unitCode: 'كود الوحدة', building: 'المبنى', floor: 'الدور', areaSqm: 'المساحة (م²)', priceEgp: 'السعر (ج.م)',
+    saved: 'تم الحفظ.', deleted: 'تم الحذف.', propertyAdded: 'أُضيفت {code}. أضف التالية أو أغلق.', confirmDelete: 'نعم، احذف',
+  },
+  propStatus: { AVAILABLE: 'متاحة', RESERVED: 'محجوزة', SOLD: 'مباعة' },
+  finishing: { CORE_SHELL: 'على المحارة', SEMI_FINISHED: 'نصف تشطيب', FULLY_FINISHED: 'تشطيب كامل', FURNISHED: 'مفروشة' },
 };

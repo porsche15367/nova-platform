@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import {
   CONTRACT_PAGES_REQUIRED,
@@ -21,11 +21,14 @@ import {
   attachments,
   clients,
   deals,
+  developers,
   leadActions,
   leadEvents,
   leads,
   memberships,
   orgUnits,
+  projects,
+  properties,
   users,
 } from '../database/schema';
 import { hasRole, unitsWithRole } from '../auth/actor';
@@ -56,7 +59,17 @@ export interface LeadListFilter {
 }
 
 const STAGE_RANK: Record<LeadStage, number> = { OPERATIONS: 0, SALES_MANAGER: 1, TEAM_LEADER: 2, SALESMAN: 3 };
-const CREATOR_ROLES: Role[] = ['OPERATIONS', 'GM', 'DIRECTOR', 'ADMIN', 'SALES_MANAGER', 'TEAM_LEADER'];
+/** Adding and importing leads is Operations' job only. */
+const CREATOR_ROLES: Role[] = ['OPERATIONS'];
+/** Managers may still look a client up by phone, without adding. */
+const LOOKUP_ROLES: Role[] = ['OPERATIONS', 'GM', 'DIRECTOR', 'ADMIN', 'SALES_MANAGER', 'TEAM_LEADER'];
+
+/** The number as people dial it. A local mobile whose leading 0 Excel dropped (1022223333) gets it back. */
+function phoneForDisplay(typed: string, normalized: string): string {
+  const t = typed.trim();
+  if (/^1\d{9}$/.test(t.replace(/\D/g, '')) && !/^\+|^00/.test(t) && normalized === '20' + t.replace(/\D/g, '')) return '0' + normalized.slice(2);
+  return t;
+}
 
 @Injectable()
 export class LeadsService {
@@ -76,7 +89,7 @@ export class LeadsService {
   /** Operations checks the phone first, so the same client is never created twice. */
   async checkPhone(a: CompanyActor, phone: string): Promise<DuplicateCheck> {
     // Only the people who add leads look clients up by phone; anyone else would see clients they don't handle.
-    if (!hasRole(a, 'CEO', ...CREATOR_ROLES)) throw new ForbiddenException('Your role cannot look up clients by phone');
+    if (!hasRole(a, 'CEO', ...LOOKUP_ROLES)) throw new ForbiddenException('Your role cannot look up clients by phone');
     const norm = normalizePhone(phone);
     const [client] = await this.db
       .select({ id: clients.id, name: clients.name, phone: clients.phoneDisplay })
@@ -102,7 +115,7 @@ export class LeadsService {
   }
 
   async create(a: CompanyActor, input: CreateLeadInput) {
-    if (!hasRole(a, 'CEO', ...CREATOR_ROLES)) throw new ForbiddenException('Your role cannot add leads');
+    if (!hasRole(a, ...CREATOR_ROLES)) throw new ForbiddenException('Only Operations can add leads');
     const phone = normalizePhone(input.phone);
     if (phone.length < 8) throw new BadRequestException('Phone number looks too short');
     if (input.budgetMin && input.budgetMax && input.budgetMin > input.budgetMax) {
@@ -123,7 +136,7 @@ export class LeadsService {
               companyId: a.companyId,
               name: input.clientName.trim(),
               phone,
-              phoneDisplay: input.phone.trim(),
+              phoneDisplay: phoneForDisplay(input.phone, phone),
               createdBy: a.userId,
             })
             .returning()
@@ -133,9 +146,8 @@ export class LeadsService {
       const kind = input.kind ?? 'FRESH';
       const timed = kind === 'FRESH' || rules.coldCallsUseClock;
       const now = new Date();
-      // A sales manager or team leader who adds a lead holds it at their own level; everyone else starts it in Operations.
-      const pos = hasRole(a, 'OPERATIONS', 'GM', 'DIRECTOR', 'ADMIN', 'CEO') ? null : await this.org.position(a.companyId, a.userId, tx);
-      const stage: LeadStage = pos?.role === 'SALES_MANAGER' ? 'SALES_MANAGER' : pos?.role === 'TEAM_LEADER' ? 'TEAM_LEADER' : 'OPERATIONS';
+      // Only Operations adds leads, so every new lead starts in Operations.
+      const stage: LeadStage = 'OPERATIONS';
       const [lead] = await tx
         .insert(leads)
         .values({
@@ -153,10 +165,6 @@ export class LeadsService {
           note: input.note ?? null,
           stage,
           holderUserId: a.userId,
-          salesUnitId: stage === 'OPERATIONS' ? null : pos!.salesUnitId,
-          salesManagerId: stage === 'OPERATIONS' ? null : pos!.salesManagerId,
-          teamId: stage === 'TEAM_LEADER' ? pos!.teamId : null,
-          teamLeaderId: stage === 'TEAM_LEADER' ? a.userId : null,
           assignedAt: now,
           clockDeadline: timed ? minutesFromNow(rules.clockMinutes, now) : null,
           clockSeq: 1,
@@ -185,7 +193,7 @@ export class LeadsService {
 
   /** Rows that failed validation arrive as an error string, so one bad row doesn't block the rest. */
   async createMany(a: CompanyActor, rows: Array<CreateLeadInput | { error: string }>) {
-    if (!hasRole(a, 'CEO', ...CREATOR_ROLES)) throw new ForbiddenException('Your role cannot add leads');
+    if (!hasRole(a, ...CREATOR_ROLES)) throw new ForbiddenException('Only Operations can add leads');
     const out: Array<{ row: number; id?: string; error?: string }> = [];
     for (const [i, r] of rows.entries()) {
       if ('error' in r) {
@@ -458,6 +466,30 @@ export class LeadsService {
 
   // ---------- salesman actions ----------
 
+  /**
+   * Marks an Inventory unit Reserved (reservation) or Sold (done deal) for this lead's deal.
+   * A unit is free if it is Available, or Reserved by an earlier reservation on this same lead
+   * that Finance hasn't cancelled. The status check sits in the UPDATE, so two salesmen can't take one unit.
+   */
+  private async takeUnit(tx: Tx, companyId: string, leadId: string, propertyId: string, kind: 'RESERVATION' | 'DONE_DEAL') {
+    const [p] = await tx
+      .select({ id: properties.id, code: properties.code, status: properties.status, project: projects.name, developer: developers.name })
+      .from(properties)
+      .innerJoin(projects, eq(projects.id, properties.projectId))
+      .innerJoin(developers, eq(developers.id, projects.developerId))
+      .where(and(eq(properties.id, propertyId), eq(properties.companyId, companyId)));
+    if (!p) throw new BadRequestException('Pick a unit from Inventory');
+    const heldByThisLead = sql`exists (select 1 from ${deals} where ${deals.propertyId} = ${properties.id} and ${deals.leadId} = ${leadId}
+      and ${deals.kind} = 'RESERVATION' and ${deals.financeStatus} <> 'CANCELLED')`;
+    const [taken] = await tx
+      .update(properties)
+      .set({ status: kind === 'DONE_DEAL' ? 'SOLD' : 'RESERVED', updatedAt: new Date() })
+      .where(and(eq(properties.id, p.id), or(eq(properties.status, 'AVAILABLE'), and(eq(properties.status, 'RESERVED'), heldByThisLead))))
+      .returning({ id: properties.id });
+    if (!taken) throw new ConflictException(`Unit ${p.code} is already ${p.status === 'SOLD' ? 'sold' : 'reserved'}`);
+    return p;
+  }
+
   async recordAction(a: CompanyActor, leadId: string, input: RecordActionInput) {
     const isDeal = DEAL_ACTIONS.includes(input.action);
     if (input.action === 'CALL_BACK') {
@@ -467,7 +499,9 @@ export class LeadsService {
       }
     }
     if (isDeal) {
-      if (!input.deal?.unit?.trim() || !(input.deal.value > 0)) throw new BadRequestException('Add the unit and deal value');
+      if (!(input.deal?.propertyId || input.deal?.unit?.trim()) || !(input.deal.value > 0)) {
+        throw new BadRequestException('Pick the unit and add the deal value');
+      }
       if ((input.contractAttachmentIds ?? []).length !== CONTRACT_PAGES_REQUIRED) {
         throw new BadRequestException(`Attach the first ${CONTRACT_PAGES_REQUIRED} pages of the developer contract`);
       }
@@ -552,6 +586,8 @@ export class LeadsService {
             ),
           );
         if (files.length !== CONTRACT_PAGES_REQUIRED) throw new BadRequestException('Upload the 5 contract pages again');
+        const kind = input.action as 'RESERVATION' | 'DONE_DEAL';
+        const unit = input.deal!.propertyId ? await this.takeUnit(tx, a.companyId, leadId, input.deal!.propertyId, kind) : null;
         const [deal] = await tx
           .insert(deals)
           .values({
@@ -561,10 +597,11 @@ export class LeadsService {
             salesmanId: a.userId,
             teamId: lead.teamId,
             salesUnitId: lead.salesUnitId,
-            kind: input.action as 'RESERVATION' | 'DONE_DEAL',
-            unit: input.deal!.unit.trim(),
-            project: input.deal!.project ?? lead.project,
-            developer: input.deal!.developer ?? lead.developer,
+            kind,
+            propertyId: unit?.id ?? null,
+            unit: unit?.code ?? input.deal!.unit!.trim(),
+            project: unit?.project ?? input.deal!.project ?? lead.project,
+            developer: unit?.developer ?? input.deal!.developer ?? lead.developer,
             value: Math.round(input.deal!.value),
           })
           .returning();

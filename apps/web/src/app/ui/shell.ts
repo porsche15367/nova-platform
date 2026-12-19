@@ -23,12 +23,13 @@ const NAV: NavItem[] = [
   { href: '/insights', module: 'brokerage', label: 'nav.insights', icon: 'chart', roles: ['CEO', 'GM', 'DIRECTOR'] },
   { href: '/unit', module: 'brokerage', label: 'nav.unit', icon: 'chart', roles: ['SALES_MANAGER'] },
   { href: '/team', module: 'brokerage', label: 'nav.team', icon: 'chart', roles: ['TEAM_LEADER'] },
-  { href: '/intake', module: 'brokerage', label: 'nav.intake', icon: 'inbox', roles: ['OPERATIONS', 'GM', 'ADMIN'] },
+  { href: '/intake', module: 'brokerage', label: 'nav.intake', icon: 'inbox', roles: ['CEO', 'OPERATIONS', 'GM', 'ADMIN'] },
   { href: '/leads', module: 'brokerage', label: 'nav.myLeads', icon: 'users', roles: ['SALESMAN'] },
   { href: '/callbacks', module: 'brokerage', label: 'nav.callbacks', icon: 'calendar', roles: ['SALESMAN'], badge: 'callbacks' },
   { href: '/my-deals', module: 'brokerage', label: 'nav.myDeals', icon: 'building', roles: ['SALESMAN'] },
   { href: '/performance', module: 'brokerage', label: 'nav.myPerformance', icon: 'chart', roles: ['SALESMAN'] },
   { href: '/all-leads', module: 'brokerage', label: 'nav.allLeads', icon: 'list', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN'] },
+  { href: '/inventory', module: 'brokerage', label: 'nav.inventory', icon: 'home', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'ADMIN'] },
   { href: '/deals', module: 'brokerage', label: 'nav.deals', icon: 'wallet', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE'] },
   { href: '/alerts', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'ADMIN'], badge: 'alerts' },
   { href: '/rules', module: 'brokerage', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
@@ -49,8 +50,8 @@ const NAV: NavItem[] = [
             <div class="font-semibold" [class.text-urgent]="n.type === 'CLOCK_EXPIRED'">{{ text.title }}</div>
             <div class="text-[13px] text-ink-muted">{{ text.body }}</div>
             <div class="mt-2 flex gap-3 text-[13px] font-semibold">
-              @if (n.leadId) {
-                <a [routerLink]="manager() ? ['/lead', n.leadId] : ['/leads']" class="text-action">{{ manager() ? i.t('common.seeHistory') : i.t('common.open') }}</a>
+              @if (n.leadId && s.leadLink(n.leadId); as link) {
+                <a [routerLink]="link" class="text-action">{{ manager() ? i.t('common.seeHistory') : i.t('common.open') }}</a>
               }
               <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-semibold text-ink-muted" (click)="live.dismiss(n.id)">{{ i.t('common.close') }}</button>
             </div>
@@ -63,7 +64,7 @@ const NAV: NavItem[] = [
 export class Toasts {
   protected readonly i = inject(I18n);
   protected readonly live = inject(Live);
-  private readonly s = inject(Session);
+  protected readonly s = inject(Session);
   protected readonly manager = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
   protected words = (n: Parameters<typeof notificationText>[1]) => notificationText(this.i, n);
 }

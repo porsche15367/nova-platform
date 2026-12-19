@@ -15,7 +15,7 @@ import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
 import type { Db } from '../src/database/db';
-import { clients, leads, memberships, users } from '../src/database/schema';
+import { clients, developers, leads, memberships, projects, properties, users } from '../src/database/schema';
 import { EscalationService } from '../src/leads/escalation.service';
 import { SettingsService } from '../src/settings/settings.service';
 import { ClockService } from '../src/clock/clock.service';
@@ -162,6 +162,22 @@ describe('1. Intake', () => {
     for (const who of ['youssef', 'finance']) {
       await (await as(who)).post('/api/leads').send({ phone: nextPhone(), clientName: 'X Y', source: 'OTHER' }).expect(403);
     }
+  });
+
+  it('IN-09b only Operations adds or imports leads; managers and the CEO get 403', async () => {
+    for (const who of ['ceo', 'gm', 'director', 'omar', 'hady']) {
+      await (await as(who)).post('/api/leads').send({ phone: nextPhone(), clientName: 'X Y', source: 'OTHER' }).expect(403);
+      await (await as(who)).post('/api/leads/bulk').send({ rows: [{ phone: nextPhone(), clientName: 'X Y', source: 'OTHER' }] }).expect(403);
+    }
+    // Managers can still look a client up by phone.
+    await (await as('gm')).get('/api/leads/check-phone?phone=01001234567').expect(200);
+  });
+
+  it('IN-09c a phone whose leading 0 Excel dropped is shown and dialled with the 0 back', async () => {
+    const r = await (await as('ops')).post('/api/leads/bulk').send({ rows: [{ phone: '1022223399', clientName: 'Zero Back', source: 'OTHER' }] }).expect(201);
+    expect(r.body[0].error ?? null).toBeNull();
+    const [c] = await db.select().from(clients).where(eq(clients.name, 'Zero Back'));
+    expect(c).toMatchObject({ phone: '201022223399', phoneDisplay: '01022223399' });
   });
 
   it('IN-10 bulk add keeps the good rows and reports the bad one', async () => {
@@ -335,6 +351,65 @@ describe('3. Salesman actions', () => {
     expect(d.contractPages).toHaveLength(5);
     await (await as('finance')).get(`/api/attachments/${five[0]}/url`).expect(200);
     await (await as('karim')).get(`/api/attachments/${five[0]}/url`).expect(403);
+  });
+
+  it('AC-15 a deal takes its unit from Inventory: reserved, then sold, and freed if Finance cancels', async () => {
+    const ops = await as('ops');
+    const dev = (await ops.post('/api/inventory/developers').send({ name: 'Deal Dev' }).expect(201)).body.id;
+    const proj = (await ops.post('/api/inventory/projects').send({ developerId: dev, name: 'Deal Project' }).expect(201)).body.id;
+    const unit = (await ops.post('/api/inventory/properties').send({ projectId: proj, code: 'D-1', propertyType: 'APARTMENT', price: 4_000_000 }).expect(201)).body.id;
+    const status = async () => (await ops.get(`/api/inventory/properties?projectId=${proj}`)).body[0].status;
+    const y = await as('youssef');
+    const [a, b] = [await newLead(), await newLead()];
+    await routeDown(a);
+    await routeDown(b);
+    // The unit list a salesman picks from.
+    expect((await y.get(`/api/inventory/properties?forLead=${a}&projectId=${proj}`).expect(200)).body).toHaveLength(1);
+
+    const res = await y
+      .post(`/api/leads/${a}/actions`)
+      .send({ action: 'RESERVATION', deal: { propertyId: unit, value: 4_000_000 }, contractAttachmentIds: await uploadPages('youssef') })
+      .expect(201);
+    expect(await status()).toBe('RESERVED');
+    const fin = await as('finance');
+    const deal = (await fin.get('/api/deals').expect(200)).body.find((x: { id: string }) => x.id === res.body.dealId);
+    expect(deal).toMatchObject({ unit: 'D-1', project: 'Deal Project', developer: 'Deal Dev' });
+
+    // Another client can't take it, and it's gone from their list.
+    expect((await y.get(`/api/inventory/properties?forLead=${b}&projectId=${proj}`)).body).toHaveLength(0);
+    const taken = await y
+      .post(`/api/leads/${b}/actions`)
+      .send({ action: 'RESERVATION', deal: { propertyId: unit, value: 4_000_000 }, contractAttachmentIds: await uploadPages('youssef') });
+    expect(taken.status, JSON.stringify(taken.body)).toBe(409);
+
+    // The same client closes on it: sold.
+    const done = await y
+      .post(`/api/leads/${a}/actions`)
+      .send({ action: 'DONE_DEAL', deal: { propertyId: unit, value: 3_900_000 }, contractAttachmentIds: await uploadPages('youssef') })
+      .expect(201);
+    expect(await status()).toBe('SOLD');
+    await ops.delete(`/api/inventory/properties/${unit}`).expect(409);
+
+    // Finance cancels the done deal: back to reserved; cancels the reservation: available again.
+    await fin.put(`/api/deals/${done.body.dealId}/status`).send({ status: 'CANCELLED' }).expect(200);
+    expect(await status()).toBe('RESERVED');
+    await fin.put(`/api/deals/${res.body.dealId}/status`).send({ status: 'CANCELLED' }).expect(200);
+    expect(await status()).toBe('AVAILABLE');
+  });
+
+  it('AC-16 a unit from another company cannot be used for a deal', async () => {
+    const [other] = await db.insert(developers).values({ companyId: seed.otherCompanyId, name: 'Elsewhere Dev' }).returning();
+    const [op] = await db.insert(projects).values({ companyId: seed.otherCompanyId, developerId: other.id, name: 'Elsewhere' }).returning();
+    const [ou] = await db
+      .insert(properties)
+      .values({ companyId: seed.otherCompanyId, projectId: op.id, code: 'X-1', propertyType: 'VILLA', price: 9_000_000 })
+      .returning();
+    const id = await newLead();
+    await routeDown(id);
+    await (await as('youssef'))
+      .post(`/api/leads/${id}/actions`)
+      .send({ action: 'RESERVATION', deal: { propertyId: ou.id, value: 1 }, contractAttachmentIds: await uploadPages('youssef') })
+      .expect(400);
   });
 
   it('AC-14 only the salesman holding the lead can record an action', async () => {

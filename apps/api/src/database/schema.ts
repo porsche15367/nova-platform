@@ -14,11 +14,13 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import {
   ASSIGNMENT_MODES,
   DEAL_KINDS,
   FINANCE_STATUSES,
+  FINISHINGS,
   LEAD_EVENT_TYPES,
   LEAD_KINDS,
   LEAD_SOURCES,
@@ -26,6 +28,7 @@ import {
   LEAD_STATUSES,
   LEAD_ACTIONS,
   ORG_UNIT_KINDS,
+  PROPERTY_STATUSES,
   PROPERTY_TYPES,
   ROLES,
   type CompanyRules,
@@ -53,6 +56,8 @@ export const leadSourceEnum = pgEnum('lead_source', LEAD_SOURCES);
 export const propertyTypeEnum = pgEnum('property_type', PROPERTY_TYPES);
 export const assignmentModeEnum = pgEnum('assignment_mode', ASSIGNMENT_MODES);
 export const leadEventTypeEnum = pgEnum('lead_event_type', LEAD_EVENT_TYPES);
+export const propertyStatusEnum = pgEnum('property_status', PROPERTY_STATUSES);
+export const finishingEnum = pgEnum('finishing', FINISHINGS);
 export const dealKindEnum = pgEnum('deal_kind', DEAL_KINDS);
 export const financeStatusEnum = pgEnum('finance_status', FINANCE_STATUSES);
 
@@ -322,6 +327,8 @@ export const deals = pgTable(
     teamId: uuid('team_id').references(() => orgUnits.id),
     salesUnitId: uuid('sales_unit_id').references(() => orgUnits.id),
     kind: dealKindEnum('kind').notNull(),
+    /** The Inventory unit this deal is for. Reserving it marks it Reserved, a done deal marks it Sold. */
+    propertyId: uuid('property_id').references((): AnyPgColumn => properties.id),
     unit: text('unit').notNull(),
     project: text('project'),
     developer: text('developer'),
@@ -330,7 +337,7 @@ export const deals = pgTable(
     financeStatus: financeStatusEnum('finance_status').notNull().default('SENT_TO_FINANCE'),
     createdAt: createdAt(),
   },
-  (t) => [index('deals_company_idx').on(t.companyId, t.createdAt)],
+  (t) => [index('deals_company_idx').on(t.companyId, t.createdAt), index('deals_property_idx').on(t.propertyId)],
 );
 
 /** Contract pages and other files. The file itself sits in private storage; this row points to it. */
@@ -396,4 +403,65 @@ export const performanceDaily = pgTable(
     responseSecondsTotal: integer('response_seconds_total').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.companyId, t.userId, t.day] })],
+);
+
+// ---------- Inventory: developer > project > property ----------
+
+export const developers = pgTable(
+  'developers',
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text('name').notNull(),
+    notes: text('notes'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('developers_company_name_uq').on(t.companyId, sql`lower(${t.name})`)],
+);
+
+export const projects = pgTable(
+  'projects',
+  {
+    id: id(),
+    companyId: companyId(),
+    developerId: uuid('developer_id')
+      .notNull()
+      .references(() => developers.id),
+    name: text('name').notNull(),
+    location: text('location'),
+    deliveryYear: integer('delivery_year'),
+    notes: text('notes'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('projects_developer_name_uq').on(t.developerId, sql`lower(${t.name})`), index('projects_company_idx').on(t.companyId)],
+);
+
+/** One unit the company can sell. Code is the developer's unit number, unique inside its project. */
+export const properties = pgTable(
+  'properties',
+  {
+    id: id(),
+    companyId: companyId(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id),
+    code: text('code').notNull(),
+    propertyType: propertyTypeEnum('property_type').notNull(),
+    building: text('building'),
+    floor: integer('floor'),
+    areaSqm: integer('area_sqm'),
+    rooms: integer('rooms'),
+    bathrooms: integer('bathrooms'),
+    finishing: finishingEnum('finishing'),
+    /** Whole Egyptian pounds. */
+    price: bigint('price', { mode: 'number' }).notNull(),
+    status: propertyStatusEnum('status').notNull().default('AVAILABLE'),
+    notes: text('notes'),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex('properties_project_code_uq').on(t.projectId, sql`lower(${t.code})`),
+    index('properties_company_status_idx').on(t.companyId, t.status),
+  ],
 );

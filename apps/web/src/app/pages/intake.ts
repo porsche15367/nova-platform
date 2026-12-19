@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
-import { LEAD_KINDS, LEAD_SOURCES, PROPERTY_TYPES, type DuplicateCheck, type LeadKind, type LeadSource, type PropertyType } from '@nova/shared';
+import { LEAD_KINDS, LEAD_SOURCES, PROPERTY_TYPES, type CreateLeadInput, type DuplicateCheck, type LeadKind, type LeadSource, type PropertyType } from '@nova/shared';
 import { api, errorMessage, query } from '../core/api';
-import { parseCsv } from '../core/csv';
+import { readLeadFile, templateCsv } from '../core/csv';
 import { I18n } from '../core/i18n';
+import { Session } from '../core/session';
 import { Select, type SelectOption } from '../ui/select';
 import { LeadText, ResponseClock } from '../ui/lead-bits';
 import { Empty, Notice, OutcomeBadge, PageHeader, PanelTitle, Stat, type Msg } from '../ui/ui';
@@ -72,8 +73,19 @@ function blankLead() {
           <label class="field">{{ i.t('intake.rooms') }}<input class="input" name="rooms" type="number" min="0" max="50" [(ngModel)]="f.rooms" /></label>
           <label class="field">{{ i.t('intake.baths') }}<input class="input" name="bathrooms" type="number" min="0" max="50" [(ngModel)]="f.bathrooms" /></label>
         </div>
-        <label class="field">{{ i.t('intake.projectIf') }}<input class="input" name="project" [(ngModel)]="f.project" /></label>
-        <label class="field">{{ i.t('intake.developerIf') }}<input class="input" name="developer" [(ngModel)]="f.developer" /></label>
+        <!-- Suggestions come from the inventory; anything else can still be typed. -->
+        <label class="field">{{ i.t('intake.projectIf') }}<input class="input" name="project" list="nv-inv-projects" [(ngModel)]="f.project" (ngModelChange)="fillDeveloper($event)" /></label>
+        <label class="field">{{ i.t('intake.developerIf') }}<input class="input" name="developer" list="nv-inv-developers" [(ngModel)]="f.developer" /></label>
+        <datalist id="nv-inv-projects">
+          @for (p of invProjects.data() ?? []; track p.id) {
+            <option [value]="p.name">{{ p.developerName }}</option>
+          }
+        </datalist>
+        <datalist id="nv-inv-developers">
+          @for (d of invDevelopers(); track d) {
+            <option [value]="d"></option>
+          }
+        </datalist>
         <label class="field">{{ i.t('intake.budgetFrom') }}<input class="input" name="budgetMin" inputmode="numeric" dir="ltr" [(ngModel)]="f.budgetMin" /></label>
         <label class="field">{{ i.t('intake.budgetTo') }}<input class="input" name="budgetMax" inputmode="numeric" dir="ltr" [(ngModel)]="f.budgetMax" /></label>
       </div>
@@ -99,6 +111,14 @@ export class AddLead {
   ];
   protected phone = '';
   protected f = blankLead();
+  protected readonly invProjects = query(() => ['inv-projects'], () => api.inventory.projects());
+  protected readonly invDevelopers = computed(() => [...new Set((this.invProjects.data() ?? []).map((p) => p.developerName))]);
+
+  /** Picking a known project fills in its developer, if that is still empty. */
+  protected fillDeveloper(project: string) {
+    const hit = (this.invProjects.data() ?? []).find((p) => p.name === project);
+    if (hit && !this.f.developer) this.f.developer = hit.developerName;
+  }
   protected readonly check = signal<DuplicateCheck | null>(null);
   protected readonly sendTo = signal<string | null>(null);
   protected readonly msg = signal<Msg>(null);
@@ -155,21 +175,31 @@ export class AddLead {
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('intake.title')" [subtitle]="i.t('intake.subtitle')">
+      @if (canAdd()) {
       <div class="flex flex-col items-end gap-1">
-        <label class="inline-flex h-10 cursor-pointer items-center rounded-lg border border-line-strong bg-surface px-4 font-semibold hover:bg-sunken" [title]="i.t('intake.importHint')">
-          {{ i.t('intake.importCsv') }}
-          <input type="file" accept=".csv,text/csv" class="sr-only" (change)="importCsv($event)" />
-        </label>
+        <div class="flex items-center gap-3">
+          <a class="link text-[13px]" [href]="templateHref" download="nova-leads-template.csv">{{ i.t('intake.template') }}</a>
+          <label class="btn btn-secondary" [title]="i.t('intake.importHint')">
+            {{ i.t('intake.importCsv') }}
+            <input type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="sr-only" (change)="importCsv($event)" />
+          </label>
+        </div>
         @if (csvMsg()) {
           <span class="text-[13px] text-ink-muted" role="status">{{ csvMsg() }}</span>
         }
+        @for (e of importErrors(); track $index) {
+          <span class="text-[13px] text-urgent">{{ e }}</span>
+        }
       </div>
+      }
     </nv-page-header>
     <section class="grid grid-cols-3 gap-4 max-lg:grid-cols-1">
       <nv-stat [label]="i.t('intake.waiting')" [value]="waiting.data()?.length ?? '—'" [tone]="nearLimit() ? 'clock' : undefined" [hint]="nearLimit() ? nearLimit() + ' ≤ 5 ' + i.t('common.min') : null" />
     </section>
     <div class="flex flex-wrap items-start gap-6">
-      <nv-add-lead (added)="waiting.reload()" />
+      @if (canAdd()) {
+        <nv-add-lead (added)="waiting.reload()" />
+      }
       <section class="panel min-w-0 flex-[1.3_1_520px] overflow-hidden">
         <nv-panel-title>{{ i.t('intake.waiting') }}</nv-panel-title>
         @if (routeMsg(); as m) {
@@ -225,6 +255,9 @@ export class AddLead {
 export class IntakePage {
   protected readonly i = inject(I18n);
   protected readonly txt = inject(LeadText);
+  /** Adding and importing leads is Operations' job; managers only watch the queue. */
+  private readonly session = inject(Session);
+  protected readonly canAdd = computed(() => this.session.has('OPERATIONS'));
   protected readonly waiting = query(() => ['leads', 'waiting'], () => api.leads.list({ view: 'waiting' }), { refreshMs: 30_000 });
   private readonly tree = query(() => ['tree'], () => api.org.tree());
   protected readonly sms = computed(() => (this.tree.data()?.people ?? []).filter((p) => p.role === 'SALES_MANAGER' && p.isActive));
@@ -246,14 +279,31 @@ export class IntakePage {
     }
   }
 
+  protected readonly templateHref = 'data:text/csv;charset=utf-8,' + encodeURIComponent(templateCsv());
+
+  protected readonly importErrors = signal<string[]>([]);
+
   async importCsv(ev: Event) {
     const input = ev.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
     try {
-      const rows = parseCsv(await file.text());
-      const res = await api.leads.bulk(rows);
-      this.csvMsg.set(this.i.t('intake.imported', { ok: res.filter((r) => r.id).length, bad: res.filter((r) => r.error).length }));
+      const rows = await readLeadFile(file);
+      if (!rows.length) {
+        this.csvMsg.set(this.i.t('intake.importEmpty'));
+        input.value = '';
+        return;
+      }
+      // Rows the browser couldn't read are reported without sending; the rest go to the server, which checks each one.
+      const good = rows.filter((r): r is { row: number; data: CreateLeadInput } => !('problem' in r.data));
+      const res = good.length ? await api.leads.bulk(good.map((r) => r.data)) : [];
+      const errors = [
+        ...rows.flatMap((r) => ('problem' in r.data ? [{ n: r.row, error: this.i.t('intake.bad.' + r.data.problem, { value: r.data.value }) }] : [])),
+        ...res.flatMap((r, k) => (r.error ? [{ n: good[k].row, error: r.error }] : [])),
+      ].sort((x, y) => x.n - y.n);
+      this.csvMsg.set(this.i.t('intake.imported', { ok: res.filter((r) => r.id).length, bad: errors.length }));
+      // Row numbers as the person sees them in Excel: the header is row 1.
+      this.importErrors.set(errors.slice(0, 8).map((e) => this.i.t('intake.importRow', e)));
       await this.waiting.reload();
     } catch (e) {
       this.csvMsg.set(errorMessage(e));

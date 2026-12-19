@@ -49,9 +49,9 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
                   <div class="text-[13px] text-ink-muted">{{ text.body }}</div>
                   <div class="text-xs text-ink-muted">{{ i.t('alerts.types.' + n.type) }} · {{ i.ago(n.createdAt) }}</div>
                 </div>
-                @if (n.leadId) {
+                @if (n.leadId && s.leadLink(n.leadId); as link) {
                   <div class="flex items-center gap-2">
-                    <a [routerLink]="canMove() ? ['/lead', n.leadId] : ['/leads']" (click)="markRead(n)" class="text-[13px] font-semibold text-action">
+                    <a [routerLink]="link" (click)="markRead(n)" class="text-[13px] font-semibold text-action">
                       {{ canMove() ? i.t('common.seeHistory') : i.t('common.open') }}
                     </a>
                     @if (canMove() && n.type === 'CLOCK_EXPIRED') {
@@ -74,7 +74,7 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
 })
 export class AlertsPage {
   protected readonly i = inject(I18n);
-  private readonly s = inject(Session);
+  protected readonly s = inject(Session);
   protected readonly filters = FILTERS;
   protected readonly filter = signal<(typeof FILTERS)[number]>('ALL');
   protected readonly open = signal<string | null>(null);
