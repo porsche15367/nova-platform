@@ -1,0 +1,122 @@
+# Nova platform
+
+The Nova group's internal system. This first release is the **brokerage (sales) module**: leads from
+marketing, routed through Operations, sales managers, team leaders and salesmen, with a response clock
+on every hand-off, alerts up the chain, automatic switching, a full history, deals sent to Finance, and
+dashboards for every level up to the CEO. HR, Finance and Back Office come later as their own modules.
+
+## What's in the repo
+
+A pnpm + Turborepo monorepo.
+
+| Path | What | Stack |
+| --- | --- | --- |
+| `apps/api` | The API under `/api`, plus the timer worker (`dist/worker.js`) | NestJS, PostgreSQL (Drizzle ORM), Redis, BullMQ, Socket.IO |
+| `apps/web` | The web app: English by default, Arabic right to left, light and dark | Next.js (App Router), Tailwind CSS 4, SWR |
+| `apps/mobile` | Placeholder for the sales-only mobile app | Expo (later) |
+| `packages/shared` | Enums, rules, API types and helpers used everywhere | TypeScript |
+| `packages/api-client` | One typed client for web and mobile | TypeScript |
+
+The brokerage module (`apps/api/src/brokerage.module.ts`) depends only on the core (companies, org
+tree, users, settings, notifications, clock), never on HR or Finance, so it can be sold on its own.
+Every business table carries `company_id`; a company bought by an outside client is just another row.
+
+## How the lead flow works
+
+1. **Operations** checks the client's phone first. One client per phone number per company; an existing
+   client gets a new *request* (lead), and Operations can send it to the salesman who already handles them.
+2. The lead passes **every level**: Operations → sales manager → team leader → salesman. Each hand-off
+   restarts the **response clock** (15 minutes by default) for the new holder.
+3. The salesman records one of 7 outcomes: Call back (needs a date and time), Interested, Meeting,
+   Not interested, Not reachable, Reservation/EOI, Done deal. Reservation and Done deal need the
+   **first 5 pages of the developer contract** and go to **Finance**.
+4. If the clock runs out, the holder and everyone above them that the rules name (team leader, sales
+   manager, director, GM, optionally CEO) get an alert with the client, request, holder, team and sales
+   manager. A lead left in Operations always reaches the GM.
+5. **Auto-switch** (off by default, per company): another salesman in the same team → another team
+   under the same sales manager → another sales manager. Each step is logged as automatic.
+6. **Cold calls** sit in their own tab and are off the clock unless the rules turn it on.
+7. Everything is written to `lead_events`, an append-only history the database refuses to edit or
+   delete. Salesmen never see it; everyone above them does.
+
+### How the clock stays cheap
+
+Each hand-off schedules one delayed BullMQ job keyed by lead and hand-off number. Acting on the lead or
+moving it removes the job, and a job that fires late checks the lead's `clock_seq` under a row lock, so it
+does nothing if anything changed. Nothing scans the database on a loop. On start, the worker re-arms any
+running clocks.
+
+### Who sees what
+
+Access follows the org chart and is applied on the server in every query (`AccessService`):
+CEO, GM, director, operations and admin see the whole company; a sales manager sees their unit; a team
+leader their team; a salesman only the leads they hold right now. Finance sees deals. The CEO can give
+one person memberships in two companies; nobody else can.
+
+### Performance
+
+Each action bumps one counter in `performance_daily` for that salesman and day. Teams, units and the
+company are sums of those rows. Targets default to 10 interested a day and 5 meetings a week per
+salesman, add up by headcount, and can be overridden per person.
+
+## Run it locally
+
+Needs Node 22+, pnpm 10, and Postgres 16 + Redis 7 (`docker compose up -d` starts both).
+
+```bash
+pnpm install
+cp apps/api/.env.example apps/api/.env
+pnpm build
+pnpm db:migrate
+pnpm db:seed                     # demo company, people and logins (password: nova-demo-2026)
+pnpm --filter @nova/api start    # API on :4000, with the timer worker in-process (RUN_WORKER=true)
+pnpm --filter @nova/web dev      # web on http://localhost:3000
+node apps/api/scripts/demo-leads.mjs http://localhost:3000   # optional: leads moving through the chain
+```
+
+Demo logins (all `@nova.test`): `ceo`, `gm`, `director`, `ops`, `finance`, `omar` and `nadia` (sales
+managers), `mahmoud`, `hady`, `tarek` (team leaders), `youssef`, `mona`, `ahmed.samir`, `rania`,
+`karim`, `dina`, `sherif`, `hana` (salesmen).
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `pnpm build` / `pnpm typecheck` / `pnpm test` | Everything, through Turborepo (what CI runs) |
+| `pnpm db:generate` | After editing `apps/api/src/database/schema.ts`, writes a new SQL migration |
+| `pnpm db:migrate` | Applies pending migrations to `DATABASE_URL` |
+
+API tests are end-to-end against a real Postgres and Redis (`DATABASE_URL` defaults to
+`postgres://nova:nova@localhost:5432/nova_test`, Redis db 15). They cover the whole chain, access
+rules, the 5-page contract rule, alerts, auto-switch, the real queue and worker, and the append-only
+history.
+
+## Deploy (Railway)
+
+One Railway project, these services, all from this repo:
+
+| Service | Config file | Notes |
+| --- | --- | --- |
+| Postgres, Redis | Railway databases | |
+| `api` | `apps/api/railway.json` | Runs migrations before each deploy. Private only. Variables: `DATABASE_URL`, `REDIS_URL`, `APP_SECRET`, `STORAGE_DRIVER=s3`, `S3_*` from the storage bucket, `PORT=4000`, `NODE_ENV=production` |
+| `worker` | `apps/api/railway.worker.json` | Same image, runs `dist/worker.js`. Same variables as `api` |
+| `web` | `apps/web/railway.json` | Public domain. `API_URL=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:4000` (also used at build time) |
+| Bucket | Railway storage | Private contract pages, opened through 5-minute signed links |
+
+The browser only talks to `web`; it forwards `/api` (and the Socket.IO connection) to `api` over the
+private network, so the login cookie stays first-party and there is no CORS to manage.
+
+## Security notes
+
+- Passwords hashed with Argon2id; 5 wrong attempts lock the account for 15 minutes; per-IP login limit.
+- Sessions are server-side, behind an httpOnly SameSite cookie (bearer token for mobile), sliding 7 days.
+- Every query is scoped by company and by the caller's place in the org chart.
+- Lead history is append-only at the database level.
+- Contract files are private and only reachable through short-lived signed links, for people who can see the deal.
+
+## Not in this release yet
+
+- Admin screens for companies, org units and users (the API endpoints exist under `/api/org`; the seed sets up the demo).
+- Two-factor login for managers.
+- Mobile app and push notifications.
+- The full Finance cycle after a deal is sent (Finance can move a deal through Sent, In review, Collected, Cancelled).

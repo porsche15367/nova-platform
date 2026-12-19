@@ -1,0 +1,60 @@
+{
+  "name": "@nova/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput & node --watch --enable-source-maps dist/main.js",
+    "dev:worker": "node --watch --enable-source-maps dist/worker.js",
+    "start": "node --enable-source-maps dist/main.js",
+    "start:worker": "node --enable-source-maps dist/worker.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node dist/migrate.js",
+    "db:seed": "node dist/seed.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "@aws-sdk/s3-request-presigner": "^3.1194.0",
+    "@nestjs/common": "^12.7.3",
+    "@nestjs/core": "^12.7.3",
+    "@nestjs/platform-express": "^12.7.3",
+    "@nestjs/platform-socket.io": "^12.7.3",
+    "@nestjs/websockets": "^12.7.3",
+    "@node-rs/argon2": "^2.2.2",
+    "@nova/shared": "workspace:*",
+    "@socket.io/redis-adapter": "^8.3.0",
+    "@socket.io/redis-emitter": "^5.1.0",
+    "bullmq": "^6.9.0",
+    "cookie-parser": "^1.4.7",
+    "drizzle-orm": "^0.45.4",
+    "helmet": "^8.1.0",
+    "ioredis": "^5.8.0",
+    "multer": "^2.0.2",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@swc/core": "^1.13.0",
+    "@types/cookie-parser": "^1.4.9",
+    "@types/express": "^5.0.3",
+    "@types/multer": "^2.0.0",
+    "@types/node": "^22.18.0",
+    "@types/pg": "^8.15.5",
+    "@types/supertest": "^6.0.3",
+    "drizzle-kit": "^0.31.11",
+    "supertest": "^7.1.4",
+    "typescript": "~5.9.3",
+    "unplugin-swc": "^1.5.7",
+    "vitest": "^4.0.0"
+  },
+  "files": [
+    "dist",
+    "drizzle",
+    "scripts"
+  ]
+}

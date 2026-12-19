@@ -1,0 +1,394 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  bigserial,
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import {
+  ASSIGNMENT_MODES,
+  DEAL_KINDS,
+  FINANCE_STATUSES,
+  LEAD_EVENT_TYPES,
+  LEAD_KINDS,
+  LEAD_SOURCES,
+  LEAD_STAGES,
+  LEAD_STATUSES,
+  LEAD_ACTIONS,
+  ORG_UNIT_KINDS,
+  PROPERTY_TYPES,
+  ROLES,
+  type CompanyRules,
+} from '@nova/shared';
+
+const id = () => uuid('id').primaryKey().defaultRandom();
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const companyId = () =>
+  uuid('company_id')
+    .notNull()
+    .references(() => companies.id);
+
+export const roleEnum = pgEnum('role', ROLES);
+export const orgUnitKindEnum = pgEnum('org_unit_kind', ORG_UNIT_KINDS);
+export const leadKindEnum = pgEnum('lead_kind', LEAD_KINDS);
+export const leadStatusEnum = pgEnum('lead_status', LEAD_STATUSES);
+export const leadStageEnum = pgEnum('lead_stage', LEAD_STAGES);
+export const leadActionEnum = pgEnum('lead_action', LEAD_ACTIONS);
+export const leadSourceEnum = pgEnum('lead_source', LEAD_SOURCES);
+export const propertyTypeEnum = pgEnum('property_type', PROPERTY_TYPES);
+export const assignmentModeEnum = pgEnum('assignment_mode', ASSIGNMENT_MODES);
+export const leadEventTypeEnum = pgEnum('lead_event_type', LEAD_EVENT_TYPES);
+export const dealKindEnum = pgEnum('deal_kind', DEAL_KINDS);
+export const financeStatusEnum = pgEnum('finance_status', FINANCE_STATUSES);
+
+// ---------- Group structure ----------
+
+export const sectors = pgTable('sectors', {
+  id: id(),
+  name: text('name').notNull(),
+  createdAt: createdAt(),
+});
+
+export const companies = pgTable('companies', {
+  id: id(),
+  sectorId: uuid('sector_id').references(() => sectors.id),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  /** Modules this company has, e.g. ['brokerage']. Lets brokerage be sold on its own. */
+  modules: text('modules').array().notNull().default(sql`ARRAY['brokerage']::text[]`),
+  createdAt: createdAt(),
+});
+
+/** The tree inside a company: Company > Sales department > Sales manager unit > Team. Any depth. */
+export const orgUnits = pgTable(
+  'org_units',
+  {
+    id: id(),
+    companyId: companyId(),
+    parentId: uuid('parent_id'),
+    kind: orgUnitKindEnum('kind').notNull(),
+    name: text('name').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('org_units_company_idx').on(t.companyId), index('org_units_parent_idx').on(t.parentId)],
+);
+
+// ---------- People and access ----------
+
+export const users = pgTable('users', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  phone: text('phone'),
+  name: text('name').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  locale: text('locale').notNull().default('en'),
+  theme: text('theme').notNull().default('system'),
+  /** 'CEO' for group-wide access across every company. */
+  groupRole: text('group_role'),
+  isActive: boolean('is_active').notNull().default(true),
+  failedLogins: integer('failed_logins').notNull().default(0),
+  lockedUntil: timestamp('locked_until', { withTimezone: true }),
+  lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/** A user's role in one company and org unit. The CEO can give one person memberships in two companies. */
+export const memberships = pgTable(
+  'memberships',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    companyId: companyId(),
+    orgUnitId: uuid('org_unit_id')
+      .notNull()
+      .references(() => orgUnits.id),
+    role: roleEnum('role').notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('memberships_user_idx').on(t.userId),
+    index('memberships_company_unit_idx').on(t.companyId, t.orgUnitId),
+    uniqueIndex('memberships_user_company_unit_role_uq').on(t.userId, t.companyId, t.orgUnitId, t.role),
+  ],
+);
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: id(),
+    tokenHash: text('token_hash').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    activeCompanyId: uuid('active_company_id').references(() => companies.id),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    ip: text('ip'),
+    userAgent: text('user_agent'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId)],
+);
+
+// ---------- Rules and targets ----------
+
+export const companySettings = pgTable('company_settings', {
+  companyId: uuid('company_id')
+    .primaryKey()
+    .references(() => companies.id),
+  rules: jsonb('rules').$type<Partial<CompanyRules>>().notNull().default({}),
+  updatedBy: uuid('updated_by').references(() => users.id),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const personalTargets = pgTable(
+  'personal_targets',
+  {
+    id: id(),
+    companyId: companyId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    interestedPerDay: integer('interested_per_day').notNull(),
+    meetingsPerWeek: integer('meetings_per_week').notNull(),
+    reason: text('reason'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('personal_targets_company_user_uq').on(t.companyId, t.userId)],
+);
+
+// ---------- Clients and leads ----------
+
+/** The person. Unique by phone inside a company. */
+export const clients = pgTable(
+  'clients',
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text('name').notNull(),
+    phone: text('phone').notNull(),
+    phoneDisplay: text('phone_display').notNull(),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('clients_company_phone_uq').on(t.companyId, t.phone)],
+);
+
+/** One request from one client. A client can have several, each with its own owner and history. */
+export const leads = pgTable(
+  'leads',
+  {
+    id: id(),
+    companyId: companyId(),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => clients.id),
+    kind: leadKindEnum('kind').notNull().default('FRESH'),
+    source: leadSourceEnum('source').notNull(),
+    project: text('project'),
+    developer: text('developer'),
+    propertyType: propertyTypeEnum('property_type'),
+    rooms: integer('rooms'),
+    bathrooms: integer('bathrooms'),
+    budgetMin: bigint('budget_min', { mode: 'number' }),
+    budgetMax: bigint('budget_max', { mode: 'number' }),
+    note: text('note'),
+    status: leadStatusEnum('status').notNull().default('NEW'),
+    stage: leadStageEnum('stage').notNull().default('OPERATIONS'),
+    holderUserId: uuid('holder_user_id').references(() => users.id),
+    salesUnitId: uuid('sales_unit_id').references(() => orgUnits.id),
+    teamId: uuid('team_id').references(() => orgUnits.id),
+    salesManagerId: uuid('sales_manager_id').references(() => users.id),
+    teamLeaderId: uuid('team_leader_id').references(() => users.id),
+    salesmanId: uuid('salesman_id').references(() => users.id),
+    assignedAt: timestamp('assigned_at', { withTimezone: true }),
+    /** When the holder's time for a first action runs out. Null when nothing is timed. */
+    clockDeadline: timestamp('clock_deadline', { withTimezone: true }),
+    /** Bumped on every hand-off. A timer job only fires if its number still matches. */
+    clockSeq: integer('clock_seq').notNull().default(0),
+    clockExpiredAt: timestamp('clock_expired_at', { withTimezone: true }),
+    /** 0 = none yet; 1 = same team; 2 = same unit; 3 = other unit. */
+    autoSwitchLevel: integer('auto_switch_level').notNull().default(0),
+    firstActionAt: timestamp('first_action_at', { withTimezone: true }),
+    lastActionAt: timestamp('last_action_at', { withTimezone: true }),
+    callbackAt: timestamp('callback_at', { withTimezone: true }),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('leads_company_stage_idx').on(t.companyId, t.stage),
+    index('leads_holder_idx').on(t.holderUserId),
+    index('leads_client_idx').on(t.clientId),
+    index('leads_team_idx').on(t.teamId),
+    index('leads_unit_idx').on(t.salesUnitId),
+    index('leads_callback_idx').on(t.salesmanId, t.callbackAt),
+  ],
+);
+
+export const leadAssignments = pgTable(
+  'lead_assignments',
+  {
+    id: id(),
+    companyId: companyId(),
+    leadId: uuid('lead_id')
+      .notNull()
+      .references(() => leads.id),
+    fromUserId: uuid('from_user_id').references(() => users.id),
+    toUserId: uuid('to_user_id')
+      .notNull()
+      .references(() => users.id),
+    stage: leadStageEnum('stage').notNull(),
+    mode: assignmentModeEnum('mode').notNull(),
+    /** Null when the system moved it. */
+    byUserId: uuid('by_user_id').references(() => users.id),
+    reason: text('reason'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('lead_assignments_lead_idx').on(t.leadId)],
+);
+
+export const leadActions = pgTable(
+  'lead_actions',
+  {
+    id: id(),
+    companyId: companyId(),
+    leadId: uuid('lead_id')
+      .notNull()
+      .references(() => leads.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    action: leadActionEnum('action').notNull(),
+    note: text('note'),
+    callbackAt: timestamp('callback_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('lead_actions_lead_idx').on(t.leadId), index('lead_actions_user_idx').on(t.userId, t.createdAt)],
+);
+
+/** Append-only history. A database trigger refuses updates and deletes. Salesmen never read it. */
+export const leadEvents = pgTable(
+  'lead_events',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    companyId: companyId(),
+    leadId: uuid('lead_id')
+      .notNull()
+      .references(() => leads.id),
+    type: leadEventTypeEnum('type').notNull(),
+    /** Null when the system did it (timer, auto-switch). */
+    actorUserId: uuid('actor_user_id').references(() => users.id),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index('lead_events_lead_idx').on(t.leadId, t.id)],
+);
+
+// ---------- Deals ----------
+
+export const deals = pgTable(
+  'deals',
+  {
+    id: id(),
+    companyId: companyId(),
+    leadId: uuid('lead_id')
+      .notNull()
+      .references(() => leads.id),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => clients.id),
+    salesmanId: uuid('salesman_id')
+      .notNull()
+      .references(() => users.id),
+    teamId: uuid('team_id').references(() => orgUnits.id),
+    salesUnitId: uuid('sales_unit_id').references(() => orgUnits.id),
+    kind: dealKindEnum('kind').notNull(),
+    unit: text('unit').notNull(),
+    project: text('project'),
+    developer: text('developer'),
+    /** Whole Egyptian pounds. */
+    value: bigint('value', { mode: 'number' }).notNull(),
+    financeStatus: financeStatusEnum('finance_status').notNull().default('SENT_TO_FINANCE'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('deals_company_idx').on(t.companyId, t.createdAt)],
+);
+
+/** Contract pages and other files. The file itself sits in private storage; this row points to it. */
+export const attachments = pgTable(
+  'attachments',
+  {
+    id: id(),
+    companyId: companyId(),
+    ownerType: text('owner_type'),
+    ownerId: uuid('owner_id'),
+    kind: text('kind').notNull().default('CONTRACT_PAGE'),
+    pageNo: integer('page_no'),
+    storageKey: text('storage_key').notNull(),
+    fileName: text('file_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    size: integer('size').notNull(),
+    uploadedBy: uuid('uploaded_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('attachments_owner_idx').on(t.ownerType, t.ownerId)],
+);
+
+// ---------- Alerts and performance ----------
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: id(),
+    companyId: companyId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    type: text('type').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    leadId: uuid('lead_id').references(() => leads.id),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('notifications_user_idx').on(t.userId, t.createdAt)],
+);
+
+/** Counts per salesman per day, updated as actions happen. Teams and units roll up from here. */
+export const performanceDaily = pgTable(
+  'performance_daily',
+  {
+    companyId: companyId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    day: date('day').notNull(),
+    callBack: integer('call_back').notNull().default(0),
+    interested: integer('interested').notNull().default(0),
+    meeting: integer('meeting').notNull().default(0),
+    notInterested: integer('not_interested').notNull().default(0),
+    notReachable: integer('not_reachable').notNull().default(0),
+    reservation: integer('reservation').notNull().default(0),
+    doneDeal: integer('done_deal').notNull().default(0),
+    firstActions: integer('first_actions').notNull().default(0),
+    responseSecondsTotal: integer('response_seconds_total').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.userId, t.day] })],
+);

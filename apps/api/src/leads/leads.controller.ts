@@ -1,0 +1,119 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { LEAD_ACTIONS, LEAD_KINDS, LEAD_SOURCES, LEAD_STAGES, LEAD_STATUSES, PROPERTY_TYPES } from '@nova/shared';
+import { ZodPipe } from '../common/zod.pipe';
+import { CurrentActor, type CompanyActor } from '../auth/decorators';
+import { LeadsService } from './leads.service';
+
+const createSchema = z.object({
+  phone: z.string().min(6).max(30),
+  clientName: z.string().min(2).max(120),
+  kind: z.enum(LEAD_KINDS).optional(),
+  source: z.enum(LEAD_SOURCES),
+  propertyType: z.enum(PROPERTY_TYPES).nullish(),
+  rooms: z.number().int().min(0).max(50).nullish(),
+  bathrooms: z.number().int().min(0).max(50).nullish(),
+  project: z.string().max(120).nullish(),
+  developer: z.string().max(120).nullish(),
+  budgetMin: z.number().int().min(0).nullish(),
+  budgetMax: z.number().int().min(0).nullish(),
+  note: z.string().max(2000).nullish(),
+  sendToSalesmanId: z.string().uuid().nullish(),
+});
+const listSchema = z.object({
+  view: z.enum(['mine', 'waiting', 'all', 'callbacks', 'overdue']).optional(),
+  kind: z.enum(LEAD_KINDS).optional(),
+  status: z.enum(LEAD_STATUSES).optional(),
+  stage: z.enum(LEAD_STAGES).optional(),
+  q: z.string().max(60).optional(),
+  teamId: z.string().uuid().optional(),
+  salesUnitId: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+const assignSchema = z.object({ toUserId: z.string().uuid(), reason: z.string().max(500).nullish() });
+const actionSchema = z.object({
+  action: z.enum(LEAD_ACTIONS),
+  note: z.string().max(2000).nullish(),
+  callbackAt: z.string().datetime({ offset: true }).nullish(),
+  deal: z
+    .object({
+      unit: z.string().min(1).max(120),
+      value: z.number().positive(),
+      project: z.string().max(120).nullish(),
+      developer: z.string().max(120).nullish(),
+    })
+    .nullish(),
+  contractAttachmentIds: z.array(z.string().uuid()).max(5).optional(),
+});
+
+@Controller('leads')
+export class LeadsController {
+  constructor(private readonly leads: LeadsService) {}
+
+  @Get()
+  list(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(listSchema)) q: z.infer<typeof listSchema>) {
+    return this.leads.list(a, q);
+  }
+
+  @Get('counts')
+  counts(@CurrentActor() a: CompanyActor) {
+    return this.leads.myCounts(a);
+  }
+
+  @Get('check-phone')
+  check(@CurrentActor() a: CompanyActor, @Query('phone') phone: string) {
+    return this.leads.checkPhone(a, phone ?? '');
+  }
+
+  @Post()
+  create(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(createSchema)) b: z.infer<typeof createSchema>) {
+    return this.leads.create(a, b);
+  }
+
+  /** Bulk add, e.g. from an Excel sheet parsed in the browser. */
+  @Post('bulk')
+  bulk(
+    @CurrentActor() a: CompanyActor,
+    @Body(new ZodPipe(z.object({ rows: z.array(createSchema).min(1).max(500) }))) b: { rows: z.infer<typeof createSchema>[] },
+  ) {
+    return this.leads.createMany(a, b.rows);
+  }
+
+  @Get(':id')
+  detail(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.leads.detail(a, id);
+  }
+
+  @Get(':id/targets')
+  targets(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.leads.targets(a, id);
+  }
+
+  @Post(':id/assign')
+  assign(
+    @CurrentActor() a: CompanyActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(assignSchema)) b: z.infer<typeof assignSchema>,
+  ) {
+    return this.leads.assign(a, id, b.toUserId, b.reason);
+  }
+
+  @Post(':id/recycle')
+  recycle(
+    @CurrentActor() a: CompanyActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(assignSchema)) b: z.infer<typeof assignSchema>,
+  ) {
+    return this.leads.recycle(a, id, b.toUserId, b.reason);
+  }
+
+  @Post(':id/actions')
+  action(
+    @CurrentActor() a: CompanyActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(actionSchema)) b: z.infer<typeof actionSchema>,
+  ) {
+    return this.leads.recordAction(a, id, b);
+  }
+}

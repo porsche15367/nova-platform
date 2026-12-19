@@ -1,0 +1,37 @@
+import { Module } from '@nestjs/common';
+import { LeadsController } from './leads/leads.controller';
+import { LeadsService } from './leads/leads.service';
+import { AccessService } from './leads/access.service';
+import { AssignmentService } from './leads/assignment.service';
+import { EscalationService } from './leads/escalation.service';
+import { DealsController } from './deals/deals.controller';
+import { DealsService } from './deals/deals.service';
+import { AttachmentsController } from './attachments/attachments.controller';
+import { StorageService } from './attachments/storage.service';
+import { PerformanceController } from './performance/performance.controller';
+import { PerformanceService } from './performance/performance.service';
+
+const providers = [
+  LeadsService,
+  AccessService,
+  AssignmentService,
+  EscalationService,
+  DealsService,
+  StorageService,
+  PerformanceService,
+];
+
+/**
+ * The brokerage (sales) module. It depends only on the core (companies, org, users, settings,
+ * notifications, clock), never on HR or Finance, so it can be sold on its own.
+ */
+@Module({
+  controllers: [LeadsController, DealsController, AttachmentsController, PerformanceController],
+  providers,
+  exports: providers,
+})
+export class BrokerageModule {}
+
+/** The same services without HTTP controllers, for the worker process. */
+@Module({ providers, exports: providers })
+export class BrokerageCoreModule {}

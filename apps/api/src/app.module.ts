@@ -1,0 +1,25 @@
+import { Module } from '@nestjs/common';
+import { DatabaseModule } from './database/database.module';
+import { RedisModule } from './redis/redis.module';
+import { AuthModule } from './auth/auth.module';
+import { OrgModule } from './org/org.module';
+import { SettingsModule } from './settings/settings.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { ClockModule } from './clock/clock.module';
+import { BrokerageModule } from './brokerage.module';
+import { HealthController } from './health/health.controller';
+
+@Module({
+  imports: [
+    DatabaseModule,
+    RedisModule,
+    AuthModule,
+    OrgModule,
+    SettingsModule,
+    NotificationsModule,
+    ClockModule,
+    BrokerageModule,
+  ],
+  controllers: [HealthController],
+})
+export class AppModule {}
