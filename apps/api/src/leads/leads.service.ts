@@ -56,7 +56,10 @@ export interface LeadListFilter {
 }
 
 const STAGE_RANK: Record<LeadStage, number> = { OPERATIONS: 0, SALES_MANAGER: 1, TEAM_LEADER: 2, SALESMAN: 3 };
-const CREATOR_ROLES: Role[] = ['OPERATIONS', 'GM', 'DIRECTOR', 'ADMIN', 'SALES_MANAGER', 'TEAM_LEADER'];
+/** Adding and importing leads is Operations' job only. */
+const CREATOR_ROLES: Role[] = ['OPERATIONS'];
+/** Managers may still look a client up by phone, without adding. */
+const LOOKUP_ROLES: Role[] = ['OPERATIONS', 'GM', 'DIRECTOR', 'ADMIN', 'SALES_MANAGER', 'TEAM_LEADER'];
 
 @Injectable()
 export class LeadsService {
@@ -76,7 +79,7 @@ export class LeadsService {
   /** Operations checks the phone first, so the same client is never created twice. */
   async checkPhone(a: CompanyActor, phone: string): Promise<DuplicateCheck> {
     // Only the people who add leads look clients up by phone; anyone else would see clients they don't handle.
-    if (!hasRole(a, 'CEO', ...CREATOR_ROLES)) throw new ForbiddenException('Your role cannot look up clients by phone');
+    if (!hasRole(a, 'CEO', ...LOOKUP_ROLES)) throw new ForbiddenException('Your role cannot look up clients by phone');
     const norm = normalizePhone(phone);
     const [client] = await this.db
       .select({ id: clients.id, name: clients.name, phone: clients.phoneDisplay })
@@ -102,7 +105,7 @@ export class LeadsService {
   }
 
   async create(a: CompanyActor, input: CreateLeadInput) {
-    if (!hasRole(a, 'CEO', ...CREATOR_ROLES)) throw new ForbiddenException('Your role cannot add leads');
+    if (!hasRole(a, ...CREATOR_ROLES)) throw new ForbiddenException('Only Operations can add leads');
     const phone = normalizePhone(input.phone);
     if (phone.length < 8) throw new BadRequestException('Phone number looks too short');
     if (input.budgetMin && input.budgetMax && input.budgetMin > input.budgetMax) {
@@ -133,9 +136,8 @@ export class LeadsService {
       const kind = input.kind ?? 'FRESH';
       const timed = kind === 'FRESH' || rules.coldCallsUseClock;
       const now = new Date();
-      // A sales manager or team leader who adds a lead holds it at their own level; everyone else starts it in Operations.
-      const pos = hasRole(a, 'OPERATIONS', 'GM', 'DIRECTOR', 'ADMIN', 'CEO') ? null : await this.org.position(a.companyId, a.userId, tx);
-      const stage: LeadStage = pos?.role === 'SALES_MANAGER' ? 'SALES_MANAGER' : pos?.role === 'TEAM_LEADER' ? 'TEAM_LEADER' : 'OPERATIONS';
+      // Only Operations adds leads, so every new lead starts in Operations.
+      const stage: LeadStage = 'OPERATIONS';
       const [lead] = await tx
         .insert(leads)
         .values({
@@ -153,10 +155,6 @@ export class LeadsService {
           note: input.note ?? null,
           stage,
           holderUserId: a.userId,
-          salesUnitId: stage === 'OPERATIONS' ? null : pos!.salesUnitId,
-          salesManagerId: stage === 'OPERATIONS' ? null : pos!.salesManagerId,
-          teamId: stage === 'TEAM_LEADER' ? pos!.teamId : null,
-          teamLeaderId: stage === 'TEAM_LEADER' ? a.userId : null,
           assignedAt: now,
           clockDeadline: timed ? minutesFromNow(rules.clockMinutes, now) : null,
           clockSeq: 1,
@@ -185,7 +183,7 @@ export class LeadsService {
 
   /** Rows that failed validation arrive as an error string, so one bad row doesn't block the rest. */
   async createMany(a: CompanyActor, rows: Array<CreateLeadInput | { error: string }>) {
-    if (!hasRole(a, 'CEO', ...CREATOR_ROLES)) throw new ForbiddenException('Your role cannot add leads');
+    if (!hasRole(a, ...CREATOR_ROLES)) throw new ForbiddenException('Only Operations can add leads');
     const out: Array<{ row: number; id?: string; error?: string }> = [];
     for (const [i, r] of rows.entries()) {
       if ('error' in r) {

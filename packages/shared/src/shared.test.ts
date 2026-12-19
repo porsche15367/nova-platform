@@ -7,6 +7,7 @@ describe('normalizePhone', () => {
     expect(normalizePhone('+20 100 482 1937')).toBe('201004821937');
     expect(normalizePhone('00201004821937')).toBe('201004821937');
     expect(normalizePhone('٠١٠٠٤٨٢١٩٣٧')).toBe('201004821937');
+    expect(normalizePhone('1004821937')).toBe('201004821937'); // Excel dropped the leading 0
   });
 });
 

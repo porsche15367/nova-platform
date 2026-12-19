@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
-import { LEAD_KINDS, LEAD_SOURCES, PROPERTY_TYPES, type DuplicateCheck, type LeadKind, type LeadSource, type PropertyType } from '@nova/shared';
+import { LEAD_KINDS, LEAD_SOURCES, PROPERTY_TYPES, type CreateLeadInput, type DuplicateCheck, type LeadKind, type LeadSource, type PropertyType } from '@nova/shared';
 import { api, errorMessage, query } from '../core/api';
 import { readLeadFile, templateCsv } from '../core/csv';
 import { I18n } from '../core/i18n';
+import { Session } from '../core/session';
 import { Select, type SelectOption } from '../ui/select';
 import { LeadText, ResponseClock } from '../ui/lead-bits';
 import { Empty, Notice, OutcomeBadge, PageHeader, PanelTitle, Stat, type Msg } from '../ui/ui';
@@ -174,6 +175,7 @@ export class AddLead {
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('intake.title')" [subtitle]="i.t('intake.subtitle')">
+      @if (canAdd()) {
       <div class="flex flex-col items-end gap-1">
         <div class="flex items-center gap-3">
           <a class="link text-[13px]" [href]="templateHref" download="nova-leads-template.csv">{{ i.t('intake.template') }}</a>
@@ -189,12 +191,15 @@ export class AddLead {
           <span class="text-[13px] text-urgent">{{ e }}</span>
         }
       </div>
+      }
     </nv-page-header>
     <section class="grid grid-cols-3 gap-4 max-lg:grid-cols-1">
       <nv-stat [label]="i.t('intake.waiting')" [value]="waiting.data()?.length ?? '—'" [tone]="nearLimit() ? 'clock' : undefined" [hint]="nearLimit() ? nearLimit() + ' ≤ 5 ' + i.t('common.min') : null" />
     </section>
     <div class="flex flex-wrap items-start gap-6">
-      <nv-add-lead (added)="waiting.reload()" />
+      @if (canAdd()) {
+        <nv-add-lead (added)="waiting.reload()" />
+      }
       <section class="panel min-w-0 flex-[1.3_1_520px] overflow-hidden">
         <nv-panel-title>{{ i.t('intake.waiting') }}</nv-panel-title>
         @if (routeMsg(); as m) {
@@ -250,6 +255,9 @@ export class AddLead {
 export class IntakePage {
   protected readonly i = inject(I18n);
   protected readonly txt = inject(LeadText);
+  /** Adding and importing leads is Operations' job; managers only watch the queue. */
+  private readonly session = inject(Session);
+  protected readonly canAdd = computed(() => this.session.has('OPERATIONS'));
   protected readonly waiting = query(() => ['leads', 'waiting'], () => api.leads.list({ view: 'waiting' }), { refreshMs: 30_000 });
   private readonly tree = query(() => ['tree'], () => api.org.tree());
   protected readonly sms = computed(() => (this.tree.data()?.people ?? []).filter((p) => p.role === 'SALES_MANAGER' && p.isActive));
@@ -286,12 +294,16 @@ export class IntakePage {
         input.value = '';
         return;
       }
-      const res = await api.leads.bulk(rows);
-      this.csvMsg.set(this.i.t('intake.imported', { ok: res.filter((r) => r.id).length, bad: res.filter((r) => r.error).length }));
+      // Rows the browser couldn't read are reported without sending; the rest go to the server, which checks each one.
+      const good = rows.filter((r): r is { row: number; data: CreateLeadInput } => !('problem' in r.data));
+      const res = good.length ? await api.leads.bulk(good.map((r) => r.data)) : [];
+      const errors = [
+        ...rows.flatMap((r) => ('problem' in r.data ? [{ n: r.row, error: this.i.t('intake.bad.' + r.data.problem, { value: r.data.value }) }] : [])),
+        ...res.flatMap((r, k) => (r.error ? [{ n: good[k].row, error: r.error }] : [])),
+      ].sort((x, y) => x.n - y.n);
+      this.csvMsg.set(this.i.t('intake.imported', { ok: res.filter((r) => r.id).length, bad: errors.length }));
       // Row numbers as the person sees them in Excel: the header is row 1.
-      this.importErrors.set(
-        res.flatMap((r, n) => (r.error ? [this.i.t('intake.importRow', { n: n + 2, error: r.error })] : [])).slice(0, 8),
-      );
+      this.importErrors.set(errors.slice(0, 8).map((e) => this.i.t('intake.importRow', e)));
       await this.waiting.reload();
     } catch (e) {
       this.csvMsg.set(errorMessage(e));

@@ -80,5 +80,7 @@ export function normalizePhone(input: string): string {
   if (s.startsWith('00')) s = s.slice(2);
   // Local Egyptian mobile (01xxxxxxxxx) -> 201xxxxxxxxx
   if (!plus && s.length === 11 && s.startsWith('01')) s = '2' + s;
+  // The same number after Excel stored it as a number and dropped the leading 0 (1xxxxxxxxx)
+  else if (!plus && s.length === 10 && s.startsWith('1')) s = '20' + s;
   return s;
 }

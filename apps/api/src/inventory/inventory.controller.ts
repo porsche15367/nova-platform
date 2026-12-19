@@ -6,19 +6,21 @@ import { CurrentActor, type CompanyActor } from '../auth/decorators';
 import { InventoryService } from './inventory.service';
 
 const text = (max: number) => z.string().trim().max(max).nullish();
+/** A name or code: trimmed, inner runs of spaces collapsed, so "QA  Developer" and "QA Developer" are the same. */
+const label = (min: number, max: number) => z.string().trim().min(min).max(max).transform((v) => v.replace(/\s+/g, ' '));
 const count = z.number().int().min(0).max(1000).nullish();
 
-const developerSchema = z.object({ name: z.string().trim().min(2).max(120), notes: text(1000) });
+const developerSchema = z.object({ name: label(2, 120), notes: text(1000) });
 const projectSchema = z.object({
   developerId: z.string().uuid(),
-  name: z.string().trim().min(2).max(120),
+  name: label(2, 120),
   location: text(200),
   deliveryYear: z.number().int().min(1990).max(2100).nullish(),
   notes: text(1000),
 });
 const propertySchema = z.object({
   projectId: z.string().uuid(),
-  code: z.string().trim().min(1).max(40),
+  code: label(1, 40),
   propertyType: z.enum(PROPERTY_TYPES),
   building: text(40),
   floor: z.number().int().min(-5).max(200).nullish(),

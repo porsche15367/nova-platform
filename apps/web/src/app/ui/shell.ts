@@ -50,8 +50,8 @@ const NAV: NavItem[] = [
             <div class="font-semibold" [class.text-urgent]="n.type === 'CLOCK_EXPIRED'">{{ text.title }}</div>
             <div class="text-[13px] text-ink-muted">{{ text.body }}</div>
             <div class="mt-2 flex gap-3 text-[13px] font-semibold">
-              @if (n.leadId) {
-                <a [routerLink]="manager() ? ['/lead', n.leadId] : ['/leads']" class="text-action">{{ manager() ? i.t('common.seeHistory') : i.t('common.open') }}</a>
+              @if (n.leadId && s.leadLink(n.leadId); as link) {
+                <a [routerLink]="link" class="text-action">{{ manager() ? i.t('common.seeHistory') : i.t('common.open') }}</a>
               }
               <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-semibold text-ink-muted" (click)="live.dismiss(n.id)">{{ i.t('common.close') }}</button>
             </div>
@@ -64,7 +64,7 @@ const NAV: NavItem[] = [
 export class Toasts {
   protected readonly i = inject(I18n);
   protected readonly live = inject(Live);
-  private readonly s = inject(Session);
+  protected readonly s = inject(Session);
   protected readonly manager = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
   protected words = (n: Parameters<typeof notificationText>[1]) => notificationText(this.i, n);
 }

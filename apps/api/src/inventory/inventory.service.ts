@@ -108,7 +108,7 @@ export class InventoryService {
 
   async deleteDeveloper(a: CompanyActor, id: string) {
     this.assertEditor(a);
-    const [{ n }] = await this.db.select({ n: count() }).from(projects).where(eq(projects.developerId, id));
+    const [{ n }] = await this.db.select({ n: count() }).from(projects).where(and(eq(projects.developerId, id), eq(projects.companyId, a.companyId)));
     if (n > 0) throw new ConflictException('Remove the developer’s projects first');
     const [d] = await this.db
       .delete(developers)
@@ -197,7 +197,7 @@ export class InventoryService {
 
   async deleteProject(a: CompanyActor, id: string) {
     this.assertEditor(a);
-    const [{ n }] = await this.db.select({ n: count() }).from(properties).where(eq(properties.projectId, id));
+    const [{ n }] = await this.db.select({ n: count() }).from(properties).where(and(eq(properties.projectId, id), eq(properties.companyId, a.companyId)));
     if (n > 0) throw new ConflictException('Remove the project’s properties first');
     const [p] = await this.db
       .delete(projects)

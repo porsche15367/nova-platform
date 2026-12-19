@@ -164,6 +164,15 @@ describe('1. Intake', () => {
     }
   });
 
+  it('IN-09b only Operations adds or imports leads; managers and the CEO get 403', async () => {
+    for (const who of ['ceo', 'gm', 'director', 'omar', 'hady']) {
+      await (await as(who)).post('/api/leads').send({ phone: nextPhone(), clientName: 'X Y', source: 'OTHER' }).expect(403);
+      await (await as(who)).post('/api/leads/bulk').send({ rows: [{ phone: nextPhone(), clientName: 'X Y', source: 'OTHER' }] }).expect(403);
+    }
+    // Managers can still look a client up by phone.
+    await (await as('gm')).get('/api/leads/check-phone?phone=01001234567').expect(200);
+  });
+
   it('IN-10 bulk add keeps the good rows and reports the bad one', async () => {
     const r = await (await as('ops'))
       .post('/api/leads/bulk')

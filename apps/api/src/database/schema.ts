@@ -413,7 +413,7 @@ export const developers = pgTable(
     notes: text('notes'),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('developers_company_name_uq').on(t.companyId, t.name)],
+  (t) => [uniqueIndex('developers_company_name_uq').on(t.companyId, sql`lower(${t.name})`)],
 );
 
 export const projects = pgTable(
@@ -430,7 +430,7 @@ export const projects = pgTable(
     notes: text('notes'),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('projects_developer_name_uq').on(t.developerId, t.name), index('projects_company_idx').on(t.companyId)],
+  (t) => [uniqueIndex('projects_developer_name_uq').on(t.developerId, sql`lower(${t.name})`), index('projects_company_idx').on(t.companyId)],
 );
 
 /** One unit the company can sell. Code is the developer's unit number, unique inside its project. */
@@ -458,7 +458,7 @@ export const properties = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => new Date()),
   },
   (t) => [
-    uniqueIndex('properties_project_code_uq').on(t.projectId, t.code),
+    uniqueIndex('properties_project_code_uq').on(t.projectId, sql`lower(${t.code})`),
     index('properties_company_status_idx').on(t.companyId, t.status),
   ],
 );

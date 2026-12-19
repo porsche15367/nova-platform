@@ -75,9 +75,14 @@ export const en = {
     added: 'Lead added. It is waiting to route, and its clock started.', sendSame: 'Add as a new request and send to {name}',
     routeFresh: 'Add as a new request and route it fresh', waiting: 'Waiting to route', sendTo: 'Send to sales manager',
     sent: 'Sent. Logged in the history.', opsClock: 'Operations has the same clock. A lead left here alerts the GM.',
-    importCsv: 'Import Excel or CSV', importHint: 'Columns: name, phone, source, type, rooms, baths, project, developer, budget_from, budget_to, note',
+    importCsv: 'Import Excel or CSV', importHint: 'Columns: name, phone, source, kind (fresh or cold), type, rooms, baths, project, developer, budget_from, budget_to, note',
     template: 'Download template', importEmpty: 'No rows found. Use the template’s header row.', importRow: 'Row {n}: {error}',
     imported: '{ok} added, {bad} with problems',
+    bad: {
+      source: 'Source "{value}" isn’t one we know. Use Facebook, Instagram, Website, Hotline, Referral, Event or Other.',
+      kind: 'Lead type "{value}" should be Fresh or Cold.',
+      budget: 'Budget "{value}" can’t be read. Write it like 4500000, 4.5M or 750K.',
+    },
   },
   manage: {
     teamTitle: 'Team dashboard', unitTitle: 'Sales unit', insightsTitle: 'Company insights', groupTitle: 'Group overview',
@@ -242,9 +247,14 @@ export const ar: Dict = {
     added: 'تمت الإضافة. العميل بانتظار التوزيع وبدأ مؤقته.', sendSame: 'أضفه كطلب جديد وأرسله إلى {name}',
     routeFresh: 'أضفه كطلب جديد ووزّعه من جديد', waiting: 'بانتظار التوزيع', sendTo: 'أرسل لمدير مبيعات',
     sent: 'تم الإرسال وتسجيله في السجل.', opsClock: 'للعمليات نفس المؤقت. العميل المتروك هنا ينبه المدير العام.',
-    importCsv: 'استيراد Excel أو CSV', importHint: 'الأعمدة: name, phone, source, type, rooms, baths, project, developer, budget_from, budget_to, note (أو بالعربية: الاسم، الهاتف، المصدر...)',
+    importCsv: 'استيراد Excel أو CSV', importHint: 'الأعمدة: name, phone, source, kind, type, rooms, baths, project, developer, budget_from, budget_to, note (أو بالعربية: الاسم، الهاتف، المصدر...)',
     template: 'تنزيل القالب', importEmpty: 'لا توجد صفوف. استخدم صف العناوين في القالب.', importRow: 'الصف {n}: {error}',
     imported: 'أُضيف {ok}، و{bad} بها مشاكل',
+    bad: {
+      source: 'المصدر "{value}" غير معروف. استخدم فيسبوك أو إنستجرام أو الموقع أو الخط الساخن أو ترشيح أو معرض أو أخرى.',
+      kind: 'نوع العميل "{value}" يجب أن يكون جديد أو بارد.',
+      budget: 'الميزانية "{value}" غير مفهومة. اكتبها مثل 4500000 أو 4.5M أو 750K.',
+    },
   },
   manage: {
     teamTitle: 'لوحة الفريق', unitTitle: 'وحدة المبيعات', insightsTitle: 'مؤشرات الشركة', groupTitle: 'نظرة على المجموعة',
