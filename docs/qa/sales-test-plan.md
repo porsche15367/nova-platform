@@ -93,7 +93,7 @@ Severity scale used in the bug report: **Critical** (breaks the core flow or lea
 | TM-10 | Stale / duplicate job | Does nothing, alert sent only once | [auto] |
 | TM-11 | Worker restart with running clocks | Clocks re-armed | [auto] |
 | TM-12 | Live in-app alert (socket) and the bell count | Alert appears without reload | [ui] |
-| TM-13 | The clock runs around the clock (no pause outside working hours), confirmed by Ahmed | | [auto] |
+| TM-13 | The clock runs around the clock (no pause outside working hours), confirmed by Ahmed | Covered by TM-02 (no working-hours logic) | [auto] |
 
 ## 5. Auto-switch
 
