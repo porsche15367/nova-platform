@@ -246,6 +246,10 @@ export const leads = pgTable(
     index('leads_team_idx').on(t.teamId),
     index('leads_unit_idx').on(t.salesUnitId),
     index('leads_callback_idx').on(t.salesmanId, t.callbackAt),
+    // For the sweeper (P0-4): running clocks, expired clocks still with their holder, and pending callbacks.
+    index('leads_clock_running_idx').on(t.clockDeadline).where(sql`${t.clockExpiredAt} is null and ${t.clockDeadline} is not null`),
+    index('leads_clock_expired_idx').on(t.clockExpiredAt).where(sql`${t.clockExpiredAt} is not null and ${t.clockDeadline} is not null`),
+    index('leads_callback_pending_idx').on(t.callbackAt).where(sql`${t.status} = 'CALL_BACK'`),
   ],
 );
 

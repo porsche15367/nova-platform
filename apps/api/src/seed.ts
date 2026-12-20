@@ -6,11 +6,26 @@ import { hashPassword } from './auth/password';
 import { ensureGroup } from './group';
 
 /**
+ * The demo password. The well-known default is for local development and tests only: in a production build
+ * (NODE_ENV=production, which staging also runs) the seed needs ALLOW_DEMO_SEED=true and its own SEED_PASSWORD,
+ * so demo logins never get a password that is in the repo (P0-3).
+ */
+export function demoPassword(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.NODE_ENV !== 'production') return env.SEED_PASSWORD ?? 'nova-demo-2026';
+  if (env.ALLOW_DEMO_SEED !== 'true') {
+    throw new Error('Refusing to add demo data in a production build. Set ALLOW_DEMO_SEED=true only on a demo or staging environment.');
+  }
+  const pw = env.SEED_PASSWORD ?? '';
+  if (pw.length < 12 || pw === 'nova-demo-2026') throw new Error('Set SEED_PASSWORD to a strong password of at least 12 characters (not the repo default).');
+  return pw;
+}
+
+/**
  * Demo data matching the approved design: the whole group (every sector and company), then demo people in
  * the brokerage company: two sales units, three teams, operations, finance, a GM and a group CEO.
  * Safe to run twice: the group is only topped up, and people are skipped if the demo CEO exists.
  */
-export async function seedDemo(db: Db, password = process.env.SEED_PASSWORD ?? 'nova-demo-2026') {
+export async function seedDemo(db: Db, password = demoPassword()) {
   await ensureGroup(db);
   const [exists] = await db.select().from(users).where(eq(users.email, 'ceo@nova.test'));
   if (exists) return { skipped: true as const };
@@ -81,7 +96,7 @@ export async function seedDemo(db: Db, password = process.env.SEED_PASSWORD ?? '
 }
 
 /** A super admin for the demo: group-wide access like the CEO, in every company, under its own login. */
-export async function ensureSuperAdmin(db: Db, password = process.env.SEED_PASSWORD ?? 'nova-demo-2026') {
+export async function ensureSuperAdmin(db: Db, password = demoPassword()) {
   const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, 'admin@nova.test'));
   if (exists) return false;
   await db.insert(users).values({ name: 'Super Admin', email: 'admin@nova.test', passwordHash: await hashPassword(password), groupRole: 'CEO' });
@@ -105,6 +120,7 @@ export async function tidyDemo(db: Db) {
 if (require.main === module) {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is required');
+  demoPassword(); // fail before touching the database
   const { db, pool } = createDb(url);
   void (async () => {
     try {

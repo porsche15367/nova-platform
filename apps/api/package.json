@@ -12,7 +12,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/migrate.js",
-    "db:seed": "node dist/seed.js"
+    "db:seed": "node dist/seed.js",
+    "db:create-ceo": "node dist/create-ceo.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",
