@@ -166,8 +166,9 @@ export const en = {
     saved: 'Saved.', deleted: 'Deleted.', propertyAdded: 'Added {code}. Add the next one or close.', confirmDelete: 'Yes, delete',
   },
   urgent: {
-    titleOne: 'A lead needs you now', titleMany: '{n} leads need you now',
+    titleOne: 'A lead needs you now', titleTwo: '2 leads need you now', titleMany: '{n} leads need you now', titleLots: '{n} leads need you now',
     subtitle: 'Act on these before they move on. They stay in Alerts too.', gotIt: 'Got it',
+    later: 'Not now? Close this and they come back in 5 minutes.',
   },
   menu: {
     open: 'Account menu for {name}', profile: 'My profile', password: 'Change password',
@@ -375,8 +376,9 @@ export const ar: Dict = {
     saved: 'تم الحفظ.', deleted: 'تم الحذف.', propertyAdded: 'أُضيفت {code}. أضف التالية أو أغلق.', confirmDelete: 'نعم، احذف',
   },
   urgent: {
-    titleOne: 'عميل يحتاجك الآن', titleMany: '{n} عملاء يحتاجونك الآن',
+    titleOne: 'عميل يحتاجك الآن', titleTwo: 'عميلان يحتاجانك الآن', titleMany: '{n} عملاء يحتاجونك الآن', titleLots: '{n} عميلًا يحتاجونك الآن',
     subtitle: 'تصرّف فيها قبل أن تنتقل. ستبقى في التنبيهات أيضًا.', gotIt: 'تم',
+    later: 'ليس الآن؟ أغلق هذه النافذة وستعود بعد ٥ دقائق.',
   },
   menu: {
     open: 'قائمة حساب {name}', profile: 'ملفي الشخصي', password: 'تغيير كلمة المرور',

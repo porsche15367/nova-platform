@@ -6,6 +6,8 @@ import { I18n } from './i18n';
 
 /** How far back an unread action alert still pops up when someone opens the app. */
 const CATCH_UP_MS = 24 * 60 * 60 * 1000;
+/** After Open, the other waiting alerts come back this much later if still unread. */
+const LATER_MS = 5 * 60 * 1000;
 
 /**
  * Live alerts over Socket.IO. Each one refreshes the bell and any lead lists on screen.
@@ -20,14 +22,32 @@ export class Live {
   /** Urgent alerts not acknowledged yet, newest first. The popup shows these. */
   readonly urgent = signal<NotificationItem[]>([]);
 
+  /** Tells this person's other open tabs which alerts were acknowledged here, so their popups clear too. */
+  private channel: BroadcastChannel | null = null;
+  /** Put off with Open or Escape: still unread, back with the next alert or after a few minutes. */
+  private snoozed: NotificationItem[] = [];
+
   connect() {
     if (this.sock) return;
     this.sound.arm();
+    if ('BroadcastChannel' in window) {
+      this.channel = new BroadcastChannel('nv-alerts');
+      this.channel.onmessage = (e: MessageEvent<{ read?: string[] }>) => {
+        const gone = new Set(e.data?.read ?? []);
+        if (!gone.size) return;
+        this.urgent.update((xs) => xs.filter((x) => !gone.has(x.id)));
+        this.snoozed = this.snoozed.filter((x) => !gone.has(x.id));
+        this.registry.invalidate('notifications');
+      };
+    }
     this.sock = io({ path: '/api/socket.io', addTrailingSlash: false, withCredentials: true });
     this.sock.on('notification', (n: NotificationItem) => {
       this.registry.invalidate('notifications', 'leads', 'counts', 'lead', 'dashboard', 'perf');
+      // The lead went to someone else: its waiting alerts are no longer this person's to act on.
+      if (n.type === 'LEAD_MOVED' && n.leadId) this.dropLead(n.leadId);
       if (n.urgent) {
-        this.addUrgent([n]);
+        this.addUrgent([n, ...this.snoozed]);
+        this.snoozed = [];
         this.sound.ring();
         return;
       }
@@ -40,7 +60,7 @@ export class Live {
   /** Urgent alerts that arrived while the app was closed still pop up, once, until acknowledged. */
   private async catchUp() {
     try {
-      const { items } = await api.notifications.list({ unread: true, limit: 50 });
+      const { items } = await api.notifications.list({ unread: true, urgent: true, limit: 50 });
       const since = Date.now() - CATCH_UP_MS;
       const missed = items.filter((n) => n.urgent && Date.parse(n.createdAt) >= since);
       if (missed.length) {
@@ -59,11 +79,32 @@ export class Live {
     });
   }
 
+  /** Take a lead's alerts off the popup and mark them read, e.g. once it has moved to someone else. */
+  private dropLead(leadId: string) {
+    void this.acknowledge(this.urgent().filter((x) => x.leadId === leadId).map((x) => x.id));
+  }
+
+  /** Off the popup for now, still unread: back with the next alert, or after a few minutes, unless read in the meantime. */
+  later(ids: string[]) {
+    if (!ids.length) return;
+    const gone = new Set(ids);
+    this.snoozed = [...this.snoozed, ...this.urgent().filter((x) => gone.has(x.id))];
+    this.urgent.update((xs) => xs.filter((x) => !gone.has(x.id)));
+    clearTimeout(this.laterTimer);
+    this.laterTimer = setTimeout(() => {
+      this.snoozed = [];
+      if (this.sock) void this.catchUp();
+    }, LATER_MS);
+  }
+  private laterTimer?: ReturnType<typeof setTimeout>;
+
   /** Seen in the popup: take them off it and mark them read, so they don't pop again. */
   async acknowledge(ids: string[]) {
     if (!ids.length) return;
     const gone = new Set(ids);
     this.urgent.update((xs) => xs.filter((x) => !gone.has(x.id)));
+    this.snoozed = this.snoozed.filter((x) => !gone.has(x.id));
+    this.channel?.postMessage({ read: ids });
     try {
       await api.notifications.read(ids);
     } finally {
@@ -78,11 +119,17 @@ export class Live {
   disconnect() {
     this.sock?.disconnect();
     this.sock = null;
+    this.channel?.close();
+    this.channel = null;
+    this.snoozed = [];
+    clearTimeout(this.laterTimer);
     this.urgent.set([]);
   }
 }
 
 const SOUND_KEY = 'nv-alert-sound';
+const RING_LOCK = 'nv-alert-ring';
+const RING_HOLD_MS = 2000;
 
 /**
  * A short two-note chime, played twice, made with Web Audio so there is no sound file to load.
@@ -116,6 +163,22 @@ export class AlertSound {
 
   ring() {
     if (!this.on()) return;
+    // Several open tabs get the same alert: only the tab that takes the lock plays it, and holds it while it rings.
+    if (navigator.locks) {
+      void navigator.locks.request(RING_LOCK, { ifAvailable: true }, async (lock) => {
+        if (!lock) return;
+        this.play();
+        await new Promise((r) => setTimeout(r, RING_HOLD_MS));
+      });
+      return;
+    }
+    const last = Number(localStorage.getItem(RING_LOCK) ?? 0);
+    if (Date.now() - last < RING_HOLD_MS) return;
+    localStorage.setItem(RING_LOCK, String(Date.now()));
+    this.play();
+  }
+
+  private play() {
     const ctx = this.context();
     if (!ctx) return;
     if (ctx.state === 'suspended') ctx.resume().catch(() => undefined);

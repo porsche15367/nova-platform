@@ -20,7 +20,7 @@ type Ctx = { close: (result?: unknown) => void };
   template: `
     <h2 brnDialogTitle class="m-0 flex items-center gap-2 text-lg leading-7 font-semibold text-urgent">
       <span class="nv-pulse inline-block size-2.5 rounded-full bg-urgent" aria-hidden="true"></span>
-      {{ live.urgent().length === 1 ? i.t('urgent.titleOne') : i.t('urgent.titleMany', { n: live.urgent().length }) }}
+      {{ title() }}
     </h2>
     <p brnDialogDescription class="mt-1 mb-0 text-sm text-ink-muted">{{ i.t('urgent.subtitle') }}</p>
     <ul class="m-0 mt-4 flex max-h-[50vh] list-none flex-col gap-2 overflow-y-auto p-0">
@@ -38,8 +38,9 @@ type Ctx = { close: (result?: unknown) => void };
         </li>
       }
     </ul>
-    <div class="mt-5 flex justify-end">
-      <button type="button" class="btn btn-primary" data-autofocus (click)="c.close()">{{ i.t('urgent.gotIt') }}</button>
+    <div class="mt-5 flex items-center justify-end gap-3">
+      <span class="me-auto text-[12px] text-ink-muted">{{ i.t('urgent.later') }}</span>
+      <button type="button" class="btn btn-primary" data-autofocus (click)="c.close('seen')">{{ i.t('urgent.gotIt') }}</button>
     </div>
   `,
 })
@@ -55,16 +56,24 @@ export class UrgentDialog {
     return new Intl.DateTimeFormat(this.i.locale, { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }).format(new Date(iso));
   }
 
-  /** Go to the lead. Only this alert counts as seen; any others stay in the popup. */
+  /** Go to the lead and get out of the way. This alert counts as seen; the others stay unread and come back in a few minutes. */
   protected open(n: NotificationItem) {
     const link = this.s.leadLink(n.leadId!);
     void this.live.acknowledge([n.id]);
-    if (this.live.urgent().length === 0) this.c.close('opened');
+    this.live.later(this.live.urgent().map((x) => x.id));
+    this.c.close('opened');
     if (link) void this.router.navigate(link);
+  }
+
+  protected title() {
+    const n = this.live.urgent().length;
+    if (n === 1) return this.i.t('urgent.titleOne');
+    if (n === 2) return this.i.t('urgent.titleTwo');
+    return this.i.t(n <= 10 ? 'urgent.titleMany' : 'urgent.titleLots', { n });
   }
 }
 
-/** Opens the urgent popup whenever alerts are waiting. Closing it (button, Escape or outside click) counts them all as seen. */
+/** Opens the urgent popup whenever alerts are waiting. "Got it" counts them all as seen; Open, Escape or an outside click puts the rest off. */
 @Component({
   selector: 'nv-urgent',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -93,7 +102,10 @@ export class UrgentAlerts {
     this.ref = ref;
     ref.closed$.subscribe((how) => {
       this.ref = null;
-      if (how !== 'opened') void this.live.acknowledge(this.live.urgent().map((n) => n.id));
+      const waiting = this.live.urgent().map((n) => n.id);
+      // Only "Got it" counts as seen. Escape or a click outside just puts them off, so a brushed backdrop loses nothing.
+      if (how === 'seen') void this.live.acknowledge(waiting);
+      else if (how !== 'opened') this.live.later(waiting);
     });
   }
 }

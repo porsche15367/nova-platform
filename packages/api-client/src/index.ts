@@ -143,7 +143,7 @@ export function createApiClient(opts: ClientOptions) {
         call<Array<PerformanceRow & { deals: Dashboard['deals']; leadsThisMonth: number }>>('GET', '/performance/group'),
     },
     notifications: {
-      list: (q: { unread?: boolean; limit?: number } = {}) =>
+      list: (q: { unread?: boolean; urgent?: boolean; limit?: number } = {}) =>
         call<{ items: NotificationItem[]; unread: number }>('GET', '/notifications', undefined, q),
       read: (ids: string[] | 'all') => call('POST', '/notifications/read', { ids }),
     },

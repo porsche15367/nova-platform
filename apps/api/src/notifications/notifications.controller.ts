@@ -9,8 +9,12 @@ export class NotificationsController {
   constructor(private readonly n: NotificationsService) {}
 
   @Get()
-  list(@CurrentActor() a: CompanyActor, @Query('unread') unread?: string, @Query('limit') limit?: string) {
-    return this.n.list(a.userId, a.companyId, { unreadOnly: unread === 'true', limit: limit ? Number(limit) : undefined });
+  list(@CurrentActor() a: CompanyActor, @Query('unread') unread?: string, @Query('urgent') urgent?: string, @Query('limit') limit?: string) {
+    return this.n.list(a.userId, a.companyId, {
+      unreadOnly: unread === 'true',
+      urgentOnly: urgent === 'true',
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 
   @Post('read')

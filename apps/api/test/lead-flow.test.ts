@@ -237,6 +237,13 @@ describe('lead flow', () => {
     expect(moved.teamId).toBe(seed.units.team3);
     expect(moved.holderUserId).not.toBe(seed.users['mona@nova.test']);
     expect(moved.autoSwitchLevel).toBe(1);
+    // Mona no longer has it, so her "no action" alert stops being urgent; the team leader's stays.
+    const urgentFor = async (email: string) =>
+      (await (await as(email)).get('/api/notifications').expect(200)).body.items.find(
+        (x: { type: string; leadId: string }) => x.type === 'CLOCK_EXPIRED' && x.leadId === id,
+      )?.urgent;
+    expect(await urgentFor('mona@nova.test')).toBe(false);
+    expect(await urgentFor('mahmoud@nova.test')).toBe(true);
     expect(moved.clockExpiredAt).toBeNull();
     expect(moved.clockDeadline).not.toBeNull();
 

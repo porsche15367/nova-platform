@@ -43,6 +43,13 @@
       "when": 1797721851198,
       "tag": "0005_deal_property",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797808067777,
+      "tag": "0006_notification_urgent",
+      "breakpoints": true
     }
   ]
 }
