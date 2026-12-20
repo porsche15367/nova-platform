@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { api, errorMessage, query, QueryRegistry } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Confirm } from './confirm';
 import { Select, type SelectOption } from './select';
 import { Notice, type Msg } from './ui';
 
@@ -62,6 +63,7 @@ import { Notice, type Msg } from './ui';
 export class MoveLead {
   protected readonly i = inject(I18n);
   private readonly registry = inject(QueryRegistry);
+  private readonly confirm = inject(Confirm);
   readonly leadId = input.required<string>();
   readonly mode = input.required<'assign' | 'move' | 'recycle'>();
   readonly compact = input(false);
@@ -80,6 +82,10 @@ export class MoveLead {
   protected readonly busy = signal(false);
 
   async go() {
+    const name = this.list().find((x) => x.id === this.to())?.name ?? '';
+    const title = this.i.t(this.mode() === 'recycle' ? 'confirm.recycleTitle' : this.mode() === 'move' ? 'confirm.moveTitle' : 'confirm.assignTitle', { name });
+    const verb = this.mode() === 'recycle' ? this.i.t('common.recycle') : this.mode() === 'assign' ? this.i.t('common.send') : this.i.t('common.moveLead');
+    if (!(await this.confirm.ask({ title, body: this.i.t('confirm.leadBody'), confirm: verb }))) return;
     this.busy.set(true);
     this.msg.set(null);
     try {

@@ -1,13 +1,13 @@
-import { ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, ne, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Me } from '@nova/shared';
 import { DB, REDIS } from '../common/tokens';
 import type { Db } from '../database/db';
 import { companies, memberships, orgUnits, sessions, users } from '../database/schema';
 import { env } from '../config/env';
-import { verifyPassword } from './password';
+import { hashPassword, verifyPassword } from './password';
 import type { Actor } from './actor';
 
 const MAX_FAILED = 5;
@@ -83,6 +83,27 @@ export class AuthService {
       userAgent: meta.userAgent?.slice(0, 300),
     });
     return { token };
+  }
+
+  async changePassword(actor: Actor, current: string, next: string) {
+    // Same pace as signing in: 5 wrong current passwords and the form rests for 15 minutes.
+    const key = `rl:pw:${actor.userId}`;
+    const tries = Number((await this.redis.get(key)) ?? 0);
+    if (tries >= MAX_FAILED) {
+      throw new HttpException(`Too many wrong passwords. Try again in ${LOCK_MINUTES} minutes.`, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    const [u] = await this.db.select().from(users).where(eq(users.id, actor.userId));
+    if (!u || !(await verifyPassword(u.passwordHash, current))) {
+      const n = await this.redis.incr(key);
+      if (n === 1) await this.redis.expire(key, LOCK_MINUTES * 60);
+      throw new BadRequestException('Your current password is not right');
+    }
+    await this.redis.del(key);
+    if (current === next) throw new BadRequestException('Pick a new password that differs from the current one');
+    await this.db.transaction(async (tx) => {
+      await tx.update(users).set({ passwordHash: await hashPassword(next) }).where(eq(users.id, u.id));
+      await tx.delete(sessions).where(and(eq(sessions.userId, u.id), ne(sessions.id, actor.sessionId)));
+    });
   }
 
   async logout(sessionId: string) {

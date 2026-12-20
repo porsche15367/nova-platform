@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output, si
 import { FormsModule } from '@angular/forms';
 import type { OrgTree, PersonItem, Role } from '@nova/shared';
 import { api, errorMessage, query, QueryRegistry } from '../../core/api';
+import { RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n';
+import { Confirm } from '../../ui/confirm';
 import { unitPath } from '../../core/org';
 import { Session } from '../../core/session';
 import { HlmCheckbox } from '../../ui/hlm/checkbox';
@@ -146,13 +148,7 @@ export class PersonDetails {
       <button type="button" class="btn btn-secondary btn-sm" [disabled]="busy() || !changedPlace() || !role() || !unit()" (click)="move.emit({ role: $any(role()), orgUnitId: unit() })">
         {{ i.t('admin.move') }}
       </button>
-      @if (confirm()) {
-        <span class="text-[13px]">{{ i.t('admin.confirmRemove') }}</span>
-        <button type="button" class="btn btn-move btn-sm" [disabled]="busy()" (click)="remove.emit()">{{ i.t('common.yes') }}</button>
-        <button type="button" class="btn btn-ghost btn-sm" (click)="confirm.set(false)">{{ i.t('common.no') }}</button>
-      } @else {
-        <button type="button" class="btn btn-ghost btn-sm text-urgent! hover:bg-urgent-soft!" (click)="confirm.set(true)">{{ i.t('admin.remove') }}</button>
-      }
+      <button type="button" class="btn btn-ghost btn-sm text-urgent! hover:bg-urgent-soft!" [disabled]="busy()" (click)="remove.emit()">{{ i.t('admin.remove') }}</button>
     </div>
   `,
 })
@@ -165,7 +161,6 @@ export class RoleRow {
   readonly remove = output<void>();
   protected readonly role = signal<Role | ''>('');
   protected readonly unit = signal('');
-  protected readonly confirm = signal(false);
   protected readonly changedPlace = computed(() => this.role() !== this.r().role || this.unit() !== this.r().orgUnitId);
   ngOnInit() {
     this.role.set(this.r().role);
@@ -206,14 +201,21 @@ export class Placement {
   protected readonly role = signal<Role | ''>('');
   protected readonly unit = signal('');
   protected readonly a = new Action(async () => this.changed.emit());
+  private readonly confirm = inject(Confirm);
   ngOnInit() {
     this.adding.set(this.p().roles.length === 0);
   }
   move(id: string, to: { role: Role; orgUnitId: string }) {
     void this.a.run(() => api.org.moveMembership(id, to), this.i.t('admin.saved'));
   }
-  remove(id: string) {
-    void this.a.run(() => api.org.removeMembership(id), this.i.t('admin.saved'));
+  async remove(id: string) {
+    const ok = await this.confirm.ask({
+      title: this.i.t('confirm.removeRoleTitle', { name: this.p().name }),
+      body: this.i.t('confirm.removeRoleBody'),
+      confirm: this.i.t('admin.remove'),
+      danger: true,
+    });
+    if (ok) void this.a.run(() => api.org.removeMembership(id), this.i.t('admin.saved'));
   }
   async add() {
     const role = this.role();
@@ -318,7 +320,14 @@ export class Password {
   readonly p = input.required<PersonItem>();
   protected pw = '';
   protected readonly a = new Action();
+  private readonly confirm = inject(Confirm);
   async save() {
+    const ok = await this.confirm.ask({
+      title: this.i.t('confirm.resetTitle', { name: this.p().name }),
+      body: this.i.t('confirm.resetBody'),
+      confirm: this.i.t('admin.resetPassword'),
+    });
+    if (!ok) return;
     if (await this.a.run(() => api.org.setPassword(this.p().userId, this.pw), this.i.t('admin.passwordSet'))) this.pw = '';
   }
 }
@@ -348,11 +357,19 @@ export class Password {
 })
 export class LoginSwitch {
   protected readonly i = inject(I18n);
+  private readonly confirm = inject(Confirm);
   readonly p = input.required<PersonItem>();
   readonly changed = output<void>();
   protected readonly a = new Action(async () => this.changed.emit());
-  flip() {
+  async flip() {
     const on = this.p().isActive;
+    const name = this.p().name;
+    const ok = await this.confirm.ask(
+      on
+        ? { title: this.i.t('confirm.turnOffTitle', { name }), body: this.i.t('admin.offHint'), confirm: this.i.t('admin.turnOff'), danger: true }
+        : { title: this.i.t('confirm.turnOnTitle', { name }), body: this.i.t('confirm.turnOnBody'), confirm: this.i.t('admin.turnOn') },
+    );
+    if (!ok) return;
     void this.a.run(() => api.org.setActive(this.p().userId, !on), on ? this.i.t('admin.turnedOff') : this.i.t('admin.turnedOn'));
   }
 }
@@ -361,6 +378,7 @@ export class LoginSwitch {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
+    RouterLink,
     AdminTabs,
     Empty,
     HlmCheckbox,
@@ -449,6 +467,7 @@ export class LoginSwitch {
         } @else if (selected(); as p) {
           @for (key of [p.userId]; track key) {
             <nv-side [heading]="p.name" (closed)="openId.set(null)">
+              <div class="px-5 py-3"><a class="link text-[13px] font-semibold" [routerLink]="['/people', p.userId]">{{ i.t('profile.title') }}</a></div>
               @if (ceoLogin()) {
                 <div class="px-5 py-4 text-[13px] text-ink-muted" dir="ltr">{{ p.email }}</div>
               } @else {

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, input, output, signal } fro
 import { FINANCE_STATUSES, type DealItem, type FinanceStatus } from '@nova/shared';
 import { api, errorMessage } from '../core/api';
 import { fmtNumber, I18n } from '../core/i18n';
+import { Confirm } from './confirm';
 import { Select, type SelectOption } from './select';
 import { Empty, Notice, OutcomeBadge } from './ui';
 
@@ -70,7 +71,9 @@ import { Empty, Notice, OutcomeBadge } from './ui';
                 </td>
                 <td>
                   @if (canSetStatus()) {
-                    <nv-select class="min-w-40" [ariaLabel]="i.t('deals.setStatus')" [value]="d.financeStatus" [options]="statusOptions" (valueChange)="setStatus(d.id, $event)" />
+                    @for (k of [rev()]; track k) {
+                      <nv-select class="min-w-40" [ariaLabel]="i.t('deals.setStatus')" [value]="d.financeStatus" [options]="statusOptions" (valueChange)="setStatus(d, $event)" />
+                    }
                   } @else {
                     {{ i.t('finance.' + d.financeStatus) }}
                   }
@@ -86,6 +89,7 @@ import { Empty, Notice, OutcomeBadge } from './ui';
 })
 export class DealsTable {
   protected readonly i = inject(I18n);
+  private readonly confirm = inject(Confirm);
   readonly deals = input.required<DealItem[] | undefined>();
   readonly canSetStatus = input(false);
   readonly showSalesman = input(false);
@@ -103,9 +107,26 @@ export class DealsTable {
     }
   }
 
-  async setStatus(id: string, status: string) {
+  /** Bumped to redraw the status pickers when a cancel is called off, so they show the saved status again. */
+  protected readonly rev = signal(0);
+
+  async setStatus(d: DealItem, status: string) {
+    if (status === d.financeStatus) return;
+    if (status === 'CANCELLED') {
+      const ok = await this.confirm.ask({
+        title: this.i.t('confirm.cancelDealTitle'),
+        body: this.i.t('confirm.cancelDealBody'),
+        confirm: this.i.t('confirm.cancelDeal'),
+        cancel: this.i.t('confirm.keepDeal'),
+        danger: true,
+      });
+      if (!ok) {
+        this.rev.update((n) => n + 1);
+        return;
+      }
+    }
     try {
-      await api.deals.setStatus(id, status as FinanceStatus);
+      await api.deals.setStatus(d.id, status as FinanceStatus);
       this.changed.emit();
     } catch (e) {
       this.err.set(errorMessage(e));

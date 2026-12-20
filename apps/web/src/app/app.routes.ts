@@ -26,6 +26,9 @@ export const appRoutes: Routes = [
       { path: 'lead/:id', canActivate: [sales], loadComponent: () => import('./pages/lead').then((m) => m.LeadPage) },
       { path: 'inventory', canActivate: [sales], loadComponent: () => import('./pages/inventory').then((m) => m.InventoryPage) },
       { path: 'deals', canActivate: [sales, roles(...MANAGERS, 'FINANCE')], loadComponent: () => import('./pages/dashboards').then((m) => m.DealsPage) },
+      { path: 'profile', loadComponent: () => import('./pages/profile').then((m) => m.ProfilePage) },
+      { path: 'profile/password', loadComponent: () => import('./pages/profile').then((m) => m.PasswordPage) },
+      { path: 'people/:id', loadComponent: () => import('./pages/profile').then((m) => m.ProfilePage) },
       { path: 'alerts', loadComponent: () => import('./pages/alerts').then((m) => m.AlertsPage) },
       { path: 'rules', canActivate: [sales, roles('CEO', 'GM')], loadComponent: () => import('./pages/rules').then((m) => m.RulesPage) },
       {

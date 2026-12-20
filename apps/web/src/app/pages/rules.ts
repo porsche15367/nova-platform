@@ -3,6 +3,7 @@ import { FormsModule, NgForm } from '@angular/forms';
 import type { CompanyRules, Role } from '@nova/shared';
 import { api, errorMessage, query } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Confirm } from '../ui/confirm';
 import { Session } from '../core/session';
 import { HlmCheckbox } from '../ui/hlm/checkbox';
 import { Select, type SelectOption } from '../ui/select';
@@ -39,7 +40,7 @@ const STEPS = ['sameTeam', 'sameUnit', 'otherUnit'] as const;
                 <td>{{ p.interestedPerDay }}</td>
                 <td>{{ p.meetingsPerWeek }}</td>
                 <td class="text-ink-muted">{{ p.reason }}</td>
-                <td><button type="button" class="btn btn-ghost" (click)="remove(p.userId)">{{ i.t('common.close') }}</button></td>
+                <td><button type="button" class="btn btn-ghost" (click)="remove(p.userId)">{{ i.t('admin.remove') }}</button></td>
               </tr>
             }
           </tbody>
@@ -61,12 +62,21 @@ const STEPS = ['sameTeam', 'sameUnit', 'otherUnit'] as const;
 })
 export class PersonalTargets {
   protected readonly i = inject(I18n);
+  private readonly confirm = inject(Confirm);
   protected readonly q = query(() => ['targets'], () => api.settings.targets());
   private readonly tree = query(() => ['tree'], () => api.org.tree());
   protected readonly salesmen = computed(() => (this.tree.data()?.people ?? []).filter((p) => p.role === 'SALESMAN' && p.isActive));
   protected readonly salesmanOptions = computed<SelectOption[]>(() => this.salesmen().map((p) => ({ value: p.userId, label: p.name })));
 
   async remove(userId: string) {
+    const name = this.salesmen().find((p) => p.userId === userId)?.name ?? '';
+    const ok = await this.confirm.ask({
+      title: this.i.t('confirm.removeTargetTitle', { name }),
+      body: this.i.t('confirm.removeTargetBody'),
+      confirm: this.i.t('admin.remove'),
+      danger: true,
+    });
+    if (!ok) return;
     await api.settings.removeTarget(userId);
     await this.q.reload();
   }

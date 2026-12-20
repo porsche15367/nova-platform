@@ -9,6 +9,10 @@ import { SESSION_COOKIE } from './auth.guard';
 import { CurrentActor, NoCompanyNeeded, Public } from './decorators';
 
 const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1).max(200) });
+const passwordSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(10, 'At least 10 characters').max(200),
+});
 const prefsSchema = z.object({
   locale: z.enum(['en', 'ar']).optional(),
   theme: z.enum(['light', 'dark', 'system']).optional(),
@@ -64,6 +68,15 @@ export class AuthController {
     @Body(new ZodPipe(z.object({ companyId: z.string().uuid() }))) b: { companyId: string },
   ) {
     await this.auth.switchCompany(actor, b.companyId);
+    return { ok: true };
+  }
+
+  /** Change your own password. Your other sessions are signed out; this one stays. */
+  @NoCompanyNeeded()
+  @Post('password')
+  @HttpCode(200)
+  async changePassword(@CurrentActor() actor: Actor, @Body(new ZodPipe(passwordSchema)) b: z.infer<typeof passwordSchema>) {
+    await this.auth.changePassword(actor, b.currentPassword, b.newPassword);
     return { ok: true };
   }
 

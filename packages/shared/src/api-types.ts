@@ -233,3 +233,36 @@ export interface NewPersonInput {
 }
 
 export type { CompanyRules, AssignmentMode };
+
+/** Where a person sits in one company: their role, unit (with the units above it) and who they report to. */
+export interface ProfilePlacement {
+  companyId: string;
+  companyName: string;
+  role: Role;
+  unitName: string;
+  /** Unit names from the company down to this unit, e.g. Nova Real Estate Marketing › Sales › Unit 1 › Team 3. */
+  unitPath: string[];
+  reportsTo: (PersonRef & { role: Role | 'CEO' }) | null;
+  since: string;
+}
+
+/** An employee's profile. Sign-in details are shown only to the person and to those who manage logins. */
+export interface ProfileItem {
+  userId: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  isCeo: boolean;
+  isSelf: boolean;
+  memberSince: string;
+  /** Only for the person themselves and for those who manage logins. */
+  account: { isActive: boolean; lastLoginAt: string | null; locale: string } | null;
+  placements: ProfilePlacement[];
+  /** People who report to this person in the active company. */
+  directReports: Array<PersonRef & { role: Role }>;
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}

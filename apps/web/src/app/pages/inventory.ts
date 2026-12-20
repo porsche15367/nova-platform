@@ -15,6 +15,7 @@ import {
 import { api, errorMessage, query } from '../core/api';
 import { fmtMoney, fmtNumber, I18n } from '../core/i18n';
 import { Session } from '../core/session';
+import { Confirm } from '../ui/confirm';
 import { Select, type SelectOption } from '../ui/select';
 import { Empty, Notice, PageHeader, PanelTitle, Stat, type Msg } from '../ui/ui';
 
@@ -233,9 +234,7 @@ const STATUS_TONE: Record<PropertyStatus, string> = {
       <div class="flex items-center gap-3">
         <button type="submit" class="btn btn-primary" [disabled]="f.invalid || busy()">{{ i.t('common.save') }}</button>
         @if (del) {
-          <button type="button" class="btn btn-move ms-auto" [disabled]="busy()" (click)="confirming() ? del() : confirming.set(true)">
-            {{ confirming() ? i.t('inv.confirmDelete') : i.t('common.delete') }}
-          </button>
+          <button type="button" class="btn btn-move ms-auto" [disabled]="busy()" (click)="del()">{{ i.t('common.delete') }}</button>
         }
       </div>
     </ng-template>
@@ -257,8 +256,7 @@ export class InventoryPage {
   protected readonly panel = signal<Panel>(null);
   protected readonly msg = signal<Msg>(null);
   protected readonly busy = signal(false);
-  /** Delete asks twice: the first press turns the button into "Yes, delete". */
-  protected readonly confirming = signal(false);
+  private readonly confirm = inject(Confirm);
 
   protected readonly devs = query(() => ['inv-devs'], () => api.inventory.developers());
   protected readonly projectsAll = query(() => ['inv-projects'], () => api.inventory.projects());
@@ -324,7 +322,6 @@ export class InventoryPage {
 
   protected open(p: Panel) {
     this.msg.set(null);
-    this.confirming.set(false);
     this.panel.set(p);
   }
 
@@ -339,7 +336,6 @@ export class InventoryPage {
 
   private async run(fn: () => Promise<unknown>, ok: string, closeAfter = true) {
     this.busy.set(true);
-    this.confirming.set(false);
     this.msg.set(null);
     try {
       await fn();
@@ -420,30 +416,37 @@ export class InventoryPage {
     );
   }
 
-  protected readonly delDeveloper = () => {
+  protected readonly delDeveloper = async () => {
     const p = this.panel();
     if (p?.kind !== 'developer' || !p.item) return;
     const id = p.item.id;
+    if (!(await this.askDelete(p.item.name))) return;
     void this.run(async () => {
       await api.inventory.deleteDeveloper(id);
       if (this.devId() === id) this.pick(null, null);
     }, this.i.t('inv.deleted'));
   };
 
-  protected readonly delProject = () => {
+  protected readonly delProject = async () => {
     const p = this.panel();
     if (p?.kind !== 'project' || !p.item) return;
     const id = p.item.id;
+    if (!(await this.askDelete(p.item.name))) return;
     void this.run(async () => {
       await api.inventory.deleteProject(id);
       if (this.projId() === id) this.projId.set(null);
     }, this.i.t('inv.deleted'));
   };
 
-  protected readonly delProperty = () => {
+  private askDelete(name: string) {
+    return this.confirm.ask({ title: this.i.t('confirm.deleteTitle', { name }), body: this.i.t('confirm.deleteBody'), confirm: this.i.t('common.delete'), danger: true });
+  }
+
+  protected readonly delProperty = async () => {
     const p = this.panel();
     if (p?.kind !== 'property' || !p.item) return;
     const id = p.item.id;
+    if (!(await this.askDelete(p.item.code))) return;
     void this.run(() => api.inventory.deleteProperty(id), this.i.t('inv.deleted'));
   };
 }
