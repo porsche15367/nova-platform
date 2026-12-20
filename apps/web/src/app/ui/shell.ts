@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import type { ConnectedPosition } from '@angular/cdk/overlay';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { api, query } from '../core/api';
 import { I18n } from '../core/i18n';
@@ -6,6 +8,7 @@ import { Live, notificationText } from '../core/live';
 import { switchLocale, switchTheme } from '../core/prefs';
 import { Session, type AnyRole } from '../core/session';
 import { Icon, Logo, type IconName } from './icons';
+import { Confirm } from './confirm';
 import { Select, type SelectOption } from './select';
 
 interface NavItem {
@@ -72,7 +75,7 @@ export class Toasts {
 @Component({
   selector: 'nv-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, Icon, Logo, Select, Toasts],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, Icon, Logo, Select, Toasts],
   template: `
     <div class="flex min-h-screen flex-wrap items-stretch">
       <aside class="flex max-w-[248px] md:sticky md:top-0 md:h-screen md:self-start md:overflow-y-auto flex-[1_1_220px] flex-col gap-6 border-e border-line bg-surface px-3 py-5 max-md:max-w-none max-md:flex-[1_1_100%] max-md:border-e-0 max-md:border-b max-md:py-3">
@@ -139,22 +142,32 @@ export class Toasts {
               <span class="absolute -end-1.5 -top-1.5 min-w-5 rounded-full bg-urgent px-1 text-center text-xs leading-5 font-semibold text-urgent-ink">{{ unread() }}</span>
             }
           </a>
-          <div class="ms-2 flex items-center gap-2">
+          <button
+            type="button"
+            [cdkMenuTriggerFor]="userMenu"
+            [cdkMenuPosition]="menuPositions"
+            [attr.aria-label]="i.t('menu.open', { name: s.me()?.name ?? '' })"
+            class="ms-2 flex cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1 text-start text-ink hover:bg-sunken aria-expanded:bg-sunken"
+          >
             <span aria-hidden="true" class="grid h-9 w-9 place-items-center rounded-full bg-action-soft text-[13px] font-semibold text-action">{{ initials() }}</span>
-            <span class="leading-tight">
+            <span class="leading-tight max-sm:hidden">
               <span class="block font-semibold">{{ s.me()?.name }}</span>
               <span class="block text-xs text-ink-muted">{{ roleLine() }}</span>
             </span>
-          </div>
-          <button
-            type="button"
-            [attr.aria-label]="i.t('common.signOut')"
-            [title]="i.t('common.signOut')"
-            class="grid h-10 w-10 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ink-muted hover:bg-sunken"
-            (click)="signOut()"
-          >
-            <nv-icon name="logout" />
+            <nv-icon name="chevron" class="text-ink-muted" />
           </button>
+          <ng-template #userMenu>
+            <div cdkMenu class="nv-menu flex w-60 flex-col rounded-[12px] border border-line bg-surface p-1.5 shadow-lg">
+              <div class="border-b border-line px-3 pt-1.5 pb-2.5">
+                <div class="truncate text-sm font-semibold">{{ s.me()?.name }}</div>
+                <div class="truncate text-xs text-ink-muted" dir="ltr">{{ s.me()?.email }}</div>
+              </div>
+              <a cdkMenuItem routerLink="/profile" class="menu-item mt-1"><nv-icon name="user" />{{ i.t('menu.profile') }}</a>
+              <a cdkMenuItem routerLink="/profile/password" class="menu-item"><nv-icon name="key" />{{ i.t('menu.password') }}</a>
+              <div class="my-1 border-t border-line" role="separator"></div>
+              <button cdkMenuItem type="button" class="menu-item text-urgent!" (cdkMenuItemTriggered)="signOut()"><nv-icon name="logout" />{{ i.t('common.signOut') }}</button>
+            </div>
+          </ng-template>
         </div>
         <main class="flex min-w-0 flex-col gap-6 px-8 pt-4 pb-10 max-sm:px-4">
           <router-outlet />
@@ -168,6 +181,7 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly i = inject(I18n);
   protected readonly s = inject(Session);
   private readonly live = inject(Live);
+  private readonly confirm = inject(Confirm);
   protected readonly notes = query(() => ['notifications', 'count'], () => api.notifications.list({ limit: 1 }), { refreshMs: 60_000 });
   protected readonly counts = query(() => (this.s.has('SALESMAN') ? ['counts'] : null), () => api.leads.counts());
   protected readonly companies = query(() => ['companies'], () => api.org.companies());
@@ -218,7 +232,14 @@ export class Shell implements OnInit, OnDestroy {
     await api.auth.switchCompany(id);
     window.location.href = '/';
   }
+  protected readonly menuPositions: ConnectedPosition[] = [
+    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 6 },
+    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -6 },
+  ];
+
   protected async signOut() {
+    const ok = await this.confirm.ask({ title: this.i.t('menu.signOutTitle'), body: this.i.t('menu.signOutBody'), confirm: this.i.t('common.signOut') });
+    if (!ok) return;
     await api.auth.logout().catch(() => undefined);
     window.location.href = '/login';
   }

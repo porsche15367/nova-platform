@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output, si
 import { FormsModule } from '@angular/forms';
 import type { OrgUnitKind } from '@nova/shared';
 import { api, errorMessage, query, QueryRegistry } from '../../core/api';
+import { RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n';
+import { Confirm } from '../../ui/confirm';
 import { buildChart, CHILD_KINDS, unitPath, type ChartNode } from '../../core/org';
 import { Session } from '../../core/session';
 import { Select, type SelectOption } from '../../ui/select';
@@ -88,7 +90,7 @@ export class OrgNode {
 /** The company's org chart. Pick a box to see who is in it, rename it, add a unit under it, or remove it. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, AdminTabs, Empty, Notice, OrgNode, PageHeader, Select, Side],
+  imports: [FormsModule, RouterLink, AdminTabs, Empty, Notice, OrgNode, PageHeader, Select, Side],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('nav.admin')" [subtitle]="i.t('admin.orgSubtitle', { company: s.companyName() })" />
@@ -145,7 +147,7 @@ export class OrgNode {
               @for (p of n.people; track p.membershipId) {
                 <li class="flex items-center gap-2">
                   <span aria-hidden="true" class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sunken text-[11px] font-semibold text-ink-muted">{{ ini(p.name) }}</span>
-                  <span class="min-w-0 flex-1 truncate text-sm">{{ p.name }}</span>
+                  <a class="link min-w-0 flex-1 truncate text-sm" [routerLink]="['/people', p.userId]">{{ p.name }}</a>
                   <span class="text-xs text-ink-muted">{{ i.t('roles.' + p.role) }}</span>
                 </li>
               } @empty {
@@ -171,6 +173,7 @@ export class OrgNode {
 })
 export class OrgPage {
   protected readonly i = inject(I18n);
+  private readonly confirm = inject(Confirm);
   protected readonly s = inject(Session);
   private readonly registry = inject(QueryRegistry);
   protected readonly tree = query(() => ['tree'], () => api.org.tree());
@@ -255,6 +258,13 @@ export class OrgPage {
   }
   async remove(n: ChartNode) {
     const parentId = n.unit.parentId;
+    const ok = await this.confirm.ask({
+      title: this.i.t('confirm.removeUnitTitle', { name: n.unit.name }),
+      body: this.i.t('confirm.removeUnitBody'),
+      confirm: this.i.t('admin.removeUnit'),
+      danger: true,
+    });
+    if (!ok) return;
     if (await this.run(() => api.org.deleteUnit(n.unit.id), this.i.t('admin.unitRemoved'))) this.selectedId.set(parentId);
   }
 }

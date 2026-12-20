@@ -1,5 +1,7 @@
 import type {
   AssignableTarget,
+  ChangePasswordInput,
+  ProfileItem,
   CompanyItem,
   CompanyRules,
   CreateLeadInput,
@@ -91,6 +93,12 @@ export function createApiClient(opts: ClientOptions) {
       me: () => call<Me>('GET', '/auth/me'),
       switchCompany: (companyId: string) => call('PUT', '/auth/company', { companyId }),
       preferences: (p: { locale?: 'en' | 'ar'; theme?: 'light' | 'dark' | 'system' }) => call('PUT', '/auth/preferences', p),
+      changePassword: (b: ChangePasswordInput) => call<{ ok: true }>('POST', '/auth/password', b),
+    },
+    profile: {
+      me: () => call<ProfileItem>('GET', '/profile/me'),
+      get: (userId: string) => call<ProfileItem>('GET', `/profile/${userId}`),
+      updateMe: (b: { phone?: string | null }) => call<{ ok: true }>('PATCH', '/profile/me', b),
     },
     leads: {
       list: (q: {

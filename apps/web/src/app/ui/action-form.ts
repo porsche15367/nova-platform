@@ -5,6 +5,7 @@ import { api, errorMessage, QueryRegistry } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Icon } from './icons';
 import { Notice, type Msg } from './ui';
+import { Confirm } from './confirm';
 import { Select, type SelectOption } from './select';
 
 type Page = { id: string; fileName: string } | null;
@@ -81,6 +82,7 @@ type Page = { id: string; fileName: string } | null;
 export class ActionForm {
   protected readonly i = inject(I18n);
   private readonly registry = inject(QueryRegistry);
+  private readonly confirm = inject(Confirm);
   readonly lead = input.required<LeadSummary>();
   /** Fires with a confirmation the page shows, since this form goes away when the lead leaves the list. */
   readonly saved = output<string>();
@@ -165,6 +167,23 @@ export class ActionForm {
   async save() {
     const action = this.action();
     if (!action) return;
+    const client = this.lead().client.name;
+    if (this.isDeal()) {
+      const unit = this.units()?.find((u) => u.id === this.propertyId());
+      const ok = await this.confirm.ask({
+        title: this.i.t('confirm.dealTitle', { kind: this.i.t('actions.' + action), client }),
+        body: this.i.t('confirm.dealBody', { unit: unit?.code ?? '', status: this.i.t('propStatus.' + (action === 'DONE_DEAL' ? 'SOLD' : 'RESERVED')) }),
+        confirm: this.i.t('leads.saveAction'),
+      });
+      if (!ok) return;
+    } else if (action === 'NOT_INTERESTED') {
+      const ok = await this.confirm.ask({
+        title: this.i.t('confirm.notInterestedTitle', { client }),
+        body: this.i.t('confirm.notInterestedBody'),
+        confirm: this.i.t('leads.saveAction'),
+      });
+      if (!ok) return;
+    }
     this.busy.set(true);
     this.msg.set(null);
     try {
