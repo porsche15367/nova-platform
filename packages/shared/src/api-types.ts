@@ -134,6 +134,8 @@ export interface NotificationItem {
   body: string;
   leadId: string | null;
   data: Record<string, unknown>;
+  /** Needs action now, and this reader works the lead (salesman, team leader or sales manager): ring and pop up. */
+  urgent: boolean;
   readAt: string | null;
   createdAt: string;
 }

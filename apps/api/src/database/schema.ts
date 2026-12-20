@@ -388,10 +388,16 @@ export const notifications = pgTable(
     body: text('body').notNull(),
     leadId: uuid('lead_id').references(() => leads.id),
     data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    /** Rang and popped up for this reader when sent: an action alert for someone working the lead. */
+    urgent: boolean('urgent').notNull().default(false),
     readAt: timestamp('read_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index('notifications_user_idx').on(t.userId, t.createdAt)],
+  (t) => [
+    index('notifications_user_idx').on(t.userId, t.createdAt),
+    // The catch-up after sign-in: this reader's unread urgent alerts.
+    index('notifications_urgent_unread_idx').on(t.userId, t.createdAt).where(sql`${t.urgent} and ${t.readAt} is null`),
+  ],
 );
 
 /** Counts per salesman per day, updated as actions happen. Teams and units roll up from here. */
