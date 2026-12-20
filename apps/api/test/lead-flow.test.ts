@@ -191,6 +191,7 @@ describe('lead flow', () => {
 
     const notes = await (await as('finance@nova.test')).get('/api/notifications').expect(200);
     expect(notes.body.items[0].type).toBe('DEAL_CREATED');
+    expect(notes.body.items[0].urgent).toBe(false); // a deal is news, not an action
   });
 
   it('alerts the whole chain when the clock runs out, then auto-switches inside the team', async () => {
@@ -217,7 +218,12 @@ describe('lead flow', () => {
       expect(alert.body).toContain('Mona Ashraf');
       expect(alert.body).toContain('Team 3');
       expect(alert.body).toContain('Omar Hassan');
+      // Salesman, team leader and sales manager get the sound and popup; the Director and GM get a normal alert.
+      expect(alert.urgent, email).toBe(['mona@nova.test', 'mahmoud@nova.test', 'omar@nova.test'].includes(email));
     }
+    // The new holder's "new lead" alert is urgent too.
+    const mine = await (await as('mona@nova.test')).get('/api/notifications').expect(200);
+    expect(mine.body.items.find((x: { type: string; leadId: string }) => x.type === 'LEAD_ASSIGNED' && x.leadId === id)?.urgent).toBe(true);
     // A salesman in another team doesn't hear about it.
     const other = await (await as('karim@nova.test')).get('/api/notifications').expect(200);
     expect(other.body.items.some((x: { leadId: string }) => x.leadId === id)).toBe(false);
@@ -231,6 +237,13 @@ describe('lead flow', () => {
     expect(moved.teamId).toBe(seed.units.team3);
     expect(moved.holderUserId).not.toBe(seed.users['mona@nova.test']);
     expect(moved.autoSwitchLevel).toBe(1);
+    // Mona no longer has it, so her "no action" alert stops being urgent; the team leader's stays.
+    const urgentFor = async (email: string) =>
+      (await (await as(email)).get('/api/notifications').expect(200)).body.items.find(
+        (x: { type: string; leadId: string }) => x.type === 'CLOCK_EXPIRED' && x.leadId === id,
+      )?.urgent;
+    expect(await urgentFor('mona@nova.test')).toBe(false);
+    expect(await urgentFor('mahmoud@nova.test')).toBe(true);
     expect(moved.clockExpiredAt).toBeNull();
     expect(moved.clockDeadline).not.toBeNull();
 
