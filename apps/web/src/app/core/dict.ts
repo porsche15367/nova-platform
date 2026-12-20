@@ -130,6 +130,7 @@ export const en = {
     callbackHint: 'A callback with no new action within {n} minutes of its time counts as missed: the salesman, team leader, sales manager and GM are told.',
   },
   admin: {
+    notBelow: 'Only someone above them can change their roles or login.', sharedLogin: 'They also work in another company, so only the CEO can change their login.',
     people: 'People', org: 'Org chart', companies: 'Companies',
     peopleSubtitle: 'Everyone who signs in to {company}, where they sit and whether their login works.',
     orgSubtitle: 'How {company} is organised. Leads flow down this tree: sales manager, then team leader, then salesman.',
@@ -340,6 +341,7 @@ export const ar: Dict = {
     callbackHint: 'المعاودة التي لا يُسجَّل بعدها إجراء خلال {n} دقيقة من موعدها تُعد فائتة: يُبلَّغ المندوب وقائد الفريق ومدير المبيعات والمدير العام.',
   },
   admin: {
+    notBelow: 'فقط من هو أعلى منه يمكنه تغيير أدواره أو دخوله.', sharedLogin: 'يعمل أيضًا في شركة أخرى، لذا فقط الرئيس التنفيذي يمكنه تغيير دخوله.',
     people: 'الأفراد', org: 'الهيكل التنظيمي', companies: 'الشركات',
     peopleSubtitle: 'كل من يدخل على {company}، ومكانه، وهل حسابه يعمل.',
     orgSubtitle: 'تنظيم {company}. العملاء ينزلون في هذا الهيكل: مدير المبيعات، ثم قائد الفريق، ثم المندوب.',

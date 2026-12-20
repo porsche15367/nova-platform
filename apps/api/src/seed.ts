@@ -120,7 +120,13 @@ export async function tidyDemo(db: Db) {
 if (require.main === module) {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is required');
-  demoPassword(); // fail before touching the database
+  // Runs on every deploy (railway.json pre-deploy). A real production environment simply skips demo data;
+  // a demo or staging one opts in with ALLOW_DEMO_SEED=true and its own SEED_PASSWORD.
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
+    console.log('Demo data skipped: production build without ALLOW_DEMO_SEED=true');
+    process.exit(0);
+  }
+  demoPassword(); // a weak or default password fails before touching the database
   const { db, pool } = createDb(url);
   void (async () => {
     try {

@@ -5,7 +5,7 @@ import { api, errorMessage, query, QueryRegistry } from '../../core/api';
 import { RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n';
 import { Confirm } from '../../ui/confirm';
-import { unitPath } from '../../core/org';
+import { rankOf, unitPath } from '../../core/org';
 import { Session } from '../../core/session';
 import { HlmCheckbox } from '../../ui/hlm/checkbox';
 import { Select, type SelectOption } from '../../ui/select';
@@ -175,6 +175,13 @@ export class RoleRow {
   host: { class: 'flex flex-col gap-3 px-5 py-4' },
   template: `
     <h3 class="m-0 text-sm font-semibold">{{ i.t('admin.placement') }}</h3>
+    @if (!canEdit()) {
+      <ul class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+        @for (r of p().roles; track r.membershipId) {
+          <li>{{ i.t('roles.' + r.role) }}<span class="text-[13px] text-ink-muted"> · {{ path(r.orgUnitId) }}</span></li>
+        }
+      </ul>
+    } @else {
     @for (r of p().roles; track r.membershipId) {
       <nv-role-row [r]="r" [units]="tree().units" [busy]="a.busy()" (move)="move(r.membershipId, $event)" (remove)="remove(r.membershipId)" />
     }
@@ -186,6 +193,7 @@ export class RoleRow {
     } @else {
       <button type="button" class="btn btn-ghost self-start px-0" (click)="adding.set(true)">+ {{ i.t('admin.addRole') }}</button>
     }
+    }
     @if (a.msg(); as m) {
       <nv-notice [tone]="m.tone">{{ m.text }}</nv-notice>
     }
@@ -196,14 +204,19 @@ export class Placement {
   private readonly s = inject(Session);
   readonly p = input.required<PersonItem>();
   readonly tree = input.required<OrgTree>();
+  /** False when this person's roles are at or above yours, or they are you: shown, but not changeable. */
+  readonly canEdit = input(true);
   readonly changed = output<void>();
   protected readonly adding = signal(false);
+  protected path(id: string) {
+    return unitPath(this.tree().units, id);
+  }
   protected readonly role = signal<Role | ''>('');
   protected readonly unit = signal('');
   protected readonly a = new Action(async () => this.changed.emit());
   private readonly confirm = inject(Confirm);
   ngOnInit() {
-    this.adding.set(this.p().roles.length === 0);
+    this.adding.set(this.canEdit() && this.p().roles.length === 0);
   }
   move(id: string, to: { role: Role; orgUnitId: string }) {
     void this.a.run(() => api.org.moveMembership(id, to), this.i.t('admin.saved'));
@@ -468,20 +481,26 @@ export class LoginSwitch {
           @for (key of [p.userId]; track key) {
             <nv-side [heading]="p.name" (closed)="openId.set(null)">
               <div class="px-5 py-3"><a class="link text-[13px] font-semibold" [routerLink]="['/people', p.userId]">{{ i.t('profile.title') }}</a></div>
-              @if (ceoLogin()) {
-                <div class="px-5 py-4 text-[13px] text-ink-muted" dir="ltr">{{ p.email }}</div>
+              @let can = access(p);
+              @if (can === 'view') {
+                <div class="flex flex-col gap-1 px-5 py-4 text-[13px] text-ink-muted">
+                  <span dir="ltr">{{ p.email }}</span>
+                  @if (!p.isCeo) {
+                    <span>{{ p.otherCompanies.length && rankOf(p) < myRank() ? i.t('admin.sharedLogin') : i.t('admin.notBelow') }}</span>
+                  }
+                </div>
               } @else {
                 <nv-person-details [p]="p" (changed)="refresh()" />
               }
-              <nv-placement [p]="p" [tree]="t" (changed)="refresh()" />
+              <nv-placement [p]="p" [tree]="t" [canEdit]="can === 'manage'" (changed)="refresh()" />
               @if (s.has('CEO')) {
                 <nv-second-company [p]="p" (changed)="refresh()" />
               }
-              @if (!ceoLogin()) {
+              @if (can === 'manage') {
                 <nv-password [p]="p" />
-              }
-              @if (!ceoLogin() && p.userId !== s.me()?.id) {
                 <nv-login-switch [p]="p" (changed)="refresh()" />
+              } @else if (can === 'self') {
+                <div class="px-5 py-4 text-[13px]"><a class="link font-semibold" routerLink="/profile/password">{{ i.t('menu.password') }}</a></div>
               }
             </nv-side>
           }
@@ -509,10 +528,21 @@ export class PeoplePage {
     const id = this.openId();
     return id && id !== 'new' ? this.people.data()?.find((p) => p.userId === id) : undefined;
   });
-  protected readonly ceoLogin = computed(() => {
-    const p = this.selected();
-    return !!p && p.isCeo && p.userId !== this.s.me()?.id;
-  });
+  protected readonly myRank = computed(() => rankOf(this.s.roles(), this.s.has('CEO')));
+  protected rankOf(p: PersonItem) {
+    return rankOf(p.roles.map((r) => r.role), p.isCeo);
+  }
+  /**
+   * What you may do to this person, matching the server's rules:
+   * manage people strictly below you (the CEO anyone but another CEO), and a login that also works in
+   * another company only as the CEO. Yourself: your details, but not your roles or your login switch.
+   */
+  protected access(p: PersonItem): 'manage' | 'self' | 'view' {
+    if (p.userId === this.s.me()?.id) return 'self';
+    if (this.s.has('CEO')) return p.isCeo ? 'view' : 'manage';
+    if (p.otherCompanies.length) return 'view';
+    return this.rankOf(p) < this.myRank() ? 'manage' : 'view';
+  }
 
   protected path(id: string) {
     return unitPath(this.tree.data()?.units ?? [], id);

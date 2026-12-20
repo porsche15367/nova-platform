@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, model } from '@angular/core';
 import type { OrgUnitItem, Role } from '@nova/shared';
 import { I18n } from '../../core/i18n';
-import { ADMIN_ROLES, unitPath, unitsForRole } from '../../core/org';
+import { ADMIN_ROLES, rankOf, ROLE_RANK, unitPath, unitsForRole } from '../../core/org';
+import { Session } from '../../core/session';
 import { Select, type SelectOption } from '../../ui/select';
 
 /** Pick a role and a unit that suits it: salesmen and team leaders go in teams, sales managers in sales units. */
@@ -24,7 +25,12 @@ export class RolePlace {
   readonly units = input.required<OrgUnitItem[]>();
   readonly role = model<Role | ''>('');
   readonly unit = model('');
-  protected readonly roleOptions: SelectOption[] = ADMIN_ROLES.map((r) => ({ value: r, label: this.i.t('roles.' + r) }));
+  private readonly s = inject(Session);
+  /** Only roles below your own: the server refuses the rest. */
+  protected readonly roleOptions: SelectOption[] = ADMIN_ROLES.filter((r) => ROLE_RANK[r] < rankOf(this.s.roles(), this.s.has('CEO'))).map((r) => ({
+    value: r,
+    label: this.i.t('roles.' + r),
+  }));
   protected readonly unitOptions = computed<SelectOption[]>(() =>
     unitsForRole(this.units(), this.role()).map((u) => ({ value: u.id, label: unitPath(this.units(), u.id) })),
   );
