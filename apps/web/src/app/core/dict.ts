@@ -165,9 +165,14 @@ export const en = {
     unitCode: 'Unit code', building: 'Building', floor: 'Floor', areaSqm: 'Area (m²)', priceEgp: 'Price (EGP)',
     saved: 'Saved.', deleted: 'Deleted.', propertyAdded: 'Added {code}. Add the next one or close.', confirmDelete: 'Yes, delete',
   },
+  urgent: {
+    titleOne: 'A lead needs you now', titleMany: '{n} leads need you now',
+    subtitle: 'Act on these before they move on. They stay in Alerts too.', gotIt: 'Got it',
+  },
   menu: {
     open: 'Account menu for {name}', profile: 'My profile', password: 'Change password',
     signOutTitle: 'Sign out?', signOutBody: 'You will need your email and password to sign in again.',
+    soundOn: 'Alert sound: on', soundOff: 'Alert sound: off',
   },
   profile: {
     title: 'Profile', mine: 'My profile', contact: 'Contact', email: 'Email', phone: 'Phone', noPhone: 'No phone yet',
@@ -369,9 +374,14 @@ export const ar: Dict = {
     unitCode: 'كود الوحدة', building: 'المبنى', floor: 'الدور', areaSqm: 'المساحة (م²)', priceEgp: 'السعر (ج.م)',
     saved: 'تم الحفظ.', deleted: 'تم الحذف.', propertyAdded: 'أُضيفت {code}. أضف التالية أو أغلق.', confirmDelete: 'نعم، احذف',
   },
+  urgent: {
+    titleOne: 'عميل يحتاجك الآن', titleMany: '{n} عملاء يحتاجونك الآن',
+    subtitle: 'تصرّف فيها قبل أن تنتقل. ستبقى في التنبيهات أيضًا.', gotIt: 'تم',
+  },
   menu: {
     open: 'قائمة حساب {name}', profile: 'ملفي الشخصي', password: 'تغيير كلمة المرور',
     signOutTitle: 'تسجيل الخروج؟', signOutBody: 'ستحتاج بريدك وكلمة المرور لتسجيل الدخول مرة أخرى.',
+    soundOn: 'صوت التنبيهات: مفعّل', soundOff: 'صوت التنبيهات: متوقف',
   },
   profile: {
     title: 'الملف الشخصي', mine: 'ملفي الشخصي', contact: 'التواصل', email: 'البريد', phone: 'الهاتف', noPhone: 'لا يوجد هاتف بعد',

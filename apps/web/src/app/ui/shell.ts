@@ -4,7 +4,8 @@ import type { ConnectedPosition } from '@angular/cdk/overlay';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { api, query } from '../core/api';
 import { I18n } from '../core/i18n';
-import { Live, notificationText } from '../core/live';
+import { AlertSound, Live, notificationText } from '../core/live';
+import { UrgentAlerts } from './urgent';
 import { switchLocale, switchTheme } from '../core/prefs';
 import { Session, type AnyRole } from '../core/session';
 import { Icon, Logo, type IconName } from './icons';
@@ -75,7 +76,7 @@ export class Toasts {
 @Component({
   selector: 'nv-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, Icon, Logo, Select, Toasts],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, Icon, Logo, Select, Toasts, UrgentAlerts],
   template: `
     <div class="flex min-h-screen flex-wrap items-stretch">
       <aside class="flex max-w-[248px] md:sticky md:top-0 md:h-screen md:self-start md:overflow-y-auto flex-[1_1_220px] flex-col gap-6 border-e border-line bg-surface px-3 py-5 max-md:max-w-none max-md:flex-[1_1_100%] max-md:border-e-0 max-md:border-b max-md:py-3">
@@ -164,6 +165,7 @@ export class Toasts {
               </div>
               <a cdkMenuItem routerLink="/profile" class="menu-item mt-1"><nv-icon name="user" />{{ i.t('menu.profile') }}</a>
               <a cdkMenuItem routerLink="/profile/password" class="menu-item"><nv-icon name="key" />{{ i.t('menu.password') }}</a>
+              <button cdkMenuItem type="button" class="menu-item" role="menuitemcheckbox" [attr.aria-checked]="sound.on()" (cdkMenuItemTriggered)="sound.toggle()"><nv-icon name="bell" />{{ sound.on() ? i.t('menu.soundOn') : i.t('menu.soundOff') }}</button>
               <div class="my-1 border-t border-line" role="separator"></div>
               <button cdkMenuItem type="button" class="menu-item text-urgent!" (cdkMenuItemTriggered)="signOut()"><nv-icon name="logout" />{{ i.t('common.signOut') }}</button>
             </div>
@@ -173,6 +175,7 @@ export class Toasts {
           <router-outlet />
         </main>
         <nv-toasts />
+        <nv-urgent />
       </div>
     </div>
   `,
@@ -181,6 +184,7 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly i = inject(I18n);
   protected readonly s = inject(Session);
   private readonly live = inject(Live);
+  protected readonly sound = inject(AlertSound);
   private readonly confirm = inject(Confirm);
   protected readonly notes = query(() => ['notifications', 'count'], () => api.notifications.list({ limit: 1 }), { refreshMs: 60_000 });
   protected readonly counts = query(() => (this.s.has('SALESMAN') ? ['counts'] : null), () => api.leads.counts());

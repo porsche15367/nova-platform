@@ -1,0 +1,99 @@
+import { ChangeDetectionStrategy, Component, effect, inject, untracked } from '@angular/core';
+import { Router } from '@angular/router';
+import { BrnDialogDescription, BrnDialogService, BrnDialogTitle, injectBrnDialogContext, type BrnDialogRef } from '@spartan-ng/brain/dialog';
+import type { NotificationItem } from '@nova/shared';
+import { I18n } from '../core/i18n';
+import { Live, notificationText } from '../core/live';
+import { Session } from '../core/session';
+
+type Ctx = { close: (result?: unknown) => void };
+
+/**
+ * The popup for leads that need action now. It lists every waiting alert, newest first,
+ * and stays until the person opens one or says they've seen them.
+ */
+@Component({
+  selector: 'nv-urgent-dialog',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [BrnDialogTitle, BrnDialogDescription],
+  host: { class: 'nv-dialog block w-[min(480px,calc(100vw-2rem))] rounded-[16px] border-2 border-urgent bg-surface p-6 shadow-xl' },
+  template: `
+    <h2 brnDialogTitle class="m-0 flex items-center gap-2 text-lg leading-7 font-semibold text-urgent">
+      <span class="nv-pulse inline-block size-2.5 rounded-full bg-urgent" aria-hidden="true"></span>
+      {{ live.urgent().length === 1 ? i.t('urgent.titleOne') : i.t('urgent.titleMany', { n: live.urgent().length }) }}
+    </h2>
+    <p brnDialogDescription class="mt-1 mb-0 text-sm text-ink-muted">{{ i.t('urgent.subtitle') }}</p>
+    <ul class="m-0 mt-4 flex max-h-[50vh] list-none flex-col gap-2 overflow-y-auto p-0">
+      @for (n of live.urgent(); track n.id) {
+        @let text = words(n);
+        <li class="flex items-start justify-between gap-3 rounded-[12px] border border-line p-3">
+          <div class="min-w-0">
+            <div class="font-semibold">{{ text.title }}</div>
+            <div class="text-[13px] text-ink-muted">{{ text.body }}</div>
+            <div class="mt-1 text-[12px] text-ink-muted">{{ time(n.createdAt) }}</div>
+          </div>
+          @if (n.leadId && s.leadLink(n.leadId)) {
+            <button type="button" class="btn btn-secondary shrink-0" (click)="open(n)">{{ i.t('common.open') }}</button>
+          }
+        </li>
+      }
+    </ul>
+    <div class="mt-5 flex justify-end">
+      <button type="button" class="btn btn-primary" data-autofocus (click)="c.close()">{{ i.t('urgent.gotIt') }}</button>
+    </div>
+  `,
+})
+export class UrgentDialog {
+  protected readonly i = inject(I18n);
+  protected readonly live = inject(Live);
+  protected readonly s = inject(Session);
+  protected readonly c = injectBrnDialogContext<Ctx>();
+  private readonly router = inject(Router);
+  protected words = (n: NotificationItem) => notificationText(this.i, n);
+
+  protected time(iso: string) {
+    return new Intl.DateTimeFormat(this.i.locale, { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }).format(new Date(iso));
+  }
+
+  /** Go to the lead. Only this alert counts as seen; any others stay in the popup. */
+  protected open(n: NotificationItem) {
+    const link = this.s.leadLink(n.leadId!);
+    void this.live.acknowledge([n.id]);
+    if (this.live.urgent().length === 0) this.c.close('opened');
+    if (link) void this.router.navigate(link);
+  }
+}
+
+/** Opens the urgent popup whenever alerts are waiting. Closing it (button, Escape or outside click) counts them all as seen. */
+@Component({
+  selector: 'nv-urgent',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: '',
+})
+export class UrgentAlerts {
+  private readonly live = inject(Live);
+  private readonly dialogs = inject(BrnDialogService);
+  private ref: BrnDialogRef | null = null;
+
+  constructor() {
+    effect(() => {
+      const waiting = this.live.urgent().length;
+      untracked(() => {
+        if (waiting && !this.ref) this.show();
+      });
+    });
+  }
+
+  private show() {
+    const ref = this.dialogs.open(UrgentDialog, undefined, {}, {
+      role: 'alertdialog',
+      backdropClass: 'nv-dialog-backdrop',
+      autoFocus: '[data-autofocus]',
+    });
+    this.ref = ref;
+    ref.closed$.subscribe((how) => {
+      this.ref = null;
+      if (how !== 'opened') void this.live.acknowledge(this.live.urgent().map((n) => n.id));
+    });
+  }
+}

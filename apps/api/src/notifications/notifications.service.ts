@@ -4,8 +4,19 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { NotificationItem } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx } from '../database/db';
-import { notifications } from '../database/schema';
+import { memberships, notifications } from '../database/schema';
 import { createRedis } from '../redis/redis.module';
+
+/** Alerts that need someone to act on a lead now. These ring and pop up for the people working the lead. */
+export const ACTION_TYPES: ReadonlySet<NotificationItem['type']> = new Set([
+  'LEAD_ASSIGNED',
+  'CLOCK_EXPIRED',
+  'CALLBACK_DUE',
+  'CALLBACK_MISSED',
+  'AUTO_SWITCH_FAILED',
+]);
+/** Who gets the sound and popup. The GM and everyone else still get the normal alert. */
+export const URGENT_ROLES = ['SALESMAN', 'TEAM_LEADER', 'SALES_MANAGER'] as const;
 
 export interface NewNotification {
   companyId: string;
@@ -34,6 +45,7 @@ export class NotificationsService implements OnModuleDestroy {
   async send(userIds: string[], n: NewNotification, db: DbOrTx = this.db) {
     const unique = [...new Set(userIds.filter(Boolean))];
     if (!unique.length) return [];
+    const urgent = ACTION_TYPES.has(n.type) ? await this.urgentFor(unique, n.companyId, db) : new Set<string>();
     const rows = await db
       .insert(notifications)
       .values(
@@ -44,12 +56,28 @@ export class NotificationsService implements OnModuleDestroy {
           title: n.title,
           body: n.body,
           leadId: n.leadId ?? null,
-          data: n.data ?? {},
+          data: urgent.has(userId) ? { ...(n.data ?? {}), urgent: true } : (n.data ?? {}),
         })),
       )
       .returning();
     for (const r of rows) this.emitter.to(`user:${r.userId}`).emit('notification', toItem(r));
     return rows;
+  }
+
+  /** Recipients who work the lead in this company as a salesman, team leader or sales manager. */
+  private async urgentFor(userIds: string[], companyId: string, db: DbOrTx) {
+    const rows = await db
+      .select({ userId: memberships.userId })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.companyId, companyId),
+          inArray(memberships.userId, userIds),
+          inArray(memberships.role, [...URGENT_ROLES]),
+          eq(memberships.isActive, true),
+        ),
+      );
+    return new Set(rows.map((r) => r.userId));
   }
 
   async list(userId: string, companyId: string, opts: { unreadOnly?: boolean; limit?: number }) {
@@ -89,6 +117,7 @@ function toItem(r: typeof notifications.$inferSelect): NotificationItem {
     body: r.body,
     leadId: r.leadId,
     data: r.data,
+    urgent: (r.data as Record<string, unknown> | null)?.urgent === true,
     readAt: r.readAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
   };
