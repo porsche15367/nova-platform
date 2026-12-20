@@ -453,6 +453,8 @@ export class OrgService {
 
   /** Sets a new password, clears any lockout and signs the person out everywhere. */
   async setPassword(actor: Actor, userId: string, password: string) {
+    // Your own password changes only with the current one, on the profile page (/auth/password).
+    if (userId === actor.userId) throw new BadRequestException('Change your own password from your profile');
     await this.assertCanManage(actor, userId);
     await this.db.transaction(async (tx) => {
       await tx

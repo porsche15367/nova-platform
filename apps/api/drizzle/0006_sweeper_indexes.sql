@@ -1,3 +1,0 @@
-CREATE INDEX "leads_clock_running_idx" ON "leads" USING btree ("clock_deadline") WHERE "leads"."clock_expired_at" is null and "leads"."clock_deadline" is not null;--> statement-breakpoint
-CREATE INDEX "leads_clock_expired_idx" ON "leads" USING btree ("clock_expired_at") WHERE "leads"."clock_expired_at" is not null and "leads"."clock_deadline" is not null;--> statement-breakpoint
-CREATE INDEX "leads_callback_pending_idx" ON "leads" USING btree ("callback_at") WHERE "leads"."status" = 'CALL_BACK';

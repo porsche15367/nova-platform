@@ -1,5 +1,5 @@
 {
-  "id": "a76fa1b1-b071-47d4-9529-cc9aea8f0ef2",
+  "id": "b9e58965-2795-4135-80e5-0e8c54004168",
   "prevId": "134e5dfc-6436-4fb1-b1e5-7e30cfe05d0b",
   "version": "7",
   "dialect": "postgresql",
@@ -1314,6 +1314,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "auto_switch_due_at": {
+          "name": "auto_switch_due_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "callback_remind_at": {
+          "name": "callback_remind_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "callback_miss_at": {
+          "name": "callback_miss_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "uuid",
@@ -1454,34 +1472,50 @@
           "method": "btree",
           "with": {}
         },
-        "leads_clock_expired_idx": {
-          "name": "leads_clock_expired_idx",
+        "leads_auto_switch_due_idx": {
+          "name": "leads_auto_switch_due_idx",
           "columns": [
             {
-              "expression": "clock_expired_at",
+              "expression": "auto_switch_due_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": false,
-          "where": "\"leads\".\"clock_expired_at\" is not null and \"leads\".\"clock_deadline\" is not null",
+          "where": "\"leads\".\"auto_switch_due_at\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
         },
-        "leads_callback_pending_idx": {
-          "name": "leads_callback_pending_idx",
+        "leads_callback_remind_idx": {
+          "name": "leads_callback_remind_idx",
           "columns": [
             {
-              "expression": "callback_at",
+              "expression": "callback_remind_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": false,
-          "where": "\"leads\".\"status\" = 'CALL_BACK'",
+          "where": "\"leads\".\"callback_remind_at\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "leads_callback_miss_idx": {
+          "name": "leads_callback_miss_idx",
+          "columns": [
+            {
+              "expression": "callback_miss_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"leads\".\"callback_miss_at\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}

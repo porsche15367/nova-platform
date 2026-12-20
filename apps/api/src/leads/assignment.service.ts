@@ -77,6 +77,8 @@ export class AssignmentService {
         autoSwitchLevel: opts.mode === 'AUTO_SWITCH' ? (opts.autoSwitchLevel ?? lead.autoSwitchLevel) : 0,
         status: opts.mode === 'RECYCLE' ? 'NEW' : lead.status,
         callbackAt: opts.mode === 'RECYCLE' ? null : lead.callbackAt,
+        autoSwitchDueAt: null,
+        ...(opts.mode === 'RECYCLE' ? { callbackRemindAt: null, callbackMissAt: null } : {}),
         updatedAt: now,
       })
       .where(eq(leads.id, lead.id))

@@ -47,8 +47,8 @@
     {
       "idx": 6,
       "version": "7",
-      "when": 1797808690078,
-      "tag": "0006_sweeper_indexes",
+      "when": 1797809169667,
+      "tag": "0006_sweeper",
       "breakpoints": true
     }
   ]

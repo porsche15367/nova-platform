@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { Worker, type Job } from 'bullmq';
 import { createRedis } from '../redis/redis.module';
@@ -5,6 +6,9 @@ import { CLOCK_QUEUE } from '../clock/clock.queue';
 import { EscalationService } from '../leads/escalation.service';
 
 const SWEEP_EVERY_MS = 60_000;
+const SWEEP_LOCK = 'lock:clock-sweep';
+/** Longer than a sweep should ever take, so a crashed worker's lock still runs out. */
+const SWEEP_LOCK_MS = 5 * 60_000;
 
 /** Runs the delayed jobs: clock expiry, auto-switch, callback reminders and missed-callback alerts. */
 @Injectable()
@@ -14,6 +18,8 @@ export class ClockWorker implements OnApplicationBootstrap, OnApplicationShutdow
   private sweeper?: ReturnType<typeof setInterval>;
   private sweeping = false;
   private readonly connection = createRedis();
+  /** Plain commands (the sweep lock) on their own connection, apart from BullMQ's blocking one. */
+  private readonly redis = createRedis();
 
   constructor(private readonly escalation: EscalationService) {}
 
@@ -29,11 +35,19 @@ export class ClockWorker implements OnApplicationBootstrap, OnApplicationShutdow
   async sweep() {
     if (this.sweeping) return;
     this.sweeping = true;
+    // One sweep at a time across every worker replica, so a callback alert can't go out twice.
+    const token = randomUUID();
     try {
+      const got = await this.redis.set(SWEEP_LOCK, token, 'PX', SWEEP_LOCK_MS, 'NX');
+      if (got !== 'OK') return;
       await this.escalation.sweep();
     } catch (e) {
       this.log.error(`Sweep failed: ${(e as Error).message}`);
     } finally {
+      // Release only our own lock.
+      await this.redis
+        .eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end", 1, SWEEP_LOCK, token)
+        .catch(() => undefined);
       this.sweeping = false;
     }
   }
@@ -42,6 +56,7 @@ export class ClockWorker implements OnApplicationBootstrap, OnApplicationShutdow
     clearInterval(this.sweeper);
     await this.worker?.close();
     await this.connection.quit().catch(() => undefined);
+    await this.redis.quit().catch(() => undefined);
   }
 
   async handle(job: Job) {

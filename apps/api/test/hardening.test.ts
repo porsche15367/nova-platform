@@ -10,6 +10,8 @@ import type { Db } from '../src/database/db';
 import { leadActions, leadEvents, leads, memberships, notifications, orgUnits, users } from '../src/database/schema';
 import { hashPassword } from '../src/auth/password';
 import { EscalationService } from '../src/leads/escalation.service';
+import { SettingsService } from '../src/settings/settings.service';
+import { DEFAULT_RULES } from '@nova/shared';
 
 let app: INestApplication;
 let db: Db;
@@ -84,6 +86,8 @@ describe('P0-1 people admin only reaches people below them', () => {
     await admin.post(`/api/org/users/${U('gm')}/active`).send({ active: false }).expect(403);
     // A salesman is below the admin.
     await admin.patch(`/api/org/users/${U('youssef')}`).send({ phone: '01000000001' }).expect(200);
+    // Your own password goes through the profile page, which asks for the current one.
+    await admin.post(`/api/org/users/${U('admin1')}/password`).send({ password: 'no-current-needed' }).expect(400);
   });
 
   it('a GM can’t take over another GM or the admin’s peer, but manages everyone below', async () => {
@@ -162,7 +166,7 @@ describe('P0-4 the sweeper catches lost jobs', () => {
     await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'CALL_BACK', callbackAt: at }).expect(201);
     // The callback was an hour ago and its job was lost.
     const past = new Date(Date.now() - 60 * 60_000);
-    await db.update(leads).set({ callbackAt: past }).where(eq(leads.id, id));
+    await db.update(leads).set({ callbackAt: past, callbackRemindAt: past }).where(eq(leads.id, id));
     await db.update(leadActions).set({ callbackAt: past }).where(eq(leadActions.leadId, id));
     const esc = app.get(EscalationService);
     await esc.sweep();
@@ -170,6 +174,47 @@ describe('P0-4 the sweeper catches lost jobs', () => {
     const sent = async (type: string) =>
       (await db.select().from(notifications).where(and(eq(notifications.leadId, id), eq(notifications.userId, U('youssef')), eq(notifications.type, type)))).length;
     expect(await sent('CALLBACK_DUE')).toBe(1);
+    // The missed alert is due a clock's length after the reminder; pretend that passed too.
+    await db.update(leads).set({ callbackMissAt: past }).where(eq(leads.id, id));
+    await esc.sweep();
+    await esc.sweep();
     expect(await sent('CALLBACK_MISSED')).toBe(1);
+    // Done with: the lead is out of the sweeper's sets even though it is still in Call back.
+    const [l] = await db.select().from(leads).where(eq(leads.id, id));
+    expect(l.status).toBe('CALL_BACK');
+    expect(l.callbackRemindAt).toBeNull();
+    expect(l.callbackMissAt).toBeNull();
+  });
+
+  it('runs a lost auto-switch, and leaves expired leads with nothing planned alone', async () => {
+    const settings = app.get(SettingsService);
+    await settings.updateRules(seed.companyId, U('gm'), {
+      ...DEFAULT_RULES,
+      autoSwitch: { ...DEFAULT_RULES.autoSwitch, sameTeam: { enabled: true, afterMinutes: 5 } },
+    });
+    const id = await newLead('01055550003');
+    await (await as('ops')).post(`/api/leads/${id}/assign`).send({ toUserId: U('omar') }).expect(201);
+    await (await as('omar')).post(`/api/leads/${id}/assign`).send({ toUserId: U('mahmoud') }).expect(201);
+    await (await as('mahmoud')).post(`/api/leads/${id}/assign`).send({ toUserId: U('youssef') }).expect(201);
+    await db.update(leads).set({ clockDeadline: new Date(Date.now() - 10 * 60_000) }).where(eq(leads.id, id));
+    const esc = app.get(EscalationService);
+    await esc.sweep();
+    const [expired] = await db.select().from(leads).where(eq(leads.id, id));
+    expect(expired.autoSwitchDueAt).not.toBeNull(); // planned 5 minutes after expiry
+    // Its job was lost and the 5 minutes have passed.
+    await db.update(leads).set({ autoSwitchDueAt: new Date(Date.now() - 2 * 60_000) }).where(eq(leads.id, id));
+    expect((await esc.sweep()).switched).toBeGreaterThanOrEqual(1);
+    const [moved] = await db.select().from(leads).where(eq(leads.id, id));
+    expect(moved.holderUserId).not.toBe(U('youssef'));
+    expect(moved.autoSwitchDueAt).toBeNull();
+
+    // With auto-switch off, an expired lead plans nothing, so it never sits in the sweeper's set.
+    await settings.updateRules(seed.companyId, U('gm'), DEFAULT_RULES);
+    const quiet = await newLead('01055550004');
+    await db.update(leads).set({ clockDeadline: new Date(Date.now() - 10 * 60_000) }).where(eq(leads.id, quiet));
+    await esc.sweep();
+    const [q] = await db.select().from(leads).where(eq(leads.id, quiet));
+    expect(q.clockExpiredAt).not.toBeNull();
+    expect(q.autoSwitchDueAt).toBeNull();
   });
 });
