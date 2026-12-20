@@ -89,6 +89,8 @@ export class UrgentAlerts {
       const waiting = this.live.urgent().length;
       untracked(() => {
         if (waiting && !this.ref) this.show();
+        // Emptied from elsewhere (the lead moved away, or "Got it" in another tab): nothing left to show.
+        if (!waiting && this.ref) this.ref.close('empty');
       });
     });
   }
@@ -105,7 +107,7 @@ export class UrgentAlerts {
       const waiting = this.live.urgent().map((n) => n.id);
       // Only "Got it" counts as seen. Escape or a click outside just puts them off, so a brushed backdrop loses nothing.
       if (how === 'seen') void this.live.acknowledge(waiting);
-      else if (how !== 'opened') this.live.later(waiting);
+      else if (how !== 'opened' && how !== 'empty') this.live.later(waiting);
     });
   }
 }

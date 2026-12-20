@@ -8,6 +8,8 @@ import { I18n } from './i18n';
 const CATCH_UP_MS = 24 * 60 * 60 * 1000;
 /** After Open, the other waiting alerts come back this much later if still unread. */
 const LATER_MS = 5 * 60 * 1000;
+/** How long an urgent alert waits for a "lead moved" right behind it before it rings. */
+const SETTLE_MS = 1500;
 
 /**
  * Live alerts over Socket.IO. Each one refreshes the bell and any lead lists on screen.
@@ -26,6 +28,8 @@ export class Live {
   private channel: BroadcastChannel | null = null;
   /** Put off with Open or Escape: still unread, back with the next alert or after a few minutes. */
   private snoozed: NotificationItem[] = [];
+  /** Leads that just moved to someone else, so an urgent alert about them arriving alongside is dropped. */
+  private readonly movedAway = new Set<string>();
 
   connect() {
     if (this.sock) return;
@@ -46,9 +50,14 @@ export class Live {
       // The lead went to someone else: its waiting alerts are no longer this person's to act on.
       if (n.type === 'LEAD_MOVED' && n.leadId) this.dropLead(n.leadId);
       if (n.urgent) {
-        this.addUrgent([n, ...this.snoozed]);
-        this.snoozed = [];
-        this.sound.ring();
+        // Wait a moment: when the clock runs out and the lead auto-switches at once, the "moved" alert follows
+        // right behind, and the old holder shouldn't hear a chime for a lead that is already gone.
+        setTimeout(() => {
+          if (n.leadId && this.movedAway.has(n.leadId)) return void this.acknowledge([n.id]);
+          this.addUrgent([n, ...this.snoozed]);
+          this.snoozed = [];
+          this.sound.ring();
+        }, SETTLE_MS);
         return;
       }
       this.toasts.update((xs) => [n, ...xs].slice(0, 4));
@@ -81,6 +90,8 @@ export class Live {
 
   /** Take a lead's alerts off the popup and mark them read, e.g. once it has moved to someone else. */
   private dropLead(leadId: string) {
+    this.movedAway.add(leadId);
+    setTimeout(() => this.movedAway.delete(leadId), SETTLE_MS * 4);
     void this.acknowledge(this.urgent().filter((x) => x.leadId === leadId).map((x) => x.id));
   }
 
