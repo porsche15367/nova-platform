@@ -9,13 +9,15 @@ export interface ConfirmOptions {
   body?: string;
   /** The button that goes ahead, e.g. "Delete" or "Sign out". */
   confirm: string;
-  /** Red button for anything that removes, ends or can't be undone. */
+  /** The button that backs out. Defaults to "Cancel"; set it when "Cancel" would be confusing, e.g. cancelling a deal. */
+  cancel?: string;
+  /** Red button for anything that removes, ends or can't be undone. Focus starts on the back-out button, so a stray Enter does nothing harmful. */
   danger?: boolean;
 }
 
 type Ctx = ConfirmOptions & { close: (result?: boolean) => void };
 
-/** The popup itself: a title, what will happen, and Cancel or go ahead. Enter goes ahead; Escape or a click outside cancels. */
+/** The popup itself: a title, what will happen, and Cancel or go ahead. Escape or a click outside cancels. */
 @Component({
   selector: 'nv-confirm-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -27,8 +29,8 @@ type Ctx = ConfirmOptions & { close: (result?: boolean) => void };
       <p brnDialogDescription class="mt-2 mb-0 text-sm text-ink-muted">{{ c.body }}</p>
     }
     <div class="mt-6 flex justify-end gap-2">
-      <button type="button" class="btn btn-secondary" (click)="c.close(false)">{{ i.t('common.cancel') }}</button>
-      <button type="button" class="btn" [class]="c.danger ? 'btn-danger' : 'btn-primary'" (click)="c.close(true)" data-autofocus>{{ c.confirm }}</button>
+      <button type="button" class="btn btn-secondary" (click)="c.close(false)" [attr.data-autofocus]="c.danger ? '' : null">{{ c.cancel ?? i.t('common.cancel') }}</button>
+      <button type="button" class="btn" [class]="c.danger ? 'btn-danger' : 'btn-primary'" (click)="c.close(true)" [attr.data-autofocus]="c.danger ? null : ''">{{ c.confirm }}</button>
     </div>
   `,
 })

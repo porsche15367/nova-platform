@@ -40,7 +40,7 @@ const STEPS = ['sameTeam', 'sameUnit', 'otherUnit'] as const;
                 <td>{{ p.interestedPerDay }}</td>
                 <td>{{ p.meetingsPerWeek }}</td>
                 <td class="text-ink-muted">{{ p.reason }}</td>
-                <td><button type="button" class="btn btn-ghost" (click)="remove(p.userId)">{{ i.t('common.close') }}</button></td>
+                <td><button type="button" class="btn btn-ghost" (click)="remove(p.userId)">{{ i.t('admin.remove') }}</button></td>
               </tr>
             }
           </tbody>

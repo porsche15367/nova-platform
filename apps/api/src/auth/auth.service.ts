@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, asc, eq, gt, ne, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
@@ -86,8 +86,19 @@ export class AuthService {
   }
 
   async changePassword(actor: Actor, current: string, next: string) {
+    // Same pace as signing in: 5 wrong current passwords and the form rests for 15 minutes.
+    const key = `rl:pw:${actor.userId}`;
+    const tries = Number((await this.redis.get(key)) ?? 0);
+    if (tries >= MAX_FAILED) {
+      throw new HttpException(`Too many wrong passwords. Try again in ${LOCK_MINUTES} minutes.`, HttpStatus.TOO_MANY_REQUESTS);
+    }
     const [u] = await this.db.select().from(users).where(eq(users.id, actor.userId));
-    if (!u || !(await verifyPassword(u.passwordHash, current))) throw new BadRequestException('Your current password is not right');
+    if (!u || !(await verifyPassword(u.passwordHash, current))) {
+      const n = await this.redis.incr(key);
+      if (n === 1) await this.redis.expire(key, LOCK_MINUTES * 60);
+      throw new BadRequestException('Your current password is not right');
+    }
+    await this.redis.del(key);
     if (current === next) throw new BadRequestException('Pick a new password that differs from the current one');
     await this.db.transaction(async (tx) => {
       await tx.update(users).set({ passwordHash: await hashPassword(next) }).where(eq(users.id, u.id));

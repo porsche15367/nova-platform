@@ -160,6 +160,7 @@ export class ProfileService {
   async updateOwn(actor: Actor, input: { phone?: string | null }) {
     if (input.phone !== undefined) {
       const phone = input.phone?.trim() || null;
+      if (phone && !/^\+?[\d\s\-()]+$/.test(phone)) throw new BadRequestException('Use only digits, spaces, dashes, brackets and a leading +');
       if (phone && phone.replace(/\D/g, '').length < 8) throw new BadRequestException('Phone number looks too short');
       await this.db.update(users).set({ phone }).where(eq(users.id, actor.userId));
     }

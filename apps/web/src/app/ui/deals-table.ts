@@ -116,7 +116,8 @@ export class DealsTable {
       const ok = await this.confirm.ask({
         title: this.i.t('confirm.cancelDealTitle'),
         body: this.i.t('confirm.cancelDealBody'),
-        confirm: this.i.t('finance.CANCELLED'),
+        confirm: this.i.t('confirm.cancelDeal'),
+        cancel: this.i.t('confirm.keepDeal'),
         danger: true,
       });
       if (!ok) {
