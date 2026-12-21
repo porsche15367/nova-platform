@@ -106,12 +106,20 @@ export function encodeCursor(values: CursorValue[], hash: string): string {
 }
 
 /** Strict decode: any malformed, oversized or foreign cursor is a 400 INVALID_CURSOR, never a 500. */
+/** A whole number that fits a signed integer of `bits` + 1 bits (Postgres int: 31, bigint: 63). */
+function inRange(v: string, bits: number): boolean {
+  if (!/^-?\d{1,20}$/.test(v)) return false;
+  const n = BigInt(v);
+  const max = (1n << BigInt(bits)) - 1n;
+  return n >= -max - 1n && n <= max;
+}
+
 /** A cursor value must parse as its key's type, so an edited value is a 400, never a database cast error. */
 const CAST_OK: Record<Key['cast'], (v: string) => boolean> = {
   timestamptz: (v) => /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?([+-]\d{2}(:?\d{2})?|Z)?$/.test(v) && !Number.isNaN(Date.parse(v.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00'))),
   uuid: (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v),
-  bigint: (v) => /^-?\d{1,19}$/.test(v),
-  int: (v) => /^-?\d{1,10}$/.test(v),
+  bigint: (v) => inRange(v, 63),
+  int: (v) => inRange(v, 31),
   text: () => true,
 };
 

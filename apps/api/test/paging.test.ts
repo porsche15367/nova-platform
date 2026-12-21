@@ -242,3 +242,21 @@ describe('long text keys and capped pickers', () => {
     expect(r.newer).toBeLessThanOrEqual(100);
   });
 });
+
+describe('integer cursor values', () => {
+  it('refuses bigint and int values outside their range with INVALID_CURSOR', async () => {
+    const { decodeCursor, encodeCursor } = await import('../src/common/page');
+    const { leadEvents } = await import('../src/database/schema');
+    const big = [{ col: leadEvents.id, dir: 'desc' as const, cast: 'bigint' as const }];
+    const int = [{ col: leadEvents.id, dir: 'desc' as const, cast: 'int' as const }];
+    expect(decodeCursor(encodeCursor(['9223372036854775807'], 'h'), 'h', big)).toEqual(['9223372036854775807']);
+    expect(decodeCursor(encodeCursor(['-9223372036854775808'], 'h'), 'h', big)).toEqual(['-9223372036854775808']);
+    for (const v of ['9223372036854775808', '9999999999999999999', '-9223372036854775809', '12.5', '1e3']) {
+      expect(() => decodeCursor(encodeCursor([v], 'h'), 'h', big), v).toThrow(expect.objectContaining({ status: 400 }));
+    }
+    expect(decodeCursor(encodeCursor(['2147483647'], 'h'), 'h', int)).toEqual(['2147483647']);
+    for (const v of ['2147483648', '-2147483649']) {
+      expect(() => decodeCursor(encodeCursor([v], 'h'), 'h', int), v).toThrow(expect.objectContaining({ status: 400 }));
+    }
+  });
+});
