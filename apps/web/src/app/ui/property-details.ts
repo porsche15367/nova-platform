@@ -1,4 +1,3 @@
-import { whatsappLink } from '../core/whatsapp';
 import { ChangeDetectionStrategy, Component, computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { BrnDialogDescription, BrnDialogService, BrnDialogTitle, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
@@ -7,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { api } from '../core/api';
 import { fmtAgo, fmtDateTime, fmtMoney, fmtNumber, I18n } from '../core/i18n';
 import { Session } from '../core/session';
+import { whatsappLink } from '../core/whatsapp';
 
 export const STATUS_TONE: Record<PropertyStatus, string> = {
   AVAILABLE: 'bg-positive-soft text-positive',
