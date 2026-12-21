@@ -6,7 +6,8 @@ import { I18n } from '../core/i18n';
 import { notificationText } from '../core/live';
 import { NotificationsStore } from '../core/notifications';
 import { Icon } from '../ui/icons';
-import { ltrParts, notificationLook } from '../ui/notifications-menu';
+import { BidiText } from '../ui/ltr';
+import { notificationLook } from '../ui/notifications-menu';
 import { Session } from '../core/session';
 import { MoveLeadDialog, movable } from '../ui/move-lead-dialog';
 import { Empty, PageHeader } from '../ui/ui';
@@ -15,7 +16,7 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, Icon, PageHeader],
+  imports: [RouterLink, BidiText, Empty, Icon, PageHeader],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('alerts.title')" [subtitle]="i.t('alerts.subtitle')">
@@ -62,10 +63,10 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
                 <div class="min-w-0 flex-1">
                   @if (!n.readAt) { <span class="sr-only">{{ i.t('notif.unread') }}, </span> }
                   <div class="font-semibold" [class.text-urgent]="n.type === 'CLOCK_EXPIRED'">
-                    @for (p of parts(text.title); track $index) { @if (p.ltr) { <bdi dir="ltr">{{ p.t }}</bdi> } @else { {{ p.t }} } }
+                    <nv-bidi [text]="text.title" />
                   </div>
                   <div class="text-[13px] text-ink-muted">
-                    @for (p of parts(text.body); track $index) { @if (p.ltr) { <bdi dir="ltr">{{ p.t }}</bdi> } @else { {{ p.t }} } }
+                    <nv-bidi [text]="text.body" />
                   </div>
                   <div class="text-xs text-ink-muted">{{ i.t('alerts.types.' + n.type) }} · {{ i.ago(n.createdAt) }}</div>
                 </div>
@@ -102,7 +103,6 @@ export class AlertsPage implements OnInit {
   protected readonly q = query(() => ['notifications', 'list', this.unreadOnly()], () => api.notifications.list({ limit: 100, unread: this.unreadOnly() || undefined }));
   protected readonly items = computed(() => (this.q.data()?.items ?? []).filter((n) => this.filter() === 'ALL' || n.type === this.filter()));
   protected lookOf = notificationLook;
-  protected parts = (t: string) => (this.i.dir === 'rtl' ? ltrParts(t) : [{ t, ltr: false }]);
 
   /** Opening the page counts as seeing, like opening the bell. */
   ngOnInit() {

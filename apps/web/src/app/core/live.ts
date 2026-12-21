@@ -51,6 +51,7 @@ export class Live {
     void this.store.load();
     this.sock.io.on('reconnect', () => void this.store.load());
     document.addEventListener('visibilitychange', this.onVisible);
+    window.addEventListener('online', this.onOnline);
     this.sock.on('notifications:state', (st: { companyId: string; unread: number; unseen: number }) => this.store.synced(st));
     this.sock.on('notification', (n: NotificationItem) => {
       this.store.arrived(n);
@@ -135,12 +136,14 @@ export class Live {
     this.toasts.update((xs) => xs.filter((x) => x.id !== id));
   }
 
+  private readonly onOnline = () => void this.store.load();
   private readonly onVisible = () => {
     if (document.visibilityState === 'visible') void this.store.load();
   };
 
   disconnect() {
     document.removeEventListener('visibilitychange', this.onVisible);
+    window.removeEventListener('online', this.onOnline);
     this.store.clear();
     this.sock?.disconnect();
     this.sock = null;

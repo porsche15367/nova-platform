@@ -8,7 +8,7 @@ import { I18n } from '../core/i18n';
 import { Flash } from './flash';
 import { Icon } from './icons';
 import { LeadText, ResponseClock } from './lead-bits';
-import { ltrParts } from './ltr';
+import { BidiText } from './ltr';
 
 export type MoveMode = 'move' | 'recycle' | 'assign';
 /** Alerts a manager can act on by moving the lead. */
@@ -29,7 +29,7 @@ interface Ctx {
 @Component({
   selector: 'nv-move-lead-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BrnDialogTitle, BrnDialogDescription, Icon, ResponseClock],
+  imports: [BidiText, BrnDialogTitle, BrnDialogDescription, Icon, ResponseClock],
   host: {
     class:
       'nv-dialog flex max-h-[calc(100dvh-2rem)] w-[min(520px,calc(100vw-2rem))] flex-col rounded-[16px] border border-line bg-surface shadow-xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[92dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-[18px] max-sm:border-x-0 max-sm:border-b-0',
@@ -55,7 +55,7 @@ interface Ctx {
           <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
               <div class="truncate text-base font-semibold">{{ l.client.name }}</div>
-              <div class="text-ink-muted">{{ txt.want(l) }}@if (l.budgetMin || l.budgetMax) { · <span class="tabular">@for (p of parts(txt.budget(l)); track $index) { @if (p.ltr) { <bdi dir="ltr">{{ p.t }}</bdi> } @else { {{ p.t }} } }</span>}</div>
+              <div class="text-ink-muted">{{ txt.want(l) }}@if (l.budgetMin || l.budgetMax) { · <span class="tabular"><nv-bidi [text]="txt.budget(l)" /></span>}</div>
               <div class="mt-1 text-ink-muted">
                 @if (l.holder) {
                   {{ i.t('moveDlg.with') }} <bdi>{{ l.holder.name }}</bdi>@if (l.team) {{{ sep }}<bdi>{{ l.team.name }}</bdi>}
@@ -174,7 +174,6 @@ export class MoveLeadDialogView {
   private readonly listEl = viewChild<ElementRef<HTMLElement>>('list');
   protected readonly reasons = REASONS;
   protected readonly sep = this.txt.sep;
-  protected parts = (t: string) => (this.i.dir === 'rtl' ? ltrParts(t) : [{ t, ltr: false }]);
 
   protected readonly lead = signal<LeadSummary | null>(this.c.lead);
   protected readonly targets = signal<AssignableTarget[] | null>(null);
