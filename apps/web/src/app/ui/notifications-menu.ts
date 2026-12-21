@@ -8,6 +8,7 @@ import { NotificationsStore } from '../core/notifications';
 import { Session } from '../core/session';
 import { Icon, type IconName } from './icons';
 import { BidiText } from './ltr';
+import { MoveLeadDialog, movable } from './move-lead-dialog';
 
 type Look = { icon: IconName; tint: string };
 const LOOK: Record<NotificationItem['type'], Look> = {
@@ -53,7 +54,7 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | nu
     >
       <nv-icon name="bell" />
       @if (store.badge()) {
-        <span aria-hidden="true" class="absolute -end-1.5 -top-1.5 min-w-5 rounded-full bg-urgent px-1 text-center text-xs leading-5 font-semibold text-urgent-ink max-lg:end-0 max-lg:top-0">{{ store.badge() }}</span>
+        <span aria-hidden="true" dir="ltr" class="absolute -end-1.5 -top-1.5 min-w-5 rounded-full bg-urgent px-1 text-center text-xs leading-5 font-semibold text-urgent-ink max-lg:end-0 max-lg:top-0">{{ store.badge() }}</span>
       }
     </button>
 
@@ -92,12 +93,13 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | nu
                 @for (n of list; track n.id) {
                   @let text = words(n);
                   @let look = lookOf(n);
-                  <li>
+                  @let canMove = manager() && movable(n);
+                  <li class="border-b border-line last:border-b-0" [class]="n.readAt ? '' : 'bg-action-soft/45'">
                     <button
                       type="button"
                       data-row
-                      class="flex w-full cursor-pointer items-start gap-3 border-0 border-b border-line px-4 py-3 text-start text-ink last:border-b-0 hover:bg-sunken focus-visible:bg-sunken"
-                      [class]="n.readAt ? 'bg-transparent' : 'bg-action-soft/45'"
+                      class="flex w-full cursor-pointer items-start gap-3 border-0 bg-transparent px-4 py-3 text-start text-ink hover:bg-sunken focus-visible:bg-sunken"
+                      [class.pb-1]="canMove"
                       [attr.aria-label]="(n.readAt ? '' : i.t('notif.unread') + ', ') + text.title + '. ' + text.body + '. ' + i.ago(n.createdAt)"
                       (click)="pick(n)"
                     >
@@ -115,6 +117,11 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | nu
                         <span aria-hidden="true" class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-action"></span>
                       }
                     </button>
+                    @if (canMove) {
+                      <div class="ps-16 pe-4 pb-3">
+                        <button type="button" class="btn btn-move h-9 px-3 text-[13px]" [attr.aria-label]="i.t('common.moveLead') + ': ' + text.title" (click)="move(n)">{{ i.t('common.moveLead') }}</button>
+                      </div>
+                    }
                   </li>
                 }
               </ul>
@@ -151,6 +158,9 @@ export class NotificationsMenu {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly bell = viewChild.required<ElementRef<HTMLButtonElement>>('bell');
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
+  private readonly mover = inject(MoveLeadDialog);
+  protected readonly movable = movable;
+  protected readonly manager = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
   protected readonly open = signal(false);
   protected readonly items = computed(() => this.store.latest());
   protected readonly announce = signal('');
@@ -199,6 +209,14 @@ export class NotificationsMenu {
     if (!link) return;
     this.close(false);
     void this.router.navigate(link, n.leadId && link[0] === '/leads' ? { queryParams: { lead: n.leadId } } : undefined);
+  }
+
+  /** Move straight from the bell: the panel closes, the popup opens, and the alert turns read. */
+  protected move(n: NotificationItem) {
+    if (!n.readAt) void this.store.markRead([n.id]);
+    this.close(false);
+    // The row is gone with the panel, so focus comes back to the bell.
+    void this.mover.open(n.leadId!).then(() => this.bell().nativeElement.focus());
   }
 
   protected seeAll() {

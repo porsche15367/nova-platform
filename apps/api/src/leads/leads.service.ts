@@ -389,7 +389,7 @@ export class LeadsService {
   }
 
   /** Route down the chain or move sideways. Who can do what follows the org chart. */
-  async assign(a: CompanyActor, leadId: string, toUserId: string, reason?: string | null) {
+  async assign(a: CompanyActor, leadId: string, toUserId: string, reason?: string | null, expectHolderId?: string | null) {
     const res = await this.db.transaction(async (tx) => {
       const [lead] = await tx
         .select()
@@ -397,6 +397,7 @@ export class LeadsService {
         .where(and(eq(leads.id, leadId), eq(leads.companyId, a.companyId)))
         .for('update');
       if (!lead || !this.access.canSeeLead(a, lead)) throw new NotFoundException('Lead not found');
+      await this.expectHolder(tx, lead, expectHolderId);
       const target = await this.org.position(a.companyId, toUserId, tx);
       if (!target) throw new BadRequestException('That person is not in this company, or their login is turned off');
       this.assertCanAssign(a, lead, target, toUserId);
@@ -438,7 +439,7 @@ export class LeadsService {
   }
 
   /** Give a Not interested or Not reachable lead to another salesman. */
-  async recycle(a: CompanyActor, leadId: string, toUserId: string, reason?: string | null) {
+  async recycle(a: CompanyActor, leadId: string, toUserId: string, reason?: string | null, expectHolderId?: string | null) {
     const rules = await this.settings.rules(a.companyId);
     if (!hasRole(a, 'CEO', ...rules.recycleRoles)) throw new ForbiddenException('Your role cannot recycle leads');
     const res = await this.db.transaction(async (tx) => {
@@ -448,6 +449,7 @@ export class LeadsService {
         .where(and(eq(leads.id, leadId), eq(leads.companyId, a.companyId)))
         .for('update');
       if (!lead || !this.access.canSeeLead(a, lead)) throw new NotFoundException('Lead not found');
+      await this.expectHolder(tx, lead, expectHolderId);
       if (!RECYCLABLE_STATUSES.includes(lead.status)) {
         throw new BadRequestException('Only Not interested or Not reachable leads can be recycled');
       }
@@ -458,6 +460,20 @@ export class LeadsService {
     });
     await this.afterAssign(res, a.userId);
     return { ok: true };
+  }
+
+  /**
+   * The caller saw the lead with this holder. If it has moved since (another manager got there first),
+   * refuse with 409 and say who has it now, instead of silently moving it again. Undefined skips the check.
+   */
+  private async expectHolder(tx: Tx, lead: { holderUserId: string | null }, expected: string | null | undefined) {
+    if (expected === undefined || lead.holderUserId === expected) return;
+    const [now] = lead.holderUserId ? await tx.select({ name: users.name }).from(users).where(eq(users.id, lead.holderUserId)) : [];
+    throw new ConflictException({
+      code: 'HOLDER_CHANGED',
+      holder: now?.name ?? null,
+      message: now ? `Someone else moved this lead first. It is now with ${now.name}.` : 'Someone else moved this lead first.',
+    });
   }
 
   /** After a hand-off commits: stop the old clock, start the new one, tell the people involved. */
