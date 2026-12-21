@@ -1,10 +1,10 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, inArray, ne, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { DealItem, FinanceStatus } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db } from '../database/db';
-import { attachments, clients, deals, orgUnits, properties, users } from '../database/schema';
+import { attachments, clients, deals, leadEvents, orgUnits, properties, users } from '../database/schema';
 import { hasRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
 import { AccessService } from '../leads/access.service';
@@ -43,6 +43,22 @@ export class DealsService {
           .from(attachments)
           .where(and(eq(attachments.ownerType, 'deal'), inArray(attachments.ownerId, ids)))
       : [];
+    // Units Inventory put back by hand while the deal was live, newest release per deal.
+    const releases = ids.length
+      ? await this.db
+          .select({ dealId: sql<string>`${leadEvents.data}->>'dealId'`, by: users.name, at: leadEvents.createdAt, reason: sql<string>`${leadEvents.data}->>'reason'` })
+          .from(leadEvents)
+          .leftJoin(users, eq(users.id, leadEvents.actorUserId))
+          .where(
+            and(
+              eq(leadEvents.companyId, a.companyId),
+              eq(leadEvents.type, 'UNIT_RELEASED'),
+              inArray(leadEvents.leadId, [...new Set(rows.map((r) => r.d.leadId))]),
+            ),
+          )
+          .orderBy(leadEvents.id)
+      : [];
+    const released = new Map(releases.map((x) => [x.dealId, { by: x.by ?? '', at: x.at.toISOString(), reason: x.reason ?? '' }]));
     return rows.map((r) => ({
       id: r.d.id,
       kind: r.d.kind,
@@ -60,6 +76,7 @@ export class DealsService {
         .sort((x, y) => (x.pageNo ?? 0) - (y.pageNo ?? 0))
         .map((p) => ({ id: p.id, pageNo: p.pageNo ?? 0, fileName: p.fileName })),
       createdAt: r.d.createdAt.toISOString(),
+      unitReleased: released.get(r.d.id) ?? null,
     }));
   }
 

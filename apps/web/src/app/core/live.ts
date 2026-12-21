@@ -237,6 +237,8 @@ export function notificationText(i: I18n, n: NotificationItem): { title: string;
     to: String(d.toName ?? ''),
     kind: d.kind ? i.t(`actions.${d.kind}`) : '',
     by: String(d.by ?? ''),
+    code: String(d.code ?? ''),
+    reason: String(d.reason ?? '').replace(/[.。!?؟]+$/u, ''),
   };
   const fill = (s: string) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
   return { title: fill(pair[0]), body: fill(pair[1]) };
