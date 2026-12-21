@@ -1,20 +1,37 @@
 import { normalizePhone } from '@nova/shared';
 
 /**
- * Phones (and tablets) have the WhatsApp app, which wa.me opens. On a computer wa.me only shows a landing page,
- * so there we open WhatsApp Web's chat directly: it uses the session the person is already signed in with.
+ * Phones and tablets have the WhatsApp app, which wa.me opens. On a computer wa.me only shows a landing page,
+ * so there a chat opens in WhatsApp Web directly, in the session the person is already signed in with.
  */
 export function isPhoneLike(): boolean {
   const nav = navigator as Navigator & { userAgentData?: { mobile?: boolean } };
-  if (nav.userAgentData?.mobile != null) return nav.userAgentData.mobile;
-  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  if (nav.userAgentData?.mobile) return true;
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) return true;
+  // iPadOS reports a Mac; Android tablets report mobile=false. A touch screen with no fine pointer has the app.
+  return navigator.maxTouchPoints > 1 && !matchMedia('(any-pointer: fine)').matches;
 }
 
-/** A link that opens a WhatsApp chat with this number (and optional text), or the share picker when no number. */
+/**
+ * WhatsApp Web allows one active tab, so on a computer every chat opens in the same named tab instead of piling up
+ * new ones. A named target needs the opener kept (noopener would open a fresh tab each time).
+ */
+export const WHATSAPP_WINDOW = 'nova-whatsapp';
+
+/**
+ * A link that opens a WhatsApp chat with this number, or the share picker with text and no number. Sharing without a
+ * number always uses wa.me/?text=, WhatsApp's documented share link, on every device.
+ */
 export function whatsappLink(opts: { phone?: string; text?: string }, phoneLike = isPhoneLike()): string {
   const phone = opts.phone ? normalizePhone(opts.phone) : '';
   const text = opts.text ? encodeURIComponent(opts.text) : '';
-  if (phoneLike) return `https://wa.me/${phone}${text ? `?text=${text}` : ''}`;
-  const q = [phone && `phone=${phone}`, text && `text=${text}`].filter(Boolean).join('&');
-  return `https://web.whatsapp.com/send${q ? `?${q}` : ''}`;
+  if (phoneLike || !phone) return `https://wa.me/${phone}${text ? `?text=${text}` : ''}`;
+  return `https://web.whatsapp.com/send?phone=${phone}${text ? `&text=${text}` : ''}`;
+}
+
+/** Anchor attributes for a WhatsApp chat button: one reused tab and a sign-in hint on computers, a new tab on phones. */
+export function whatsappAnchor(phoneLike = isPhoneLike()) {
+  return phoneLike
+    ? { target: '_blank', rel: 'noopener noreferrer', desktop: false }
+    : { target: WHATSAPP_WINDOW, rel: null, desktop: true };
 }
