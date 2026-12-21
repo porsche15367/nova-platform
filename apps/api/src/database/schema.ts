@@ -110,7 +110,7 @@ export const users = pgTable('users', {
   lockedUntil: timestamp('locked_until', { withTimezone: true }),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   createdAt: createdAt(),
-});
+}, (t) => [index('users_page_idx').on(t.name, t.id)]);
 
 /** A user's role in one company and org unit. The CEO can give one person memberships in two companies. */
 export const memberships = pgTable(
@@ -257,6 +257,12 @@ export const leads = pgTable(
     index('leads_auto_switch_due_idx').on(t.autoSwitchDueAt).where(sql`${t.autoSwitchDueAt} is not null`),
     index('leads_callback_remind_idx').on(t.callbackRemindAt).where(sql`${t.callbackRemindAt} is not null`),
     index('leads_callback_miss_idx').on(t.callbackMissAt).where(sql`${t.callbackMissAt} is not null`),
+    // Keyset paging: one index per list order, matching ORDER BY (NULLS LAST included) and ending with the id.
+    index('leads_page_created_idx').on(t.companyId, t.createdAt.desc(), t.id.desc()),
+    index('leads_page_my_idx').on(t.companyId, t.holderUserId, t.clockDeadline.asc().nullsLast(), t.callbackAt.asc().nullsLast(), t.assignedAt.desc().nullsLast(), t.id.desc()),
+    index('leads_page_mine_idx').on(t.companyId, t.holderUserId, t.clockDeadline.asc().nullsLast(), t.assignedAt.asc().nullsLast(), t.id),
+    index('leads_page_overdue_idx').on(t.companyId, t.clockDeadline.asc().nullsLast(), t.id).where(sql`${t.clockExpiredAt} is not null`),
+    index('leads_page_callbacks_idx').on(t.holderUserId, t.callbackAt.asc().nullsLast(), t.id).where(sql`${t.status} = 'CALL_BACK'`),
   ],
 );
 
@@ -348,7 +354,11 @@ export const deals = pgTable(
     financeStatus: financeStatusEnum('finance_status').notNull().default('SENT_TO_FINANCE'),
     createdAt: createdAt(),
   },
-  (t) => [index('deals_company_idx').on(t.companyId, t.createdAt), index('deals_property_idx').on(t.propertyId)],
+  (t) => [
+    index('deals_company_idx').on(t.companyId, t.createdAt),
+    index('deals_property_idx').on(t.propertyId),
+    index('deals_page_idx').on(t.companyId, t.createdAt.desc(), t.id.desc()),
+  ],
 );
 
 /** Contract pages and other files. The file itself sits in private storage; this row points to it. */
@@ -397,6 +407,7 @@ export const notifications = pgTable(
     index('notifications_user_idx').on(t.userId, t.createdAt),
     // The catch-up after sign-in: this reader's unread urgent alerts.
     index('notifications_urgent_unread_idx').on(t.userId, t.createdAt).where(sql`${t.urgent} and ${t.readAt} is null`),
+    index('notifications_page_idx').on(t.userId, t.companyId, t.createdAt.desc(), t.id.desc()),
   ],
 );
 
@@ -446,7 +457,7 @@ export const developers = pgTable(
     notes: text('notes'),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('developers_company_name_uq').on(t.companyId, sql`lower(${t.name})`)],
+  (t) => [uniqueIndex('developers_company_name_uq').on(t.companyId, sql`lower(${t.name})`), index('developers_page_idx').on(t.companyId, t.name, t.id)],
 );
 
 export const projects = pgTable(
@@ -463,7 +474,7 @@ export const projects = pgTable(
     notes: text('notes'),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('projects_developer_name_uq').on(t.developerId, sql`lower(${t.name})`), index('projects_company_idx').on(t.companyId)],
+  (t) => [uniqueIndex('projects_developer_name_uq').on(t.developerId, sql`lower(${t.name})`), index('projects_company_idx').on(t.companyId), index('projects_page_idx').on(t.developerId, t.name, t.id)],
 );
 
 /** One unit the company can sell. Code is the developer's unit number, unique inside its project. */
@@ -493,5 +504,6 @@ export const properties = pgTable(
   (t) => [
     uniqueIndex('properties_project_code_uq').on(t.projectId, sql`lower(${t.code})`),
     index('properties_company_status_idx').on(t.companyId, t.status),
+    index('properties_page_idx').on(t.projectId, t.code, t.id),
   ],
 );

@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { z } from 'zod';
 import { FINISHINGS, PROPERTY_STATUSES, PROPERTY_TYPES } from '@nova/shared';
 import { ZodPipe } from '../common/zod.pipe';
+import { pageQuery } from '../common/page';
 import { CurrentActor, type CompanyActor } from '../auth/decorators';
 import { InventoryService } from './inventory.service';
 
@@ -42,8 +43,8 @@ export class InventoryController {
   constructor(private readonly inv: InventoryService) {}
 
   @Get('developers')
-  developers(@CurrentActor() a: CompanyActor) {
-    return this.inv.developers(a);
+  developers(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(z.object({ q: z.string().max(80).optional(), ...pageQuery }))) q: { q?: string; limit?: number; cursor?: string }) {
+    return this.inv.developers(a, q);
   }
 
   @Post('developers')
@@ -66,8 +67,12 @@ export class InventoryController {
   }
 
   @Get('projects')
-  projects(@CurrentActor() a: CompanyActor, @Query('developerId') developerId?: string) {
-    return this.inv.projects(a, z.string().uuid().safeParse(developerId).success ? developerId : undefined);
+  projects(
+    @CurrentActor() a: CompanyActor,
+    @Query(new ZodPipe(z.object({ developerId: z.string().uuid().optional(), q: z.string().max(80).optional(), ...pageQuery })))
+    q: { developerId?: string; q?: string; limit?: number; cursor?: string },
+  ) {
+    return this.inv.projects(a, q);
   }
 
   @Post('projects')
@@ -101,10 +106,11 @@ export class InventoryController {
           propertyType: z.enum(PROPERTY_TYPES).optional(),
           q: z.string().max(80).optional(),
           forLead: z.string().uuid().optional(),
+          ...pageQuery,
         }),
       ),
     )
-    f: { developerId?: string; projectId?: string; status?: (typeof PROPERTY_STATUSES)[number]; propertyType?: (typeof PROPERTY_TYPES)[number]; q?: string; forLead?: string },
+    f: { developerId?: string; projectId?: string; status?: (typeof PROPERTY_STATUSES)[number]; propertyType?: (typeof PROPERTY_TYPES)[number]; q?: string; forLead?: string; limit?: number; cursor?: string },
   ) {
     return this.inv.properties(a, f);
   }

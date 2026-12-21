@@ -108,7 +108,7 @@ describe('lead flow', () => {
     await (await as('nadia@nova.test')).get(`/api/leads/${l.id}`).expect(404); // other sales manager
     await (await as('gm@nova.test')).get(`/api/leads/${l.id}`).expect(200);
     const fresh = await (await as('youssef@nova.test')).get('/api/leads?view=mine&kind=FRESH').expect(200);
-    expect(fresh.body).toHaveLength(1);
+    expect(fresh.body.items).toHaveLength(1);
   });
 
   it('stops managers handing leads outside their part of the chart', async () => {
@@ -155,7 +155,7 @@ describe('lead flow', () => {
     const at = new Date(Date.now() + 3600_000).toISOString();
     await (await as('youssef@nova.test')).post(`/api/leads/${l.id}/actions`).send({ action: 'CALL_BACK', callbackAt: at }).expect(201);
     const cb = await (await as('youssef@nova.test')).get('/api/leads?view=callbacks').expect(200);
-    expect(cb.body[0].callbackAt).toBe(at);
+    expect(cb.body.items[0].callbackAt).toBe(at);
   });
 
   it('needs the 5 contract pages for a deal, then sends it to finance', async () => {
@@ -181,9 +181,9 @@ describe('lead flow', () => {
     expect(r.body.dealId).toBeTruthy();
 
     const fin = await (await as('finance@nova.test')).get('/api/deals').expect(200);
-    expect(fin.body).toHaveLength(1);
-    expect(fin.body[0].contractPages).toHaveLength(5);
-    expect(fin.body[0].financeStatus).toBe('SENT_TO_FINANCE');
+    expect(fin.body.items).toHaveLength(1);
+    expect(fin.body.items[0].contractPages).toHaveLength(5);
+    expect(fin.body.items[0].financeStatus).toBe('SENT_TO_FINANCE');
     const link = await (await as('finance@nova.test')).get(`/api/attachments/${ids[0]}/url`).expect(200);
     const file = await request(app.getHttpServer()).get(link.body.url).expect(200);
     expect(file.body.toString()).toContain('page 1');
@@ -340,7 +340,7 @@ describe('people admin', () => {
     expect(r.body.email).toBe('nour@nova.test');
     expect((await login('nour@nova.test', 'first-pass-123')).status).toBe(200);
     const people = await gm.get('/api/org/people').expect(200);
-    const nour = people.body.find((p: { email: string }) => p.email === 'nour@nova.test');
+    const nour = people.body.items.find((p: { email: string }) => p.email === 'nour@nova.test');
     expect(nour).toMatchObject({ isActive: true, openLeads: 0, roles: [{ role: 'SALESMAN', orgUnitId: seed.units.team3 }] });
     await (await as('youssef@nova.test')).get('/api/org/people').expect(403);
   });
@@ -378,12 +378,12 @@ describe('people admin', () => {
 
   it('moves a person between teams, and keeps one leader per team', async () => {
     const gm = await as('gm@nova.test');
-    const people = (await gm.get('/api/org/people').expect(200)).body as Array<{ email: string; roles: Array<{ membershipId: string }> }>;
+    const people = (await gm.get('/api/org/people').expect(200)).body.items as Array<{ email: string; roles: Array<{ membershipId: string }> }>;
     const nour = people.find((p) => p.email === 'nour@nova.test')!;
     const m = nour.roles[0].membershipId;
     await gm.patch(`/api/org/memberships/${m}`).send({ orgUnitId: seed.units.team1, role: 'TEAM_LEADER' }).expect(409);
     const moved = await gm.patch(`/api/org/memberships/${m}`).send({ orgUnitId: seed.units.team1, role: 'SALESMAN' }).expect(200);
-    const after = (await gm.get('/api/org/people').expect(200)).body.find((p: { email: string }) => p.email === 'nour@nova.test');
+    const after = (await gm.get('/api/org/people').expect(200)).body.items.find((p: { email: string }) => p.email === 'nour@nova.test');
     expect(after.roles).toEqual([{ membershipId: moved.body.id, role: 'SALESMAN', orgUnitId: seed.units.team1 }]);
   });
 
@@ -453,7 +453,7 @@ describe('auto-switch tries and missed callbacks', () => {
     expect(await app.get(ClockService).queue.getJob(jobId.callbackMissed(act.id))).toBeTruthy();
     expect(await esc.callbackMissed(id, act.id)).toBe('sent');
     const missed = async (email: string) =>
-      (await (await as(email)).get('/api/notifications?limit=200').expect(200)).body.items.filter(
+      (await (await as(email)).get('/api/notifications?limit=100').expect(200)).body.items.filter(
         (n: { type: string; leadId: string }) => n.type === 'CALLBACK_MISSED' && n.leadId === id,
       ).length;
     for (const email of ['youssef@nova.test', 'mahmoud@nova.test', 'omar@nova.test', 'gm@nova.test']) expect(await missed(email), email).toBe(1);
@@ -467,6 +467,6 @@ describe('auto-switch tries and missed callbacks', () => {
 });
 
 async function idOf(email: string) {
-  const people = (await (await as('gm@nova.test')).get('/api/org/people').expect(200)).body as Array<{ email: string; userId: string }>;
+  const people = (await (await as('gm@nova.test')).get('/api/org/people').expect(200)).body.items as Array<{ email: string; userId: string }>;
   return people.find((p) => p.email === email)!.userId;
 }

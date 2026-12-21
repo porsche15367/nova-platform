@@ -111,6 +111,8 @@ export interface LeadEvent {
 export interface LeadDetail extends LeadSummary {
   /** Only for roles allowed to see history. Salesmen get their own last action only. */
   history: LeadEvent[] | null;
+  /** The newest page of history comes with the lead; pass this to /leads/:id/history for older events. */
+  historyOlder?: string | null;
   lastOwnAction: { action: LeadAction; note: string | null; createdAt: string } | null;
   otherRequests: Array<{ id: string; propertyType: PropertyType | null; status: LeadStatus; holder: PersonRef | null }>;
 }
@@ -310,4 +312,23 @@ export interface ProfileItem {
 export interface ChangePasswordInput {
   currentPassword: string;
   newPassword: string;
+}
+
+/** One page of a list. Pass nextCursor back as `cursor` for the next page; null means this was the last. */
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+/** Deals and Finance: numbered pages over a frozen set (created at or before asOf). */
+export interface DealPage {
+  items: DealItem[];
+  page: number;
+  limit: number;
+  /** Pass back with every page of the same list, so pages don't shift as new deals arrive. */
+  asOf: string;
+  /** Only when asked for (total=true), once per filter change. */
+  total: number | null;
+  /** Deals created after asOf: "N new deals, refresh". */
+  newer: number;
 }

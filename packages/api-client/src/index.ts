@@ -7,11 +7,14 @@ import type {
   CreateLeadInput,
   Dashboard,
   DealItem,
+  DealPage,
   DeveloperInput,
   DeveloperItem,
   DuplicateCheck,
   FinanceStatus,
   LeadDetail,
+  LeadEvent,
+  Page,
   LeadKind,
   LeadStage,
   LeadStatus,
@@ -114,17 +117,19 @@ export function createApiClient(opts: ClientOptions) {
         teamId?: string;
         salesUnitId?: string;
         limit?: number;
-        offset?: number;
+        cursor?: string;
         needsAction?: boolean;
         closed?: boolean;
         open?: boolean;
-      } & MyLeadFilters) => call<LeadSummary[]>('GET', '/leads', undefined, q),
+      } & MyLeadFilters) => call<Page<LeadSummary>>('GET', '/leads', undefined, q),
       counts: (f: MyLeadFilters = {}) => call<MyLeadCounts>('GET', '/leads/counts', undefined, f),
       checkPhone: (phone: string) => call<DuplicateCheck>('GET', '/leads/check-phone', undefined, { phone }),
       create: (input: CreateLeadInput) => call<{ id: string; existingClient: boolean }>('POST', '/leads', input),
       bulk: (rows: CreateLeadInput[]) =>
         call<Array<{ row: number; id?: string; error?: string }>>('POST', '/leads/bulk', { rows }),
       get: (id: string) => call<LeadDetail>('GET', `/leads/${id}`),
+      /** Older history: pass the lead's historyOlder, then each page's nextCursor. Each page is oldest to newest. */
+      history: (id: string, cursor: string) => call<Page<LeadEvent>>('GET', `/leads/${id}/history`, undefined, { cursor }),
       targets: (id: string) => call<AssignableTarget[]>('GET', `/leads/${id}/targets`),
       /** expectHolderId: who held it when the caller looked; the server answers 409 if it has moved since. */
       assign: (id: string, toUserId: string, reason?: string, expectHolderId?: string | null) =>
@@ -142,7 +147,9 @@ export function createApiClient(opts: ClientOptions) {
       url: (id: string) => call<{ url: string }>('GET', `/attachments/${id}/url`),
     },
     deals: {
-      list: (q: { mine?: boolean; status?: FinanceStatus } = {}) => call<DealItem[]>('GET', '/deals', undefined, q),
+      /** Numbered pages: keep asOf from the first page for the rest; ask for total once per filter change. */
+      list: (q: { mine?: boolean; status?: FinanceStatus; page?: number; limit?: number; asOf?: string; total?: boolean } = {}) =>
+        call<DealPage>('GET', '/deals', undefined, q),
       setStatus: (id: string, status: FinanceStatus) => call('PUT', `/deals/${id}/status`, { status }),
     },
     performance: {
@@ -153,23 +160,25 @@ export function createApiClient(opts: ClientOptions) {
         call<Array<PerformanceRow & { deals: Dashboard['deals']; leadsThisMonth: number }>>('GET', '/performance/group'),
     },
     notifications: {
-      list: (q: { unread?: boolean; urgent?: boolean; limit?: number } = {}) =>
-        call<{ items: NotificationItem[] } & NotificationState>('GET', '/notifications', undefined, q),
+      list: (q: { unread?: boolean; urgent?: boolean; type?: string; limit?: number; cursor?: string } = {}) =>
+        call<Page<NotificationItem> & NotificationState>('GET', '/notifications', undefined, q),
       read: (ids: string[] | 'all') => call<{ ok: true } & NotificationState>('POST', '/notifications/read', { ids }),
       /** The bell or the page was opened. */
       seen: () => call<{ ok: true } & NotificationState>('POST', '/notifications/seen'),
     },
     inventory: {
-      developers: () => call<DeveloperItem[]>('GET', '/inventory/developers'),
+      developers: (q: { q?: string; limit?: number; cursor?: string } = {}) => call<Page<DeveloperItem>>('GET', '/inventory/developers', undefined, q),
       createDeveloper: (b: DeveloperInput) => call<{ id: string }>('POST', '/inventory/developers', b),
       updateDeveloper: (id: string, b: Partial<DeveloperInput>) => call('PATCH', `/inventory/developers/${id}`, b),
       deleteDeveloper: (id: string) => call('DELETE', `/inventory/developers/${id}`),
-      projects: (developerId?: string) => call<ProjectItem[]>('GET', '/inventory/projects', undefined, { developerId }),
+      projects: (q: { developerId?: string; q?: string; limit?: number; cursor?: string } = {}) =>
+        call<Page<ProjectItem>>('GET', '/inventory/projects', undefined, q),
       createProject: (b: ProjectInput) => call<{ id: string }>('POST', '/inventory/projects', b),
       updateProject: (id: string, b: Partial<ProjectInput>) => call('PATCH', `/inventory/projects/${id}`, b),
       deleteProject: (id: string) => call('DELETE', `/inventory/projects/${id}`),
-      properties: (q: { developerId?: string; projectId?: string; status?: PropertyStatus; propertyType?: PropertyType; q?: string; forLead?: string } = {}) =>
-        call<PropertyItem[]>('GET', '/inventory/properties', undefined, q),
+      properties: (
+        q: { developerId?: string; projectId?: string; status?: PropertyStatus; propertyType?: PropertyType; q?: string; forLead?: string; limit?: number; cursor?: string } = {},
+      ) => call<Page<PropertyItem>>('GET', '/inventory/properties', undefined, q),
       holder: (id: string) => call<PropertyHolderResult>('GET', `/inventory/properties/${id}/holder`),
       createProperty: (b: PropertyInput) => call<{ id: string }>('POST', '/inventory/properties', b),
       updateProperty: (id: string, b: Partial<PropertyInput> & { releaseLiveDeal?: boolean; releaseReason?: string }) => call('PATCH', `/inventory/properties/${id}`, b),
@@ -195,7 +204,7 @@ export function createApiClient(opts: ClientOptions) {
       createUnit: (b: { parentId: string; kind: OrgUnitKind; name: string }) => call<OrgUnitItem>('POST', '/org/units', b),
       renameUnit: (id: string, name: string) => call<OrgUnitItem>('PATCH', `/org/units/${id}`, { name }),
       deleteUnit: (id: string) => call('DELETE', `/org/units/${id}`),
-      people: () => call<PersonItem[]>('GET', '/org/people'),
+      people: (q: { q?: string; userId?: string; limit?: number; cursor?: string } = {}) => call<Page<PersonItem>>('GET', '/org/people', undefined, q),
       createUser: (b: NewPersonInput) => call<{ id: string; name: string; email: string }>('POST', '/org/users', b),
       updateUser: (id: string, b: { name?: string; email?: string; phone?: string | null }) => call('PATCH', `/org/users/${id}`, b),
       setPassword: (id: string, password: string) => call('POST', `/org/users/${id}/password`, { password }),

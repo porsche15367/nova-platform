@@ -1,0 +1,158 @@
+/**
+ * Server-side paging: cursors are tied to the person, company and filters they were made for, pages never overlap
+ * or skip, bad cursors are a clean 400, and Deals keeps stable numbered pages frozen at asOf.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { resetInfra } from './setup';
+import { createApp } from '../src/main';
+import { seedDemo } from '../src/seed';
+
+let app: INestApplication;
+let seed: Awaited<ReturnType<typeof seedDemo>> & { skipped: false };
+const agents: Record<string, ReturnType<typeof request.agent>> = {};
+const U = (who: string) => seed.users[`${who}@nova.test`];
+
+async function as(who: string) {
+  const email = `${who}@nova.test`;
+  if (!agents[email]) {
+    const ag = request.agent(app.getHttpServer());
+    const r = await ag.post('/api/auth/login').send({ email, password: seed.password });
+    expect(r.status, `login ${email}`).toBe(200);
+    agents[email] = ag;
+  }
+  return agents[email];
+}
+
+const LEADS = 7;
+beforeAll(async () => {
+  await resetInfra();
+  app = await createApp();
+  await app.init();
+  seed = (await seedDemo(app.get((await import('../src/common/tokens')).DB), 'paging-password-123')) as typeof seed;
+  const ops = await as('ops');
+  for (let i = 0; i < LEADS; i++) {
+    const r = await ops
+      .post('/api/leads')
+      .send({ phone: `0109${String(3000000 + i * 53).slice(-7)}`, clientName: `Page ${i}`, source: 'FACEBOOK', propertyType: 'APARTMENT' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    for (const [by, who] of [['ops', 'omar'], ['omar', 'mahmoud'], ['mahmoud', 'youssef']] as const) {
+      await (await as(by)).post(`/api/leads/${r.body.id}/assign`).send({ toUserId: U(who) }).expect(201);
+    }
+  }
+});
+
+afterAll(async () => {
+  await app?.close();
+});
+
+async function walk(who: string, url: string, q: Record<string, string>) {
+  const ag = await as(who);
+  const ids: string[] = [];
+  let cursor: string | undefined;
+  for (let n = 0; n < 50; n++) {
+    const r = await ag.get(url).query({ ...q, ...(cursor ? { cursor } : {}) }).expect(200);
+    ids.push(...r.body.items.map((x: { id: string }) => x.id));
+    cursor = r.body.nextCursor ?? undefined;
+    if (!cursor) break;
+  }
+  return ids;
+}
+
+describe('keyset pages', () => {
+  it('walks every view in pages of 2 with no overlap and nothing missed', async () => {
+    for (const [who, q] of [
+      ['youssef', { view: 'myLeads' }],
+      ['ops', {}],
+      ['omar', { view: 'mine' }],
+    ] as const) {
+      const full = (await (await as(who)).get('/api/leads').query({ ...q, limit: '100' }).expect(200)).body.items.map((x: { id: string }) => x.id);
+      const paged = await walk(who, '/api/leads', { ...q, limit: '2' });
+      expect(new Set(paged).size, `${who} no duplicates`).toBe(paged.length);
+      expect(paged, `${who} same order as one big page`).toEqual(full);
+    }
+  });
+
+  it('defaults to 50 and refuses more than 100', async () => {
+    const y = await as('youssef');
+    await y.get('/api/leads').query({ limit: '101' }).expect(400);
+    await y.get('/api/leads').query({ limit: '0' }).expect(400);
+    const r = await y.get('/api/leads').query({ view: 'myLeads' }).expect(200);
+    expect(r.body.items.length).toBeLessThanOrEqual(50);
+    expect(r.body).toHaveProperty('nextCursor');
+  });
+
+  it('pages notifications without overlap', async () => {
+    const full = (await (await as('youssef')).get('/api/notifications').query({ limit: '100' }).expect(200)).body.items.map((x: { id: string }) => x.id);
+    expect(full.length).toBeGreaterThanOrEqual(LEADS);
+    const paged = await walk('youssef', '/api/notifications', { limit: '3' });
+    expect(paged).toEqual(full);
+  });
+});
+
+describe('bad and foreign cursors', () => {
+  const firstCursor = async () => {
+    const r = await (await as('youssef')).get('/api/leads').query({ view: 'myLeads', limit: '2' }).expect(200);
+    expect(r.body.nextCursor).toBeTruthy();
+    return r.body.nextCursor as string;
+  };
+
+  it('rejects garbage, oversized and tampered cursors with INVALID_CURSOR', async () => {
+    const y = await as('youssef');
+    for (const cursor of ['not-a-cursor', 'eyJ2IjpbXX0', Buffer.from(JSON.stringify({ v: ['x'], f: 'x', extra: 1 })).toString('base64url')]) {
+      const r = await y.get('/api/leads').query({ view: 'myLeads', cursor }).expect(400);
+      expect(r.body.code ?? r.body.message?.code, cursor).toBe('INVALID_CURSOR');
+    }
+    await y.get('/api/leads').query({ view: 'myLeads', cursor: 'a'.repeat(1025) }).expect(400);
+  });
+
+  it('refuses a cursor reused with other filters', async () => {
+    const c = await firstCursor();
+    await (await as('youssef')).get('/api/leads').query({ view: 'myLeads', open: 'true', limit: '2', cursor: c }).expect(400);
+  });
+
+  it("refuses another person's cursor", async () => {
+    const c = await firstCursor();
+    await (await as('mona')).get('/api/leads').query({ view: 'myLeads', limit: '2', cursor: c }).expect(400);
+  });
+
+  it('refuses a cursor from another company', async () => {
+    const ceo = await as('ceo');
+    const r = await ceo.get('/api/leads').query({ limit: '2' }).expect(200);
+    expect(r.body.nextCursor).toBeTruthy();
+    await ceo.put('/api/auth/company').send({ companyId: seed.otherCompanyId }).expect(200);
+    try {
+      await ceo.get('/api/leads').query({ limit: '2', cursor: r.body.nextCursor }).expect(400);
+      expect((await ceo.get('/api/leads').query({ limit: '100' }).expect(200)).body.items).toHaveLength(0);
+    } finally {
+      await ceo.put('/api/auth/company').send({ companyId: seed.companyId }).expect(200);
+    }
+  });
+});
+
+describe('Deals: numbered pages frozen at asOf', () => {
+  it('returns page, limit, asOf and a total only when asked', async () => {
+    const f = await as('finance');
+    const a = (await f.get('/api/deals').expect(200)).body;
+    expect(a).toMatchObject({ page: 1, limit: 50, total: null });
+    expect(Date.parse(a.asOf)).not.toBeNaN();
+    const b = (await f.get('/api/deals').query({ total: 'true', asOf: a.asOf }).expect(200)).body;
+    expect(typeof b.total).toBe('number');
+  });
+
+  it('hides deals made after asOf and counts them as newer', async () => {
+    const f = await as('finance');
+    const now = (await f.get('/api/deals').query({ total: 'true' }).expect(200)).body;
+    const past = (await f.get('/api/deals').query({ total: 'true', asOf: '2000-01-01T00:00:00.000Z' }).expect(200)).body;
+    expect(past.items).toHaveLength(0);
+    expect(past.total).toBe(0);
+    expect(past.newer).toBe(now.total);
+  });
+
+  it('refuses pages past 10,000 rows', async () => {
+    const r = await (await as('finance')).get('/api/deals').query({ page: '101', limit: '100' }).expect(400);
+    expect(r.body.code ?? r.body.message?.code).toBe('PAGE_TOO_FAR');
+    await (await as('finance')).get('/api/deals').query({ page: '100', limit: '100' }).expect(200);
+  });
+});

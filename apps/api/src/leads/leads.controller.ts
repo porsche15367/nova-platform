@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestj
 import { z } from 'zod';
 import { ASSIGNED_WINDOWS, LEAD_ACTIONS, LEAD_KINDS, LEAD_SOURCES, LEAD_STAGES, LEAD_STATUSES, PROPERTY_TYPES } from '@nova/shared';
 import { ZodPipe } from '../common/zod.pipe';
+import { pageQuery } from '../common/page';
 import { CurrentActor, type CompanyActor } from '../auth/decorators';
 import { LeadsService } from './leads.service';
 
@@ -33,8 +34,7 @@ const listSchema = z.object({
   q: z.string().max(60).optional(),
   teamId: z.string().uuid().optional(),
   salesUnitId: z.string().uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(500).optional(),
-  offset: z.coerce.number().int().min(0).optional(),
+  ...pageQuery,
   needsAction: flag,
   closed: flag,
   open: flag,
@@ -81,6 +81,16 @@ export class LeadsController {
   @Get()
   list(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(listSchema)) q: z.infer<typeof listSchema>) {
     return this.leads.list(a, q);
+  }
+
+  /** Older history for a lead, newest pages first (the lead itself carries the newest page). */
+  @Get(':id/history')
+  history(
+    @CurrentActor() a: CompanyActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodPipe(z.object(pageQuery))) q: { limit?: number; cursor?: string },
+  ) {
+    return this.leads.historyPage(a, id, q);
   }
 
   @Get('counts')

@@ -1,19 +1,29 @@
 import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { ZodPipe } from '../common/zod.pipe';
+import { pageQuery } from '../common/page';
 import { CurrentActor, type CompanyActor } from '../auth/decorators';
 import { NotificationsService } from './notifications.service';
+
+const listSchema = z.object({
+  unread: z.enum(['true', 'false']).optional(),
+  urgent: z.enum(['true', 'false']).optional(),
+  type: z.string().regex(/^[A-Z_]{2,40}$/).optional(),
+  ...pageQuery,
+});
 
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly n: NotificationsService) {}
 
   @Get()
-  list(@CurrentActor() a: CompanyActor, @Query('unread') unread?: string, @Query('urgent') urgent?: string, @Query('limit') limit?: string) {
+  list(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(listSchema)) q: z.infer<typeof listSchema>) {
     return this.n.list(a.userId, a.companyId, {
-      unreadOnly: unread === 'true',
-      urgentOnly: urgent === 'true',
-      limit: limit ? Number(limit) : undefined,
+      unreadOnly: q.unread === 'true',
+      urgentOnly: q.urgent === 'true',
+      type: q.type,
+      limit: q.limit,
+      cursor: q.cursor,
     });
   }
 

@@ -78,7 +78,7 @@ async function expireNow(id: string) {
 }
 
 async function alertsFor(who: string, id: string, type = 'CLOCK_EXPIRED') {
-  const n = await (await as(who)).get('/api/notifications?limit=200').expect(200);
+  const n = await (await as(who)).get('/api/notifications?limit=100').expect(200);
   return n.body.items.filter((x: { type: string; leadId: string }) => x.type === type && x.leadId === id);
 }
 
@@ -346,7 +346,7 @@ describe('3. Salesman actions', () => {
 
     for (const who of ['finance', 'mahmoud', 'omar']) expect((await alertsFor(who, id, 'DEAL_CREATED')).length, who).toBe(1);
     const fin = await (await as('finance')).get('/api/deals').expect(200);
-    const d = fin.body.find((x: { id: string }) => x.id === r.body.dealId);
+    const d = fin.body.items.find((x: { id: string }) => x.id === r.body.dealId);
     expect(d).toMatchObject({ financeStatus: 'SENT_TO_FINANCE', kind: 'RESERVATION' });
     expect(d.contractPages).toHaveLength(5);
     await (await as('finance')).get(`/api/attachments/${five[0]}/url`).expect(200);
@@ -358,13 +358,13 @@ describe('3. Salesman actions', () => {
     const dev = (await ops.post('/api/inventory/developers').send({ name: 'Deal Dev' }).expect(201)).body.id;
     const proj = (await ops.post('/api/inventory/projects').send({ developerId: dev, name: 'Deal Project' }).expect(201)).body.id;
     const unit = (await ops.post('/api/inventory/properties').send({ projectId: proj, code: 'D-1', propertyType: 'APARTMENT', price: 4_000_000 }).expect(201)).body.id;
-    const status = async () => (await ops.get(`/api/inventory/properties?projectId=${proj}`)).body[0].status;
+    const status = async () => (await ops.get(`/api/inventory/properties?projectId=${proj}`)).body.items[0].status;
     const y = await as('youssef');
     const [a, b] = [await newLead(), await newLead()];
     await routeDown(a);
     await routeDown(b);
     // The unit list a salesman picks from.
-    expect((await y.get(`/api/inventory/properties?forLead=${a}&projectId=${proj}`).expect(200)).body).toHaveLength(1);
+    expect((await y.get(`/api/inventory/properties?forLead=${a}&projectId=${proj}`).expect(200)).body.items).toHaveLength(1);
 
     const res = await y
       .post(`/api/leads/${a}/actions`)
@@ -372,11 +372,11 @@ describe('3. Salesman actions', () => {
       .expect(201);
     expect(await status()).toBe('RESERVED');
     const fin = await as('finance');
-    const deal = (await fin.get('/api/deals').expect(200)).body.find((x: { id: string }) => x.id === res.body.dealId);
+    const deal = (await fin.get('/api/deals').expect(200)).body.items.find((x: { id: string }) => x.id === res.body.dealId);
     expect(deal).toMatchObject({ unit: 'D-1', project: 'Deal Project', developer: 'Deal Dev' });
 
     // Another client can't take it, and it's gone from their list.
-    expect((await y.get(`/api/inventory/properties?forLead=${b}&projectId=${proj}`)).body).toHaveLength(0);
+    expect((await y.get(`/api/inventory/properties?forLead=${b}&projectId=${proj}`)).body.items).toHaveLength(0);
     const taken = await y
       .post(`/api/leads/${b}/actions`)
       .send({ action: 'RESERVATION', deal: { propertyId: unit, value: 4_000_000 }, contractAttachmentIds: await uploadPages('youssef') });
@@ -738,8 +738,8 @@ describe('7. History and visibility', () => {
   });
 
   it('VS-03/04 a salesman lists only leads they hold and cannot open others', async () => {
-    const r = await (await as('youssef')).get('/api/leads?limit=500').expect(200);
-    expect(r.body.every((l: { holder: { id: string } | null }) => l.holder?.id === U('youssef'))).toBe(true);
+    const r = await (await as('youssef')).get('/api/leads?limit=100').expect(200);
+    expect(r.body.items.every((l: { holder: { id: string } | null }) => l.holder?.id === U('youssef'))).toBe(true);
     await (await as('mona')).get(`/api/leads/${id}`).expect(404);
     await (await as('karim')).get(`/api/leads/${id}`).expect(404);
   });
@@ -748,10 +748,10 @@ describe('7. History and visibility', () => {
     await (await as('hady')).get(`/api/leads/${id}`).expect(404);
     await (await as('tarek')).get(`/api/leads/${id}`).expect(404);
     await (await as('nadia')).get(`/api/leads/${id}`).expect(404);
-    const hady = await (await as('hady')).get('/api/leads?view=all&limit=500').expect(200);
-    expect(hady.body.every((l: { team: { id: string } | null }) => l.team?.id === seed.units.team1)).toBe(true);
-    const nadia = await (await as('nadia')).get('/api/leads?view=all&limit=500').expect(200);
-    expect(nadia.body.every((l: { salesManager: { id: string } | null }) => l.salesManager?.id === U('nadia'))).toBe(true);
+    const hady = await (await as('hady')).get('/api/leads?view=all&limit=100').expect(200);
+    expect(hady.body.items.every((l: { team: { id: string } | null }) => l.team?.id === seed.units.team1)).toBe(true);
+    const nadia = await (await as('nadia')).get('/api/leads?view=all&limit=100').expect(200);
+    expect(nadia.body.items.every((l: { salesManager: { id: string } | null }) => l.salesManager?.id === U('nadia'))).toBe(true);
   });
 
   it('VS-06 GM in the second company sees none of the first company’s leads', async () => {
@@ -763,18 +763,18 @@ describe('7. History and visibility', () => {
     expect([200, 201]).toContain(sw.status);
     await gm.get(`/api/leads/${id}`).expect(404);
     const list = await gm.get('/api/leads?view=all').expect(200);
-    expect(list.body).toHaveLength(0);
+    expect(list.body.items).toHaveLength(0);
   });
 
   it('VS-07 Finance sees no leads and no history', async () => {
     const f = await as('finance');
     await f.get(`/api/leads/${id}`).expect(404);
-    expect((await f.get('/api/leads?view=all').expect(200)).body).toHaveLength(0);
+    expect((await f.get('/api/leads?view=all').expect(200)).body.items).toHaveLength(0);
   });
 
   it('VS-08 deals: salesman only their own', async () => {
     const r = await (await as('karim')).get('/api/deals').expect(200);
-    expect(r.body.every((d: { salesman: { id: string } }) => d.salesman.id === U('karim'))).toBe(true);
+    expect(r.body.items.every((d: { salesman: { id: string } }) => d.salesman.id === U('karim'))).toBe(true);
   });
 
   it('VS-09 dashboards follow the chart', async () => {

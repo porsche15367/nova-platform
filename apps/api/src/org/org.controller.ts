@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import { z } from 'zod';
 import { ORG_UNIT_KINDS, ROLES } from '@nova/shared';
 import { ZodPipe } from '../common/zod.pipe';
+import { pageQuery } from '../common/page';
 import { CurrentActor, NoCompanyNeeded, Roles, type CompanyActor } from '../auth/decorators';
 import type { Actor } from '../auth/actor';
 import { OrgService } from './org.service';
@@ -76,8 +77,12 @@ export class OrgController {
 
   @Roles('CEO', 'GM', 'ADMIN')
   @Get('people')
-  people(@CurrentActor() actor: CompanyActor) {
-    return this.org.people(actor.companyId);
+  people(
+    @CurrentActor() actor: CompanyActor,
+    @Query(new ZodPipe(z.object({ q: z.string().max(80).optional(), userId: z.string().uuid().optional(), ...pageQuery })))
+    q: { q?: string; userId?: string; limit?: number; cursor?: string },
+  ) {
+    return this.org.people(actor.companyId, q);
   }
 
   @Roles('CEO', 'GM', 'ADMIN')
