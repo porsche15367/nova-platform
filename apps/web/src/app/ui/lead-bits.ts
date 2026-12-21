@@ -7,11 +7,13 @@ import { Icon } from './icons';
 @Injectable({ providedIn: 'root' })
 export class LeadText {
   private i = inject(I18n);
+  /** The list comma in the reader's language: "، " in Arabic. */
+  readonly sep = this.i.dir === 'rtl' ? '، ' : ', ';
   want(l: Pick<LeadSummary, 'propertyType' | 'rooms' | 'project'>) {
     const parts = [l.propertyType ? this.i.t(`types.${l.propertyType}`) : this.i.t('common.request')];
     if (l.rooms) parts.push(`${l.rooms} ${this.i.t('intake.rooms').toLowerCase()}`);
     if (l.project) parts.push(l.project);
-    return parts.join(', ');
+    return parts.join(this.sep);
   }
   budget(l: Pick<LeadSummary, 'budgetMin' | 'budgetMax'>) {
     if (!l.budgetMin && !l.budgetMax) return '—';

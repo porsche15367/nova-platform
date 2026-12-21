@@ -55,7 +55,7 @@ interface Ctx {
           <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
               <div class="truncate text-base font-semibold">{{ l.client.name }}</div>
-              <div class="text-ink-muted">{{ txt.want(l) }} · <span class="tabular">@for (p of parts(txt.budget(l)); track $index) { @if (p.ltr) { <bdi dir="ltr">{{ p.t }}</bdi> } @else { {{ p.t }} } }</span></div>
+              <div class="text-ink-muted">{{ txt.want(l) }}@if (l.budgetMin || l.budgetMax) { · <span class="tabular">@for (p of parts(txt.budget(l)); track $index) { @if (p.ltr) { <bdi dir="ltr">{{ p.t }}</bdi> } @else { {{ p.t }} } }</span>}</div>
               <div class="mt-1 text-ink-muted">
                 @if (l.holder) {
                   {{ i.t('moveDlg.with') }} <bdi>{{ l.holder.name }}</bdi>@if (l.team) {{{ sep }}<bdi>{{ l.team.name }}</bdi>}
@@ -128,7 +128,7 @@ interface Ctx {
           <label for="nv-move-reason" class="text-sm font-semibold">
             {{ i.t('common.reason') }}@if (c.mode === 'recycle') { <span class="font-normal text-ink-muted"> ({{ i.t('moveDlg.optional') }})</span> }
           </label>
-          <div class="nv-chips flex gap-2 overflow-x-auto sm:flex-wrap">
+          <div class="flex flex-wrap gap-2">
             @for (r of reasons; track r) {
               <button type="button" class="h-9 shrink-0 cursor-pointer rounded-full border border-line-strong bg-surface px-3 text-[13px] font-medium text-ink hover:bg-sunken" (click)="pickReason(r)">
                 {{ i.t('moveDlg.reasons.' + r) }}
@@ -148,20 +148,20 @@ interface Ctx {
         </div>
       }
 
-      @if (what(); as w) {
-        <p class="m-0 rounded-[10px] bg-action-soft px-3 py-2 text-sm text-ink" aria-live="polite">{{ w }}</p>
-      }
       @if (error(); as e) {
         <p role="alert" class="m-0 rounded-[10px] bg-urgent-soft px-3 py-2 text-sm text-urgent">{{ e }}</p>
       }
     </div>
 
-    <footer class="flex justify-end gap-2 border-t border-line px-6 py-3 max-sm:px-4 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <footer class="flex flex-col gap-3 border-t border-line px-6 py-3 max-sm:px-4 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <p class="m-0 rounded-[10px] bg-action-soft px-3 py-2 text-sm text-ink" [class.hidden]="!what()" aria-live="polite">{{ what() ?? '' }}</p>
+      <div class="flex justify-end gap-2">
       <button type="button" class="btn btn-secondary" (click)="c.close()">{{ i.t('common.cancel') }}</button>
-      <button type="button" class="btn" [class]="c.mode === 'assign' ? 'btn-primary' : 'btn-move'" [disabled]="!ready() || busy()" [attr.aria-busy]="busy()" (click)="save()">
+      <button type="button" class="btn" [class]="c.mode === 'assign' ? 'btn-primary' : 'btn-move-solid'" [disabled]="!ready() || busy()" [attr.aria-busy]="busy()" (click)="save()">
         @if (busy()) { <span aria-hidden="true" class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"></span> }
         {{ i.t('moveDlg.go.' + c.mode) }}
       </button>
+      </div>
     </footer>
   `,
 })
@@ -173,7 +173,7 @@ export class MoveLeadDialogView {
   private readonly flash = inject(Flash);
   private readonly listEl = viewChild<ElementRef<HTMLElement>>('list');
   protected readonly reasons = REASONS;
-  protected readonly sep = this.i.dir === 'rtl' ? '، ' : ', ';
+  protected readonly sep = this.txt.sep;
   protected parts = (t: string) => (this.i.dir === 'rtl' ? ltrParts(t) : [{ t, ltr: false }]);
 
   protected readonly lead = signal<LeadSummary | null>(this.c.lead);
@@ -266,8 +266,9 @@ export class MoveLeadDialogView {
       this.c.close('moved');
     } catch (e) {
       // Someone else moved it first, or the person was turned off: say so here and refresh the choices.
-      // A 404 or 403 here means the lead left this manager's reach in the meantime, usually moved by someone else.
-      const gone = e instanceof ApiError && (e.status === 404 || e.status === 403);
+      // A 404 means the lead left this manager's reach in the meantime, usually moved by someone else.
+      // A 403 is a permission answer (e.g. that person can't take it): show it as the server says.
+      const gone = e instanceof ApiError && e.status === 404;
       this.error.set(gone ? this.i.t('moveDlg.gone') : errorMessage(e));
       this.registry.invalidate('leads', 'lead', 'dashboard', 'notifications');
       if (!gone) void this.loadTargets();
