@@ -126,7 +126,9 @@ export const en = {
     done: { move: 'Moved to {name}', assign: 'Sent to {name}' },
     movedTo: 'Someone else moved this lead first. It’s now with {name}. Check it and choose again.',
     gone: 'Someone else moved this lead first, so it’s no longer yours to move. The list has been refreshed.',
-    useRecycle: 'This lead is Not interested or Not reachable, so it can’t be moved. Recycle it instead: it goes to a salesman as New.',
+    useRecycle: 'This lead is {status}, so it can’t be moved. Recycle it instead: it goes to a salesman as New.',
+    recycleTo: 'Recycle to',
+    recycleReasons: { fresh: 'Try with someone new', ready: 'Client may be ready now', number: 'Number corrected' },
   },
   notif: {
     title: 'Notifications', bellNew: 'Notifications, {n} new', markAll: 'Mark all as read', seeAll: 'See all notifications',
@@ -379,7 +381,9 @@ export const ar: Dict = {
     done: { move: 'نُقل إلى {name}', assign: 'أُرسل إلى {name}' },
     movedTo: 'نقل شخص آخر هذا العميل أولًا، وهو الآن مع {name}. راجعه واختر من جديد.',
     gone: 'نقل شخص آخر هذا العميل أولًا، فلم يعد بإمكانك نقله. تم تحديث القائمة.',
-    useRecycle: 'هذا العميل غير مهتم أو لا يمكن الوصول إليه، لذا لا يمكن نقله. أعد توزيعه بدلًا من ذلك: يذهب إلى مندوب كعميل جديد.',
+    useRecycle: 'حالة هذا العميل «{status}»، لذا لا يمكن نقله. أعد توزيعه بدلًا من ذلك: يذهب إلى مندوب كعميل جديد.',
+    recycleTo: 'أعد التوزيع إلى',
+    recycleReasons: { fresh: 'تجربة مع شخص جديد', ready: 'قد يكون العميل جاهزًا الآن', number: 'تم تصحيح الرقم' },
   },
   notif: {
     title: 'الإشعارات', bellNew: 'الإشعارات، {n} جديدة', markAll: 'تعليم الكل كمقروء', seeAll: 'عرض كل الإشعارات',

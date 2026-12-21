@@ -108,6 +108,7 @@ export class NotificationsService implements OnModuleDestroy {
         n: notifications,
         // Still urgent only while the reader works the lead; once it has moved on, it's history.
         stillWorks: sql<boolean>`coalesce(${userId}::uuid in (${leads.holderUserId}, ${leads.teamLeaderId}, ${leads.salesManagerId}), false)`,
+        leadStatus: leads.status,
       })
       .from(notifications)
       .leftJoin(leads, eq(leads.id, notifications.leadId))
@@ -123,7 +124,7 @@ export class NotificationsService implements OnModuleDestroy {
       )
       .orderBy(...ks.orderBy)
       .limit(ks.limit);
-    return { ...ks.page(rows, (r) => toItem(r.n, r.stillWorks)), ...(await this.state(userId, companyId)) };
+    return { ...ks.page(rows, (r) => ({ ...toItem(r.n, r.stillWorks), leadStatus: r.leadStatus })), ...(await this.state(userId, companyId)) };
   }
 
   /**

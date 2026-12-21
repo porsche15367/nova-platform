@@ -168,6 +168,8 @@ export interface NotificationItem {
   title: string;
   body: string;
   leadId: string | null;
+  /** The lead's status now (lists only; live events leave it out), so a row can offer Recycle instead of Move. */
+  leadStatus?: LeadStatus | null;
   data: Record<string, unknown>;
   /** Needs action now, and this reader works the lead (salesman, team leader or sales manager): ring and pop up. */
   urgent: boolean;
