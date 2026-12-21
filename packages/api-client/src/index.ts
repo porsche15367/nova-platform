@@ -10,6 +10,7 @@ import type {
   DealPage,
   DeveloperInput,
   DeveloperItem,
+  InventorySummary,
   DuplicateCheck,
   FinanceStatus,
   LeadDetail,
