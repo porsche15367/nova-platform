@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { resolveRules, type CompanyRules, type Target } from '@nova/shared';
 import { DB } from '../common/tokens';
+import { STRUCTURE_MAX, warnIfCapped } from '../common/page';
 import type { Db, DbOrTx } from '../database/db';
 import { companySettings, personalTargets, users } from '../database/schema';
 
@@ -26,7 +27,7 @@ export class SettingsService {
   }
 
   async personalTargets(companyId: string) {
-    return this.db
+    const rows = await this.db
       .select({
         id: personalTargets.id,
         userId: personalTargets.userId,
@@ -37,7 +38,10 @@ export class SettingsService {
       })
       .from(personalTargets)
       .innerJoin(users, eq(users.id, personalTargets.userId))
-      .where(eq(personalTargets.companyId, companyId));
+      .where(eq(personalTargets.companyId, companyId))
+      .orderBy(asc(users.name), asc(personalTargets.id))
+      .limit(STRUCTURE_MAX); // one row per person with a personal target: bounded by headcount
+    return warnIfCapped(rows, 'personal targets');
   }
 
   async setPersonalTarget(companyId: string, input: { userId: string; interestedPerDay: number; meetingsPerWeek: number; reason?: string | null }) {

@@ -5,6 +5,7 @@ import {
   LIVE_DEAL_CONFLICT,
   type DeveloperInput,
   type DeveloperItem,
+  type InventorySummary,
   type ProjectInput,
   type ProjectItem,
   type PropertyInput,
@@ -12,8 +13,10 @@ import {
   type PropertyItem,
   type PropertyStatus,
   type PropertyType,
+  type Page,
 } from '@nova/shared';
 import { DB } from '../common/tokens';
+import { keyset, type Key } from '../common/page';
 import type { Db } from '../database/db';
 import { clients, deals, developers, leads, projects, properties, users } from '../database/schema';
 import { hasRole } from '../auth/actor';
@@ -43,6 +46,44 @@ function isDuplicate(e: unknown) {
  * The company's stock: developers, their projects, and the properties in each project.
  * Everyone in the company can look; Operations and management keep it up to date.
  */
+/** A contains-match pattern; % and _ typed by the user are dropped. */
+const likeOf = (q: string) => `%${q.trim().replace(/[%_]/g, '')}%`;
+const DEV_KEYS: Key[] = [
+  { col: developers.name, dir: 'asc', cast: 'text' },
+  { col: developers.id, dir: 'asc', cast: 'uuid' },
+];
+const PROJECT_KEYS: Key[] = [
+  { col: developers.name, dir: 'asc', cast: 'text' },
+  { col: projects.name, dir: 'asc', cast: 'text' },
+  { col: projects.id, dir: 'asc', cast: 'uuid' },
+];
+const PROPERTY_KEYS: Key[] = [
+  { col: developers.name, dir: 'asc', cast: 'text' },
+  { col: projects.name, dir: 'asc', cast: 'text' },
+  { col: properties.code, dir: 'asc', cast: 'text' },
+  { col: properties.id, dir: 'asc', cast: 'uuid' },
+];
+
+const PROPERTY_COLUMNS = {
+  id: properties.id,
+  projectId: properties.projectId,
+  projectName: projects.name,
+  developerId: projects.developerId,
+  developerName: developers.name,
+  code: properties.code,
+  propertyType: properties.propertyType,
+  building: properties.building,
+  floor: properties.floor,
+  areaSqm: properties.areaSqm,
+  rooms: properties.rooms,
+  bathrooms: properties.bathrooms,
+  finishing: properties.finishing,
+  price: properties.price,
+  status: properties.status,
+  notes: properties.notes,
+  updatedAt: properties.updatedAt,
+};
+
 @Injectable()
 export class InventoryService {
   constructor(
@@ -65,11 +106,33 @@ export class InventoryService {
     }
   }
 
+  // ---------- summary ----------
+
+  /** The Inventory header: how many developers, projects and units the company has, by status. */
+  async summary(a: CompanyActor): Promise<InventorySummary> {
+    const [d] = await this.db.select({ n: count() }).from(developers).where(eq(developers.companyId, a.companyId));
+    const [p] = await this.db.select({ n: count() }).from(projects).where(eq(projects.companyId, a.companyId));
+    const [u] = await this.db
+      .select({
+        properties: sql<number>`count(*)::int`,
+        available: sql<number>`(count(*) filter (where ${properties.status} = 'AVAILABLE'))::int`,
+        reserved: sql<number>`(count(*) filter (where ${properties.status} = 'RESERVED'))::int`,
+        sold: sql<number>`(count(*) filter (where ${properties.status} = 'SOLD'))::int`,
+      })
+      .from(properties)
+      .innerJoin(projects, eq(projects.id, properties.projectId))
+      .where(eq(projects.companyId, a.companyId));
+    return { developers: d?.n ?? 0, projects: p?.n ?? 0, properties: u?.properties ?? 0, available: u?.available ?? 0, reserved: u?.reserved ?? 0, sold: u?.sold ?? 0 };
+  }
+
   // ---------- developers ----------
 
-  async developers(a: CompanyActor): Promise<DeveloperItem[]> {
+  /** Developers by name, a page at a time; q matches the name. */
+  async developers(a: CompanyActor, f: { q?: string; limit?: number; cursor?: string } = {}): Promise<Page<DeveloperItem>> {
+    const ks = keyset(DEV_KEYS, f, { c: a.companyId, q: f.q?.trim() });
     const rows = await this.db
       .select({
+        ...ks.select,
         id: developers.id,
         name: developers.name,
         notes: developers.notes,
@@ -82,10 +145,11 @@ export class InventoryService {
       .from(developers)
       .leftJoin(projects, eq(projects.developerId, developers.id))
       .leftJoin(properties, eq(properties.projectId, projects.id))
-      .where(eq(developers.companyId, a.companyId))
+      .where(and(eq(developers.companyId, a.companyId), f.q?.trim() ? ilike(developers.name, likeOf(f.q)) : undefined, ks.where))
       .groupBy(developers.id)
-      .orderBy(asc(developers.name));
-    return rows;
+      .orderBy(...ks.orderBy)
+      .limit(ks.limit);
+    return ks.page(rows, (d) => d);
   }
 
   async createDeveloper(a: CompanyActor, input: DeveloperInput) {
@@ -133,11 +197,20 @@ export class InventoryService {
 
   // ---------- projects ----------
 
-  async projects(a: CompanyActor, developerId?: string): Promise<ProjectItem[]> {
-    const where = [eq(projects.companyId, a.companyId)];
-    if (developerId) where.push(eq(projects.developerId, developerId));
-    return this.db
+  /** Projects by developer then name, a page at a time; q matches the project or developer name. */
+  async projects(
+    a: CompanyActor,
+    f: { developerId?: string; id?: string; q?: string; limit?: number; cursor?: string } = {},
+  ): Promise<Page<ProjectItem>> {
+    const ks = keyset(PROJECT_KEYS, f, { c: a.companyId, d: f.developerId, id: f.id, q: f.q?.trim() });
+    const where: (SQL | undefined)[] = [eq(projects.companyId, a.companyId)];
+    if (f.developerId) where.push(eq(projects.developerId, f.developerId));
+    if (f.id) where.push(eq(projects.id, f.id));
+    if (f.q?.trim()) where.push(or(ilike(projects.name, likeOf(f.q)), ilike(developers.name, likeOf(f.q))));
+    where.push(ks.where);
+    const rows = await this.db
       .select({
+        ...ks.select,
         id: projects.id,
         developerId: projects.developerId,
         developerName: developers.name,
@@ -156,7 +229,9 @@ export class InventoryService {
       .leftJoin(properties, eq(properties.projectId, projects.id))
       .where(and(...where))
       .groupBy(projects.id, developers.name)
-      .orderBy(asc(developers.name), asc(projects.name));
+      .orderBy(...ks.orderBy)
+      .limit(ks.limit);
+    return ks.page(rows, (p) => p);
   }
 
   private async ownDeveloper(a: CompanyActor, id: string) {
@@ -222,7 +297,38 @@ export class InventoryService {
 
   // ---------- properties ----------
 
-  async properties(a: CompanyActor, f: PropertyFilter): Promise<PropertyItem[]> {
+  /** Units by developer, project and code, a page at a time. */
+  async properties(a: CompanyActor, f: PropertyFilter & { limit?: number; cursor?: string }): Promise<Page<PropertyItem>> {
+    const { limit, cursor, ...filters } = f;
+    const ks = keyset(PROPERTY_KEYS, { limit, cursor }, { ...filters, c: a.companyId });
+    const where = this.propertyWhere(a, f);
+    if (ks.where) where.push(ks.where);
+    const rows = await this.db
+      .select({
+        ...ks.select,
+        ...PROPERTY_COLUMNS,
+      })
+      .from(properties)
+      .innerJoin(projects, eq(projects.id, properties.projectId))
+      .innerJoin(developers, eq(developers.id, projects.developerId))
+      .where(and(...where))
+      .orderBy(...ks.orderBy)
+      .limit(ks.limit);
+    return ks.page(rows, (r) => ({ ...r, updatedAt: r.updatedAt.toISOString() }));
+  }
+
+  /** How many units match these filters, for "Showing 100 of 840" in the deal unit picker. */
+  async propertiesCount(a: CompanyActor, f: PropertyFilter): Promise<{ total: number }> {
+    const [r] = await this.db
+      .select({ n: count() })
+      .from(properties)
+      .innerJoin(projects, eq(projects.id, properties.projectId))
+      .innerJoin(developers, eq(developers.id, projects.developerId))
+      .where(and(...this.propertyWhere(a, f)));
+    return { total: r?.n ?? 0 };
+  }
+
+  private propertyWhere(a: CompanyActor, f: PropertyFilter): SQL[] {
     const where: SQL[] = [eq(properties.companyId, a.companyId)];
     if (f.projectId) where.push(eq(properties.projectId, f.projectId));
     if (f.developerId) where.push(eq(projects.developerId, f.developerId));
@@ -244,36 +350,10 @@ export class InventoryService {
     }
     if (f.propertyType) where.push(eq(properties.propertyType, f.propertyType));
     if (f.q?.trim()) {
-      const like = `%${f.q.trim().replace(/[%_]/g, '')}%`;
+      const like = likeOf(f.q);
       where.push(or(ilike(properties.code, like), ilike(projects.name, like), ilike(developers.name, like), ilike(properties.building, like))!);
     }
-    const rows = await this.db
-      .select({
-        id: properties.id,
-        projectId: properties.projectId,
-        projectName: projects.name,
-        developerId: projects.developerId,
-        developerName: developers.name,
-        code: properties.code,
-        propertyType: properties.propertyType,
-        building: properties.building,
-        floor: properties.floor,
-        areaSqm: properties.areaSqm,
-        rooms: properties.rooms,
-        bathrooms: properties.bathrooms,
-        finishing: properties.finishing,
-        price: properties.price,
-        status: properties.status,
-        notes: properties.notes,
-        updatedAt: properties.updatedAt,
-      })
-      .from(properties)
-      .innerJoin(projects, eq(projects.id, properties.projectId))
-      .innerJoin(developers, eq(developers.id, projects.developerId))
-      .where(and(...where))
-      .orderBy(asc(developers.name), asc(projects.name), asc(properties.code))
-      .limit(1000);
-    return rows.map((r) => ({ ...r, updatedAt: r.updatedAt.toISOString() }));
+    return where;
   }
 
   private async ownProject(a: CompanyActor, id: string) {

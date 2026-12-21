@@ -181,7 +181,7 @@ describe('inventory: who holds a unit', () => {
       expect(r.body.code).toBe('LIVE_DEAL');
     }
     await (await as('youssef')).patch(`/api/inventory/properties/${u}`).send({ status: 'AVAILABLE', releaseLiveDeal: true }).expect(403);
-    const st = async () => (await ops.get(`/api/inventory/properties?projectId=${proj}&q=H-3`)).body[0].status;
+    const st = async () => (await ops.get(`/api/inventory/properties?projectId=${proj}&q=H-3`)).body.items[0].status;
     expect(await st()).toBe('RESERVED');
 
     // A release needs a reason.
@@ -212,15 +212,15 @@ describe('inventory: who holds a unit', () => {
     for (const who of ['mona', 'hady', 'ops']) expect(await told(who), who).toHaveLength(0);
 
     // Deals and Finance flags the deal.
-    const deal = ((await (await as('finance')).get('/api/deals').expect(200)).body as Array<{ unit: string; unitReleased: unknown }>).find((d) => d.unit === 'H-3');
+    const deal = ((await (await as('finance')).get('/api/deals').expect(200)).body.items as Array<{ unit: string; unitReleased: unknown }>).find((d) => d.unit === 'H-3');
     expect(deal?.unitReleased).toMatchObject({ by: 'Sara Farid', reason: typed, at: expect.any(String) });
-    const other = ((await (await as('finance')).get('/api/deals').expect(200)).body as Array<{ unit: string; unitReleased: unknown }>).find((d) => d.unit === 'H-1');
+    const other = ((await (await as('finance')).get('/api/deals').expect(200)).body.items as Array<{ unit: string; unitReleased: unknown }>).find((d) => d.unit === 'H-1');
     expect(other?.unitReleased).toBeNull();
     // Another client can't take the released unit while the old deal is open, and doesn't see it in the picker.
     const l2 = await newLead();
     await routeDown(l2);
     const y = await as('youssef');
-    expect((await y.get(`/api/inventory/properties?forLead=${l2}&projectId=${proj}&q=H-3`).expect(200)).body).toHaveLength(0);
+    expect((await y.get(`/api/inventory/properties?forLead=${l2}&projectId=${proj}&q=H-3`).expect(200)).body.items).toHaveLength(0);
     const second = await y
       .post(`/api/leads/${l2}/actions`)
       .send({ action: 'RESERVATION', deal: { propertyId: u, value: 2_000_000 }, contractAttachmentIds: await uploadPages('youssef') });
@@ -233,10 +233,10 @@ describe('inventory: who holds a unit', () => {
     expect(done.status, JSON.stringify(done.body)).toBe(201);
     // Finance cancels both of the first client's deals: now the other client can reserve it.
     const fin = await as('finance');
-    for (const d of (await fin.get('/api/deals').expect(200)).body.filter((x: { unit: string; financeStatus: string }) => x.unit === 'H-3')) {
+    for (const d of (await fin.get('/api/deals').expect(200)).body.items.filter((x: { unit: string; financeStatus: string }) => x.unit === 'H-3')) {
       await fin.put(`/api/deals/${d.id}/status`).send({ status: 'CANCELLED' }).expect(200);
     }
-    expect((await y.get(`/api/inventory/properties?forLead=${l2}&projectId=${proj}&q=H-3`).expect(200)).body).toHaveLength(1);
+    expect((await y.get(`/api/inventory/properties?forLead=${l2}&projectId=${proj}&q=H-3`).expect(200)).body.items).toHaveLength(1);
     await y
       .post(`/api/leads/${l2}/actions`)
       .send({ action: 'RESERVATION', deal: { propertyId: u, value: 2_000_000 }, contractAttachmentIds: await uploadPages('youssef') })

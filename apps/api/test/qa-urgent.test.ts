@@ -47,7 +47,7 @@ async function routeDown(id: string) {
   await assign('mahmoud', id, 'youssef');
 }
 async function alerts(who: string, id: string | null, type: string) {
-  const n = await (await as(who)).get('/api/notifications?limit=200').expect(200);
+  const n = await (await as(who)).get('/api/notifications?limit=100').expect(200);
   return n.body.items.filter((x: { type: string; leadId: string | null }) => x.type === type && (id === null || x.leadId === id));
 }
 async function expireNow(id: string) {
@@ -182,12 +182,12 @@ describe('Urgent alerts: who gets the sound and popup', () => {
     const id = await newLead();
     await routeDown(id);
     const y = await as('youssef');
-    const before = await y.get('/api/notifications?unread=true&limit=200').expect(200);
+    const before = await y.get('/api/notifications?unread=true&limit=100').expect(200);
     const mine = before.body.items.filter((x: { leadId: string; urgent: boolean }) => x.leadId === id && x.urgent);
     expect(mine.length).toBeGreaterThan(0);
     const countBefore = before.body.unreadCount ?? before.body.unread ?? before.body.items.length;
     await y.post('/api/notifications/read').send({ ids: mine.map((x: { id: string }) => x.id) }).expect((r) => expect([200, 201, 204]).toContain(r.status));
-    const after = await y.get('/api/notifications?unread=true&limit=200').expect(200);
+    const after = await y.get('/api/notifications?unread=true&limit=100').expect(200);
     expect(after.body.items.some((x: { id: string }) => mine.some((m: { id: string }) => m.id === x.id))).toBe(false);
     const countAfter = after.body.unreadCount ?? after.body.unread ?? after.body.items.length;
     expect(countAfter).toBe(countBefore - mine.length);

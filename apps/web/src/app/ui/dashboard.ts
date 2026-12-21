@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LEAD_STATUSES, type LeadStage } from '@nova/shared';
-import { api, query } from '../core/api';
+import { api, pagedQuery, query } from '../core/api';
+import { LoadMore } from './paging';
 import { fmtMoney, fmtNumber, I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { BarList, LeadText, ResponseClock } from './lead-bits';
@@ -16,10 +17,10 @@ const DRILL: Record<string, string | null> = { SALESMAN: null, TEAM: '/team', SA
 @Component({
   selector: 'nv-to-assign',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, PanelTitle, ResponseClock, MoveLead],
+  imports: [RouterLink, Empty, LoadMore, PanelTitle, ResponseClock, MoveLead],
   template: `
     <section class="panel overflow-hidden">
-      <nv-panel-title>{{ i.t('manage.toAssign') }}<span aside class="text-[13px] text-ink-muted">{{ q.data()?.length ?? 0 }}</span></nv-panel-title>
+      <nv-panel-title>{{ i.t('manage.toAssign') }}<span aside class="text-[13px] text-ink-muted">{{ q.data()?.length ?? 0 }}{{ q.hasMore() ? '+' : '' }}</span></nv-panel-title>
       @if (!q.data()?.length) {
         <nv-empty>{{ i.t('common.noData') }}</nv-empty>
       } @else {
@@ -43,6 +44,7 @@ const DRILL: Record<string, string | null> = { SALESMAN: null, TEAM: '/team', SA
             </tbody>
           </table>
         </div>
+        <nv-load-more class="border-t border-line" [shown]="q.data()!.length" [hasMore]="q.hasMore()" [loading]="q.loadingMore()" (more)="q.loadMore()" />
       }
     </section>
   `,
@@ -51,9 +53,9 @@ export class ToAssign {
   protected readonly i = inject(I18n);
   protected readonly txt = inject(LeadText);
   readonly stage = input.required<LeadStage>();
-  protected readonly q = query(
+  protected readonly q = pagedQuery(
     () => ['leads', 'mine', this.stage()],
-    () => api.leads.list({ view: 'mine', stage: this.stage() }),
+    (_k, cursor) => api.leads.list({ view: 'mine', stage: this.stage(), cursor }),
     { refreshMs: 30_000 },
   );
 }
@@ -107,7 +109,12 @@ export class ToAssign {
 
       @if (d.overdueLeads.length) {
         <section class="panel overflow-hidden border-urgent">
-          <nv-panel-title>{{ i.t('manage.overdueNow') }}</nv-panel-title>
+          <nv-panel-title>
+            {{ i.t('manage.overdueNow') }}
+            @if (tot.overdue > d.overdueLeads.length) {
+              <a aside routerLink="/all-leads" [queryParams]="{ overdue: 1 }" class="text-[13px] font-medium text-action">{{ i.t('paging.seeAll') }} ({{ tot.overdue }})</a>
+            }
+          </nv-panel-title>
           <div class="overflow-x-auto">
             <table class="table-std">
               <thead>

@@ -2,17 +2,26 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Put, Query } from '@nestjs
 import { z } from 'zod';
 import { FINANCE_STATUSES } from '@nova/shared';
 import { ZodPipe } from '../common/zod.pipe';
+import { pageQuery } from '../common/page';
 import { CurrentActor, type CompanyActor } from '../auth/decorators';
 import { DealsService } from './deals.service';
+
+const listSchema = z.object({
+  mine: z.enum(['true', 'false']).optional(),
+  status: z.enum(FINANCE_STATUSES).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).optional(),
+  limit: pageQuery.limit,
+  asOf: z.string().datetime({ offset: true }).optional(),
+  total: z.enum(['true', 'false']).optional(),
+});
 
 @Controller('deals')
 export class DealsController {
   constructor(private readonly deals: DealsService) {}
 
   @Get()
-  list(@CurrentActor() a: CompanyActor, @Query('mine') mine?: string, @Query('status') status?: string) {
-    const s = FINANCE_STATUSES.find((x) => x === status);
-    return this.deals.list(a, { mine: mine === 'true', status: s });
+  list(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(listSchema)) q: z.infer<typeof listSchema>) {
+    return this.deals.list(a, { mine: q.mine === 'true', status: q.status, page: q.page, limit: q.limit, asOf: q.asOf, withTotal: q.total === 'true' });
   }
 
   @Put(':id/status')

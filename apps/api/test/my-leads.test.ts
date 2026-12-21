@@ -57,7 +57,7 @@ const act = async (id: string, body: Record<string, unknown>) => {
   expect(r.status, JSON.stringify(r.body)).toBe(201);
 };
 const list = async (q: Record<string, string | undefined> = {}, who = 'youssef') =>
-  (await (await as(who)).get('/api/leads').query({ view: 'myLeads', limit: '500', ...q }).expect(200)).body as LeadSummary[];
+  (await (await as(who)).get('/api/leads').query({ view: 'myLeads', limit: '100', ...q }).expect(200)).body.items as LeadSummary[];
 const counts = async (q: Record<string, string | undefined> = {}, who = 'youssef') =>
   (await (await as(who)).get('/api/leads/counts').query(q).expect(200)).body as MyLeadCounts;
 
@@ -163,9 +163,11 @@ describe('My leads: counts, filters and search', () => {
 
   it('pages, and sorts the clock first, then callbacks by time, then newest', async () => {
     const all = await list({ open: 'true' });
-    const page1 = await list({ open: 'true', limit: '2', offset: '0' });
-    const page2 = await list({ open: 'true', limit: '2', offset: '2' });
-    expect([...page1, ...page2].map((r) => r.id)).toEqual(all.slice(0, 4).map((r) => r.id));
+    const y = await as('youssef');
+    const p1 = (await y.get('/api/leads').query({ view: 'myLeads', open: 'true', limit: '2' }).expect(200)).body;
+    expect(p1.nextCursor).toBeTruthy();
+    const p2 = (await y.get('/api/leads').query({ view: 'myLeads', open: 'true', limit: '2', cursor: p1.nextCursor }).expect(200)).body;
+    expect([...p1.items, ...p2.items].map((r: LeadSummary) => r.id)).toEqual(all.slice(0, 4).map((r) => r.id));
     const firstNoClock = all.findIndex((r) => !r.clockDeadline);
     expect(all.slice(firstNoClock).every((r) => !r.clockDeadline)).toBe(true);
   });
@@ -186,13 +188,13 @@ describe('view=mine for managers (dashboard "To assign")', () => {
     expect(r.status).toBe(201);
     const id = r.body.id as string;
     await (await as('ops')).post(`/api/leads/${id}/assign`).send({ toUserId: U('omar') }).expect(201);
-    const sm = (await (await as('omar')).get('/api/leads').query({ view: 'mine', stage: 'SALES_MANAGER' }).expect(200)).body as LeadSummary[];
+    const sm = (await (await as('omar')).get('/api/leads').query({ view: 'mine', stage: 'SALES_MANAGER' }).expect(200)).body.items as LeadSummary[];
     expect(sm.map((l) => l.id)).toContain(id);
     await (await as('omar')).post(`/api/leads/${id}/assign`).send({ toUserId: U('mahmoud') }).expect(201);
-    const tl = (await (await as('mahmoud')).get('/api/leads').query({ view: 'mine', stage: 'TEAM_LEADER' }).expect(200)).body as LeadSummary[];
+    const tl = (await (await as('mahmoud')).get('/api/leads').query({ view: 'mine', stage: 'TEAM_LEADER' }).expect(200)).body.items as LeadSummary[];
     expect(tl.map((l) => l.id)).toContain(id);
     // My leads stays salesman-only.
-    const mineAsSalesman = (await (await as('mahmoud')).get('/api/leads').query({ view: 'myLeads' }).expect(200)).body as LeadSummary[];
+    const mineAsSalesman = (await (await as('mahmoud')).get('/api/leads').query({ view: 'myLeads' }).expect(200)).body.items as LeadSummary[];
     expect(mineAsSalesman.map((l) => l.id)).not.toContain(id);
   });
 });

@@ -129,7 +129,7 @@ describe('QA: who holds a unit (PR 14)', () => {
       expect(items.length, who).toBe(n);
       if (who === 'finance') console.log('PH-04 alert', JSON.stringify({ title: items[0].title, body: items[0].body, urgent: items[0].urgent }));
     }
-    const d = (await (await as('finance')).get('/api/deals').expect(200)).body.find((x: { id: string }) => x.id === deal);
+    const d = (await (await as('finance')).get('/api/deals').expect(200)).body.items.find((x: { id: string }) => x.id === deal);
     expect(d.unitReleased, 'deal flagged in Deals').toMatchObject({ reason: 'Client withdrew by phone.', by: expect.any(String) });
     const hist = (await (await as('gm')).get(`/api/leads/${lead}`).expect(200)).body.history;
     const ev = hist.find((h: { type: string }) => h.type === 'UNIT_RELEASED');
@@ -145,7 +145,7 @@ describe('QA: who holds a unit (PR 14)', () => {
     const blocked = await tryMona();
     expect(blocked.status, JSON.stringify(blocked.body)).toBe(409);
     console.log('PH-05 message', blocked.body.message);
-    const picker = (await (await as('mona')).get(`/api/inventory/properties?forLead=${l2}`).expect(200)).body.map((p: { id: string }) => p.id);
+    const picker = (await (await as('mona')).get(`/api/inventory/properties?forLead=${l2}`).expect(200)).body.items.map((p: { id: string }) => p.id);
     expect(picker, 'not offered in the deal picker').not.toContain(unit);
     const done = await (await as('youssef')).post(`/api/leads/${lead}/actions`)
       .send({ action: 'DONE_DEAL', deal: { propertyId: unit, value: 2_950_000 }, contractAttachmentIds: await uploadPages('youssef') });

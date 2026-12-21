@@ -1,6 +1,7 @@
 import { alias } from 'drizzle-orm/pg-core';
-import { eq, type SQL } from 'drizzle-orm';
-import type { LeadSummary } from '@nova/shared';
+import { and, eq, type SQL } from 'drizzle-orm';
+import type { LeadSummary, Page } from '@nova/shared';
+import type { keyset } from '../common/page';
 import type { DbOrTx } from '../database/db';
 import { clients, leads, orgUnits, users } from '../database/schema';
 
@@ -12,13 +13,8 @@ const team = alias(orgUnits, 'team');
 
 const ref = (id: string | null, name: string | null) => (id && name ? { id, name } : null);
 
-/** Leads with their client and the people around them, shaped for the API. */
-export async function selectLeadSummaries(
-  db: DbOrTx,
-  where: SQL | undefined,
-  opts: { orderBy?: SQL | SQL[]; limit?: number; offset?: number } = {},
-): Promise<LeadSummary[]> {
-  let q = db
+function base(db: DbOrTx, where: SQL | undefined, extra: Record<string, SQL> = {}) {
+  return db
     .select({
       lead: leads,
       client: { id: clients.id, name: clients.name, phone: clients.phoneDisplay },
@@ -27,6 +23,7 @@ export async function selectLeadSummaries(
       tlName: tl.name,
       salesmanName: salesman.name,
       teamName: team.name,
+      ...extra,
     })
     .from(leads)
     .innerJoin(clients, eq(clients.id, leads.clientId))
@@ -37,11 +34,29 @@ export async function selectLeadSummaries(
     .leftJoin(team, eq(team.id, leads.teamId))
     .where(where)
     .$dynamic();
+}
+
+/** Leads with their client and the people around them, shaped for the API. For small, bounded sets. */
+export async function selectLeadSummaries(
+  db: DbOrTx,
+  where: SQL | undefined,
+  opts: { orderBy?: SQL | SQL[]; limit?: number } = {},
+): Promise<LeadSummary[]> {
+  let q = base(db, where);
   if (opts.orderBy) q = q.orderBy(...(Array.isArray(opts.orderBy) ? opts.orderBy : [opts.orderBy]));
   q = q.limit(Math.min(opts.limit ?? 100, 500));
-  if (opts.offset) q = q.offset(opts.offset);
-  const rows = await q;
-  return rows.map((r) => {
+  return (await q).map(toSummary);
+}
+
+/** One keyset page of leads. `where` is the access scope and filters; the cursor predicate is ANDed after it. */
+export async function selectLeadPage(db: DbOrTx, where: SQL | undefined, ks: ReturnType<typeof keyset>): Promise<Page<LeadSummary>> {
+  const rows = await base(db, and(where, ks.where), ks.select).orderBy(...ks.orderBy).limit(ks.limit);
+  return ks.page(rows, toSummary);
+}
+
+type Row = Awaited<ReturnType<ReturnType<typeof base>['execute']>>[number];
+
+function toSummary(r: Row): LeadSummary {
     const l = r.lead;
     return {
       id: l.id,
@@ -70,5 +85,4 @@ export async function selectLeadSummaries(
       lastActionAt: l.lastActionAt?.toISOString() ?? null,
       createdAt: l.createdAt.toISOString(),
     };
-  });
 }

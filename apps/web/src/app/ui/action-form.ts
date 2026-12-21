@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CONTRACT_PAGES_REQUIRED, DEAL_ACTIONS, LEAD_ACTIONS, type LeadAction, type LeadSummary, type PropertyItem } from '@nova/shared';
-import { api, errorMessage, QueryRegistry } from '../core/api';
+import { api, debounced, errorMessage, QueryRegistry } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Icon } from './icons';
 import { Notice, type Msg } from './ui';
@@ -11,6 +11,9 @@ import { Select, type SelectOption } from './select';
 type Page = { id: string; fileName: string } | null;
 
 /** The salesman's 7 outcomes. Callback needs a date and time; deals need the 5 contract pages. */
+
+/** The deal unit picker lists at most this many matches; a search narrows the rest. */
+const UNIT_PICKER_MAX = 100;
 @Component({
   selector: 'nv-action-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -46,9 +49,19 @@ type Page = { id: string; fileName: string } | null;
         <div class="flex flex-wrap gap-4">
           <div class="field flex-[2_1_260px]">
             <span>{{ i.t('leads.unitFromInventory') }}</span>
+            <input
+              class="input"
+              type="search"
+              [placeholder]="i.t('leads.unitSearch')"
+              [attr.aria-label]="i.t('leads.unitSearch')"
+              [ngModel]="unitQ()"
+              (ngModelChange)="unitQ.set($event)"
+            />
             <nv-select [options]="unitOptions()" [value]="propertyId()" (valueChange)="pickUnit($event)" [placeholder]="units() === null ? i.t('common.loading') : i.t('leads.pickUnit')" [ariaLabel]="i.t('leads.unitFromInventory')" />
             @if (units()?.length === 0) {
-              <span class="text-[13px] text-urgent">{{ i.t('leads.noUnits') }}</span>
+              <span class="text-[13px] text-urgent">{{ unitQd() ? i.t('leads.noUnitMatch') : i.t('leads.noUnits') }}</span>
+            } @else if (unitTotal() > (units()?.length ?? 0)) {
+              <span class="text-[13px] text-ink-muted" aria-live="polite">{{ i.t('leads.unitsCapped', { n: units()!.length, total: unitTotal() }) }}</span>
             }
           </div>
           <label class="field flex-[1_1_160px]">{{ i.t('leads.dealValue') }}<input class="input" inputmode="numeric" dir="ltr" [(ngModel)]="value" required /></label>
@@ -134,13 +147,37 @@ export class ActionForm {
 
   protected pick(a: LeadAction) {
     this.action.set(a);
-    if (DEAL_ACTIONS.includes(a)) void this.loadUnits();
   }
 
-  private async loadUnits() {
+  /**
+   * The unit picker searches the server (code, project, developer, building) and shows the first 100 matches, with
+   * "Showing 100 of 840. Type to narrow." when there are more. The unit already picked stays in the list.
+   */
+  protected readonly unitQ = signal('');
+  protected readonly unitQd = debounced(this.unitQ);
+  protected readonly unitTotal = signal(0);
+  private readonly picked = signal<PropertyItem | null>(null);
+  private unitRun = 0;
+  private readonly unitLoader = effect(() => {
+    if (!this.isDeal()) return;
+    const q = this.unitQd().trim() || undefined;
+    const forLead = this.lead().id;
+    untracked(() => void this.loadUnits(forLead, q));
+  });
+
+  private async loadUnits(forLead: string, q: string | undefined) {
+    const run = ++this.unitRun;
     try {
-      this.units.set(await api.inventory.properties({ forLead: this.lead().id }));
+      const [page, count] = await Promise.all([
+        api.inventory.properties({ forLead, q, limit: UNIT_PICKER_MAX }),
+        api.inventory.propertiesCount({ forLead, q }),
+      ]);
+      if (run !== this.unitRun) return;
+      const keep = this.picked();
+      this.units.set(keep && !page.items.some((u) => u.id === keep.id) ? [keep, ...page.items] : page.items);
+      this.unitTotal.set(count.total);
     } catch (e) {
+      if (run !== this.unitRun) return;
       this.units.set([]);
       this.msg.set({ tone: 'error', text: errorMessage(e) });
     }
@@ -149,6 +186,7 @@ export class ActionForm {
   protected pickUnit(id: string) {
     this.propertyId.set(id);
     const u = this.units()?.find((x) => x.id === id);
+    this.picked.set(u ?? null);
     // The unit's list price is the starting point; the salesman changes it if the deal differs.
     if (u) this.value.set(String(u.price));
   }

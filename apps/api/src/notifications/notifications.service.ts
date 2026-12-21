@@ -3,6 +3,7 @@ import { Emitter } from '@socket.io/redis-emitter';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { NotificationItem } from '@nova/shared';
 import { DB } from '../common/tokens';
+import { keyset, type Key } from '../common/page';
 import type { Db, DbOrTx } from '../database/db';
 import { leads, memberships, notifications, notificationSeen } from '../database/schema';
 import { createRedis } from '../redis/redis.module';
@@ -31,6 +32,11 @@ export interface NewNotification {
  * Stores one row per recipient and pushes it live to their open screens.
  * The push goes through Redis, so the worker process can notify users connected to the API.
  */
+const NOTIF_KEYS: Key[] = [
+  { col: notifications.createdAt, dir: 'desc', cast: 'timestamptz' },
+  { col: notifications.id, dir: 'desc', cast: 'uuid' },
+];
+
 @Injectable()
 export class NotificationsService implements OnModuleDestroy {
   private readonly pub = createRedis();
@@ -93,9 +99,12 @@ export class NotificationsService implements OnModuleDestroy {
     return new Set(rows.map((r) => r.userId));
   }
 
-  async list(userId: string, companyId: string, opts: { unreadOnly?: boolean; urgentOnly?: boolean; limit?: number }) {
+  /** Newest first, one page at a time; the counts come with every page. */
+  async list(userId: string, companyId: string, opts: { unreadOnly?: boolean; urgentOnly?: boolean; type?: string; limit?: number; cursor?: string }) {
+    const ks = keyset(NOTIF_KEYS, opts, { u: userId, c: companyId, unread: opts.unreadOnly, urgent: opts.urgentOnly, type: opts.type });
     const rows = await this.db
       .select({
+        ...ks.select,
         n: notifications,
         // Still urgent only while the reader works the lead; once it has moved on, it's history.
         stillWorks: sql<boolean>`coalesce(${userId}::uuid in (${leads.holderUserId}, ${leads.teamLeaderId}, ${leads.salesManagerId}), false)`,
@@ -108,11 +117,13 @@ export class NotificationsService implements OnModuleDestroy {
           eq(notifications.companyId, companyId),
           opts.unreadOnly ? isNull(notifications.readAt) : undefined,
           opts.urgentOnly ? eq(notifications.urgent, true) : undefined,
+          opts.type ? eq(notifications.type, opts.type) : undefined,
+          ks.where,
         ),
       )
-      .orderBy(desc(notifications.createdAt))
-      .limit(Math.min(opts.limit ?? 50, 200));
-    return { items: rows.map((r) => toItem(r.n, r.stillWorks)), ...(await this.state(userId, companyId)) };
+      .orderBy(...ks.orderBy)
+      .limit(ks.limit);
+    return { ...ks.page(rows, (r) => toItem(r.n, r.stillWorks)), ...(await this.state(userId, companyId)) };
   }
 
   /**

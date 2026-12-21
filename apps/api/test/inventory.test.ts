@@ -80,13 +80,13 @@ describe('inventory: developer > project > property', () => {
     await ops.post('/api/inventory/properties').send({ projectId, code: 'B2-105', propertyType: 'APARTMENT', price: 3_100_000, status: 'RESERVED' }).expect(201);
     const salesman = await as('youssef');
     const devs = await salesman.get('/api/inventory/developers').expect(200);
-    expect(devs.body).toEqual([expect.objectContaining({ name: 'Palm Hills', projects: 1, properties: 2, available: 1, reserved: 1, sold: 0 })]);
+    expect(devs.body.items).toEqual([expect.objectContaining({ name: 'Palm Hills', projects: 1, properties: 2, available: 1, reserved: 1, sold: 0 })]);
     const projects = await salesman.get('/api/inventory/projects').query({ developerId: devId }).expect(200);
-    expect(projects.body[0]).toMatchObject({ name: 'Badya', developerName: 'Palm Hills', available: 1, priceFrom: 3_400_000 });
+    expect(projects.body.items[0]).toMatchObject({ name: 'Badya', developerName: 'Palm Hills', available: 1, priceFrom: 3_400_000 });
     const available = await salesman.get('/api/inventory/properties').query({ projectId, status: 'AVAILABLE' }).expect(200);
-    expect(available.body.map((u: { code: string }) => u.code)).toEqual(['B2-104']);
+    expect(available.body.items.map((u: { code: string }) => u.code)).toEqual(['B2-104']);
     const search = await salesman.get('/api/inventory/properties').query({ q: 'badya' }).expect(200);
-    expect(search.body).toHaveLength(2);
+    expect(search.body.items).toHaveLength(2);
   });
 
   it('updates a property, and its status shows in the counts', async () => {
@@ -94,7 +94,7 @@ describe('inventory: developer > project > property', () => {
     const r = await ops.patch(`/api/inventory/properties/${propertyId}`).send({ status: 'SOLD', price: 3_500_000 }).expect(200);
     expect(r.body).toMatchObject({ status: 'SOLD', price: 3_500_000 });
     const devs = await ops.get('/api/inventory/developers').expect(200);
-    expect(devs.body[0]).toMatchObject({ available: 0, reserved: 1, sold: 1 });
+    expect(devs.body.items[0]).toMatchObject({ available: 0, reserved: 1, sold: 1 });
     await (await as('youssef')).patch(`/api/inventory/properties/${propertyId}`).send({ status: 'AVAILABLE' }).expect(403);
   });
 
@@ -102,11 +102,11 @@ describe('inventory: developer > project > property', () => {
     const gm = await as('gm');
     await gm.delete(`/api/inventory/developers/${devId}`).expect(409);
     await gm.delete(`/api/inventory/projects/${projectId}`).expect(409);
-    const units = (await gm.get('/api/inventory/properties').query({ projectId }).expect(200)).body as Array<{ id: string }>;
+    const units = (await gm.get('/api/inventory/properties').query({ projectId }).expect(200)).body.items as Array<{ id: string }>;
     for (const u of units) await gm.delete(`/api/inventory/properties/${u.id}`).expect(200);
     await gm.delete(`/api/inventory/projects/${projectId}`).expect(200);
     await gm.delete(`/api/inventory/developers/${devId}`).expect(200);
-    expect((await gm.get('/api/inventory/developers').expect(200)).body).toEqual([]);
+    expect((await gm.get('/api/inventory/developers').expect(200)).body.items).toEqual([]);
   });
 
   it('keeps each company’s stock to itself', async () => {
@@ -114,10 +114,10 @@ describe('inventory: developer > project > property', () => {
     expect(stock.skipped).toBe(false);
     const ceo = await as('ceo');
     await ceo.put('/api/auth/company').send({ companyId: seed.otherCompanyId });
-    expect((await ceo.get('/api/inventory/developers').expect(200)).body).toEqual([]);
-    const someProject = (await (await as('ops')).get('/api/inventory/projects').expect(200)).body[0];
+    expect((await ceo.get('/api/inventory/developers').expect(200)).body.items).toEqual([]);
+    const someProject = (await (await as('ops')).get('/api/inventory/projects').expect(200)).body.items[0];
     await ceo.post('/api/inventory/properties').send({ projectId: someProject.id, code: 'Z-1', propertyType: 'VILLA', price: 1 }).expect(400);
     await ceo.put('/api/auth/company').send({ companyId: seed.companyId });
-    expect((await ceo.get('/api/inventory/developers').expect(200)).body.length).toBe(7);
+    expect((await ceo.get('/api/inventory/developers').expect(200)).body.items.length).toBe(7);
   });
 });

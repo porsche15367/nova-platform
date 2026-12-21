@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { NotificationItem } from '@nova/shared';
-import { api, query } from '../core/api';
+import { api, pagedQuery } from '../core/api';
+import { LoadMore } from '../ui/paging';
 import { I18n } from '../core/i18n';
 import { notificationText } from '../core/live';
 import { NotificationsStore } from '../core/notifications';
@@ -16,7 +17,7 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, BidiText, Empty, Icon, PageHeader],
+  imports: [RouterLink, BidiText, Empty, Icon, LoadMore, PageHeader],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('alerts.title')" [subtitle]="i.t('alerts.subtitle')">
@@ -87,6 +88,7 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
             </li>
           }
         </ul>
+        <nv-load-more class="border-t border-line" [shown]="items().length" [hasMore]="q.hasMore()" [loading]="q.loadingMore()" (more)="q.loadMore()" />
       }
     </section>
   `,
@@ -100,8 +102,13 @@ export class AlertsPage implements OnInit {
   protected readonly movable = movable;
   protected readonly store = inject(NotificationsStore);
   protected readonly unreadOnly = signal(false);
-  protected readonly q = query(() => ['notifications', 'list', this.unreadOnly()], () => api.notifications.list({ limit: 100, unread: this.unreadOnly() || undefined }));
-  protected readonly items = computed(() => (this.q.data()?.items ?? []).filter((n) => this.filter() === 'ALL' || n.type === this.filter()));
+  /** The type chips and "unread only" filter on the server, so every page matches them. */
+  protected readonly q = pagedQuery(
+    () => ['notifications', 'list', this.unreadOnly(), this.filter()],
+    (_k, cursor) =>
+      api.notifications.list({ unread: this.unreadOnly() || undefined, type: this.filter() === 'ALL' ? undefined : this.filter(), cursor }),
+  );
+  protected readonly items = computed(() => this.q.data() ?? []);
   protected lookOf = notificationLook;
 
   /** Opening the page counts as seeing, like opening the bell. */

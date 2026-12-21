@@ -132,9 +132,9 @@ describe('C. Inventory', () => {
   it('IV-01/09 counts and "price from" follow the properties', async () => {
     const ops = await as('ops');
     await ops.post('/api/inventory/properties').send({ projectId, code: 'A-102', propertyType: 'APARTMENT', price: 2_500_000, status: 'SOLD' }).expect(201);
-    const d = (await ops.get('/api/inventory/developers').expect(200)).body.find((x: { id: string }) => x.id === devId);
+    const d = (await ops.get('/api/inventory/developers').expect(200)).body.items.find((x: { id: string }) => x.id === devId);
     expect(d).toMatchObject({ projects: 1, properties: 5, available: 4, sold: 1 });
-    const p = (await ops.get(`/api/inventory/projects?developerId=${devId}`).expect(200)).body[0];
+    const p = (await ops.get(`/api/inventory/projects?developerId=${devId}`).expect(200)).body.items[0];
     expect(p.priceFrom).toBe(3_000_000); // the sold 2.5M unit does not count
   });
 
@@ -162,7 +162,7 @@ describe('C. Inventory', () => {
     const [other] = await db.insert(developers).values({ companyId: seed.otherCompanyId, name: 'Other Co Dev' }).returning();
     const [otherProj] = await db.insert(projects).values({ companyId: seed.otherCompanyId, developerId: other.id, name: 'Other Co Project' }).returning();
     const ops = await as('ops');
-    const list = (await ops.get('/api/inventory/developers').expect(200)).body;
+    const list = (await ops.get('/api/inventory/developers').expect(200)).body.items;
     expect(list.some((d: { id: string }) => d.id === other.id)).toBe(false);
     await ops.post('/api/inventory/projects').send({ developerId: other.id, name: 'Sneaky' }).expect(400);
     await ops.post('/api/inventory/properties').send({ projectId: otherProj.id, code: 'S1', propertyType: 'VILLA', price: 1 }).expect(400);
@@ -188,24 +188,24 @@ describe('C. Inventory', () => {
   it('IV-08 filters and search', async () => {
     const ops = await as('ops');
     // Remove any case-variant duplicate that IV-04 may have let in.
-    for (const p of (await ops.get(`/api/inventory/properties?projectId=${projectId}`)).body as Array<{ id: string; code: string }>) {
+    for (const p of (await ops.get(`/api/inventory/properties?projectId=${projectId}`)).body.items as Array<{ id: string; code: string }>) {
       if (p.code === 'a-101') await ops.delete(`/api/inventory/properties/${p.id}`);
     }
-    const all = (await ops.get(`/api/inventory/properties?projectId=${projectId}`).expect(200)).body;
+    const all = (await ops.get(`/api/inventory/properties?projectId=${projectId}`).expect(200)).body.items;
     expect(all).toHaveLength(5);
-    expect((await ops.get(`/api/inventory/properties?projectId=${projectId}&status=SOLD`).expect(200)).body).toHaveLength(1);
-    expect((await ops.get(`/api/inventory/properties?developerId=${devId}&propertyType=VILLA`).expect(200)).body).toHaveLength(3);
-    expect((await ops.get('/api/inventory/properties?q=A-10').expect(200)).body.map((p: { code: string }) => p.code).sort()).toEqual(['A-101', 'A-102']);
+    expect((await ops.get(`/api/inventory/properties?projectId=${projectId}&status=SOLD`).expect(200)).body.items).toHaveLength(1);
+    expect((await ops.get(`/api/inventory/properties?developerId=${devId}&propertyType=VILLA`).expect(200)).body.items).toHaveLength(3);
+    expect((await ops.get('/api/inventory/properties?q=A-10').expect(200)).body.items.map((p: { code: string }) => p.code).sort()).toEqual(['A-101', 'A-102']);
     expect((await ops.get('/api/inventory/properties?q=100%25').expect(200)).status).toBe(200);
   });
 
   it('IV-02b editors can edit and delete bottom-up', async () => {
     const ops = await as('ops');
     await ops.patch(`/api/inventory/properties/${propId}`).send({ price: 3_100_000, status: 'RESERVED' }).expect(200);
-    const props = (await ops.get(`/api/inventory/properties?projectId=${projectId}`)).body as Array<{ id: string }>;
+    const props = (await ops.get(`/api/inventory/properties?projectId=${projectId}`)).body.items as Array<{ id: string }>;
     for (const p of props) await ops.delete(`/api/inventory/properties/${p.id}`).expect(200);
     await ops.delete(`/api/inventory/projects/${projectId}`).expect(200);
-    for (const p of (await ops.get(`/api/inventory/projects?developerId=${devId}`)).body as Array<{ id: string }>) {
+    for (const p of (await ops.get(`/api/inventory/projects?developerId=${devId}`)).body.items as Array<{ id: string }>) {
       await ops.delete(`/api/inventory/projects/${p.id}`).expect(200);
     }
     await ops.delete(`/api/inventory/developers/${devId}`).expect(200);
@@ -236,7 +236,7 @@ describe('D. Deals and inventory (Ahmed: unit status updates automatically)', ()
     return (await ops.post('/api/inventory/properties').send({ projectId: proj, code, propertyType: 'APARTMENT', price: 5_000_000 }).expect(201)).body.id as string;
   }
   const statusOf = async (pid: string) =>
-    ((await (await as('ops')).get('/api/inventory/properties')).body as Array<{ id: string; status: string }>).find((p) => p.id === pid)?.status;
+    ((await (await as('ops')).get('/api/inventory/properties')).body.items as Array<{ id: string; status: string }>).find((p) => p.id === pid)?.status;
 
   it('IV-12 a Reservation picked from inventory marks the unit Reserved; a Done deal marks it Sold', async () => {
     const pid = await unit('DU-1');

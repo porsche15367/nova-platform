@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
-import type { OrgUnitKind, Role } from '@nova/shared';
+import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import type { OrgUnitKind, Page, Role } from '@nova/shared';
 import { DB } from '../common/tokens';
+import { keyset, STRUCTURE_MAX, warnIfCapped, type Key } from '../common/page';
 import type { Db, DbOrTx } from '../database/db';
 import { companies, leads, memberships, orgUnits, sectors, sessions, users } from '../database/schema';
 import { hashPassword } from '../auth/password';
@@ -23,6 +24,11 @@ export interface ChainPosition {
   teamLeaderId: string | null;
   salesManagerId: string | null;
 }
+
+const PEOPLE_KEYS: Key[] = [
+  { col: users.name, dir: 'asc', cast: 'text' },
+  { col: users.id, dir: 'asc', cast: 'uuid' },
+];
 
 @Injectable()
 export class OrgService {
@@ -186,7 +192,11 @@ export class OrgService {
   }
 
   async tree(companyId: string) {
-    const units = await this.db.select().from(orgUnits).where(eq(orgUnits.companyId, companyId));
+    // Bounded by the org's shape, so not paged; the cap guards against a runaway import.
+    const units = warnIfCapped(
+      await this.db.select().from(orgUnits).where(eq(orgUnits.companyId, companyId)).orderBy(asc(orgUnits.name), asc(orgUnits.id)).limit(STRUCTURE_MAX),
+      'org tree units',
+    );
     const people = await this.db
       .select({
         membershipId: memberships.id,
@@ -199,7 +209,10 @@ export class OrgService {
       })
       .from(memberships)
       .innerJoin(users, eq(users.id, memberships.userId))
-      .where(eq(memberships.companyId, companyId));
+      .where(eq(memberships.companyId, companyId))
+      .orderBy(asc(users.name), asc(memberships.id))
+      .limit(STRUCTURE_MAX);
+    warnIfCapped(people, 'org tree placements');
     return { units, people };
   }
 
@@ -331,7 +344,32 @@ export class OrgService {
   // ---------- people admin ----------
 
   /** Everyone placed in a company, with login status, their roles there and how many open leads they hold. */
-  async people(companyId: string) {
+  /**
+   * People placed in a company, by name, a page at a time (q matches name or email; userId fetches one).
+   * The page is over people, then their placements are loaded for just those people.
+   */
+  async people(
+    companyId: string,
+    f: { q?: string; userId?: string; active?: boolean; limit?: number; cursor?: string } = {},
+  ): Promise<Page<PersonRow>> {
+    const ks = keyset(PEOPLE_KEYS, f, { c: companyId, q: f.q?.trim(), u: f.userId, active: f.active });
+    const like = f.q?.trim() ? `%${f.q.trim().replace(/[%_]/g, '')}%` : null;
+    const pageRows = await this.db
+      .select({ ...ks.select, id: users.id })
+      .from(users)
+      .where(
+        and(
+          sql`exists (select 1 from ${memberships} where ${memberships.userId} = ${users.id} and ${memberships.companyId} = ${companyId})`,
+          f.userId ? eq(users.id, f.userId) : undefined,
+          f.active ? eq(users.isActive, true) : undefined,
+          like ? or(ilike(users.name, like), ilike(users.email, like)) : undefined,
+          ks.where,
+        ),
+      )
+      .orderBy(...ks.orderBy)
+      .limit(ks.limit);
+    const pg = ks.page(pageRows, (r) => r.id);
+    if (!pg.items.length) return { items: [], nextCursor: null };
     const rows = await this.db
       .select({
         membershipId: memberships.id,
@@ -349,8 +387,8 @@ export class OrgService {
       })
       .from(memberships)
       .innerJoin(users, eq(users.id, memberships.userId))
-      .where(eq(memberships.companyId, companyId));
-    const userIds = [...new Set(rows.map((r) => r.userId))];
+      .where(and(eq(memberships.companyId, companyId), inArray(memberships.userId, pg.items)));
+    const userIds = pg.items;
     const open = new Map<string, number>();
     const others = new Map<string, string[]>();
     if (userIds.length) {
@@ -394,7 +432,7 @@ export class OrgService {
       }
       if (r.membershipActive) p.roles.push({ membershipId: r.membershipId, role: r.role, orgUnitId: r.orgUnitId });
     }
-    return [...byUser.values()].sort((a, b) => a.name.localeCompare(b.name));
+    return { items: userIds.map((id) => byUser.get(id)!).filter(Boolean), nextCursor: pg.nextCursor };
   }
 
   /**

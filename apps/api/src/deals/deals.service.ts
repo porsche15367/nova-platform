@@ -1,7 +1,8 @@
-import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, desc, eq, gt, inArray, lte, ne, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import type { DealItem, FinanceStatus } from '@nova/shared';
+import type { DealItem, DealPage, FinanceStatus } from '@nova/shared';
+import { PAGE_DEFAULT, PAGE_MAX } from '../common/page';
 import { DB } from '../common/tokens';
 import type { Db } from '../database/db';
 import { attachments, clients, deals, leadEvents, orgUnits, properties, users } from '../database/schema';
@@ -10,6 +11,10 @@ import type { CompanyActor } from '../auth/decorators';
 import { AccessService } from '../leads/access.service';
 
 const team = alias(orgUnits, 'team');
+/** Offset paging gets slower the further it goes: beyond this, ask for a filter. */
+/** "N new deals" counts up to this many; the app shows 99+ at the cap. */
+const NEWER_CAP = 100;
+const DEAL_OFFSET_MAX = 10_000;
 
 @Injectable()
 export class DealsService {
@@ -18,10 +23,23 @@ export class DealsService {
     private readonly access: AccessService,
   ) {}
 
-  async list(a: CompanyActor, f: { mine?: boolean; status?: FinanceStatus }): Promise<DealItem[]> {
-    const conds: SQL[] = [this.access.dealScope(a)];
-    if (f.mine) conds.push(eq(deals.salesmanId, a.userId));
-    if (f.status) conds.push(eq(deals.financeStatus, f.status));
+  /**
+   * Newest first, in numbered pages: the one list paged by offset (Finance works in batches and comes back to
+   * "page 3"). The order (created_at, id) never changes for a row, and asOf freezes the set, so page 3 is the same
+   * rows after a reload. total is counted only when asked (once per filter change), and newer counts deals after asOf.
+   */
+  async list(
+    a: CompanyActor,
+    f: { mine?: boolean; status?: FinanceStatus; page?: number; limit?: number; asOf?: string; withTotal?: boolean },
+  ): Promise<DealPage> {
+    const limit = Math.min(f.limit ?? PAGE_DEFAULT, PAGE_MAX);
+    const page = f.page ?? 1;
+    if (page * limit > DEAL_OFFSET_MAX) throw new BadRequestException({ code: 'PAGE_TOO_FAR', message: 'Narrow the list with a filter to go further.' });
+    const asOf = f.asOf ? new Date(f.asOf) : new Date();
+    const scope: SQL[] = [this.access.dealScope(a)];
+    if (f.mine) scope.push(eq(deals.salesmanId, a.userId));
+    if (f.status) scope.push(eq(deals.financeStatus, f.status));
+    const conds = [...scope, lte(deals.createdAt, asOf)];
     const rows = await this.db
       .select({
         d: deals,
@@ -34,8 +52,9 @@ export class DealsService {
       .innerJoin(users, eq(users.id, deals.salesmanId))
       .leftJoin(team, eq(team.id, deals.teamId))
       .where(and(...conds))
-      .orderBy(desc(deals.createdAt))
-      .limit(300);
+      .orderBy(sql`${deals.createdAt} desc nulls last`, sql`${deals.id} desc nulls last`)
+      .limit(limit)
+      .offset((page - 1) * limit);
     const ids = rows.map((r) => r.d.id);
     const pages = ids.length
       ? await this.db
@@ -59,7 +78,20 @@ export class DealsService {
           .orderBy(leadEvents.id)
       : [];
     const released = new Map(releases.map((x) => [x.dealId, { by: x.by ?? '', at: x.at.toISOString(), reason: x.reason ?? '' }]));
-    return rows.map((r) => ({
+    // "N new" only needs to know up to 100 (shown as 99+), so it reads at most 100 index entries after asOf.
+    const newerRows = this.db
+      .select({ one: sql`1` })
+      .from(deals)
+      .where(and(...scope, gt(deals.createdAt, asOf)))
+      .limit(NEWER_CAP)
+      .as('newer');
+    const [nw] = await this.db.select({ n: sql<number>`count(*)::int` }).from(newerRows);
+    // The total is a full count of the frozen set, so it runs only when asked (once per filter change).
+    const [tot] = f.withTotal
+      ? await this.db.select({ n: sql<number>`count(*)::int` }).from(deals).where(and(...conds))
+      : [null];
+    const counts = { total: tot?.n ?? 0, newer: nw?.n ?? 0 };
+    const items = rows.map((r) => ({
       id: r.d.id,
       kind: r.d.kind,
       leadId: r.d.leadId,
@@ -78,6 +110,7 @@ export class DealsService {
       createdAt: r.d.createdAt.toISOString(),
       unitReleased: released.get(r.d.id) ?? null,
     }));
+    return { items, page, limit, asOf: asOf.toISOString(), total: f.withTotal ? (counts?.total ?? 0) : null, newer: counts?.newer ?? 0 };
   }
 
   /** Finance moves a deal through its own steps. The full finance cycle comes with the Finance module. */

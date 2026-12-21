@@ -1,6 +1,12 @@
 /** English is the default; Arabic mirrors every key. Digits stay 0-9 in both. */
 export const en = {
   app: { name: 'Nova', tagline: 'Brokerage' },
+  paging: {
+    loadMore: 'Load more', showing: 'Showing {n} of {total}', showingN: 'Showing {n}', allShown: 'All {n} shown',
+    page: 'Page {n} of {total}', pageN: 'Page {n}', prev: 'Previous page', next: 'Next page', newer: '{n} new, refresh',
+    tooFar: 'Narrow the list with a filter to go further.', typeToSearch: 'Type to search', showOlder: 'Show older',
+    seeAll: 'See all', topN: 'Top {n}',
+  },
   common: {
     save: 'Save', edit: 'Edit', delete: 'Delete', cancel: 'Cancel', loading: 'Loading…', none: 'None', search: 'Search', all: 'All', close: 'Close',
     reason: 'Reason', send: 'Send', today: 'Today', week: 'This week', month: 'This month', of: 'of', min: 'min',
@@ -55,7 +61,7 @@ export const en = {
     avgFirst: 'Average first action', pick: 'Pick a lead to work on it.', callClient: 'Call client',
     assignedBy: 'Assigned to you {ago}', lookingFor: 'Looking for', budget: 'Budget', project: 'Project', developer: 'Developer',
     roomsBaths: 'Rooms, baths', whatHappened: 'What happened on the call?', callbackDate: 'Callback date', time: 'Time',
-    unit: 'Unit', unitFromInventory: 'Unit (from Inventory)', pickUnit: 'Pick the unit', reservedByThis: 'reserved for this client',
+    unit: 'Unit', unitFromInventory: 'Unit (from Inventory)', pickUnit: 'Pick the unit', reservedByThis: 'reserved for this client', unitSearch: 'Search code, project or building', unitsCapped: 'Showing {n} of {total}. Type to narrow.', noUnitMatch: 'No available unit matches.',
     noUnits: 'No available units in Inventory. Ask Operations to add the unit first.', dealValue: 'Deal value (EGP)', contract: 'Contract with the developer, first 5 pages (required)',
     addPage: 'Add page {n}', pageAdded: 'Page {n} added', toFinance: 'When you save, this deal goes to Finance for collection.',
     note: 'Note', saveAction: 'Save action', saved: 'Saved.', savedFor: 'Saved: {action} for {client}.', savedDeal: 'Saved: {action} for {client}, sent to Finance.', lastAction: 'Your last action', otherRequests: 'Other requests from this client',
@@ -246,6 +252,12 @@ export type Dict = Shape<typeof en>;
 
 export const ar: Dict = {
   app: { name: 'نوفا', tagline: 'الوساطة' },
+  paging: {
+    loadMore: 'عرض المزيد', showing: 'عرض {n} من {total}', showingN: 'عرض {n}', allShown: 'تم عرض الكل ({n})',
+    page: 'صفحة {n} من {total}', pageN: 'صفحة {n}', prev: 'الصفحة السابقة', next: 'الصفحة التالية', newer: '{n} جديد، تحديث',
+    tooFar: 'ضيّق القائمة بفلتر للوصول لأبعد من ذلك.', typeToSearch: 'اكتب للبحث', showOlder: 'عرض الأقدم',
+    seeAll: 'عرض الكل', topN: 'أعلى {n}',
+  },
   common: {
     save: 'حفظ', edit: 'تعديل', delete: 'حذف', cancel: 'إلغاء', loading: 'جارٍ التحميل…', none: 'لا يوجد', search: 'بحث', all: 'الكل', close: 'إغلاق',
     reason: 'السبب', send: 'إرسال', today: 'اليوم', week: 'هذا الأسبوع', month: 'هذا الشهر', of: 'من', min: 'دقيقة',
@@ -300,7 +312,7 @@ export const ar: Dict = {
     avgFirst: 'متوسط أول إجراء', pick: 'اختر عميلًا للعمل عليه.', callClient: 'اتصل بالعميل',
     assignedBy: 'وصلك {ago}', lookingFor: 'يبحث عن', budget: 'الميزانية', project: 'المشروع', developer: 'المطور',
     roomsBaths: 'غرف، حمامات', whatHappened: 'ماذا حدث في المكالمة؟', callbackDate: 'تاريخ المعاودة', time: 'الوقت',
-    unit: 'الوحدة', unitFromInventory: 'الوحدة (من المخزون)', pickUnit: 'اختر الوحدة', reservedByThis: 'محجوزة لهذا العميل',
+    unit: 'الوحدة', unitFromInventory: 'الوحدة (من المخزون)', pickUnit: 'اختر الوحدة', reservedByThis: 'محجوزة لهذا العميل', unitSearch: 'ابحث بالكود أو المشروع أو المبنى', unitsCapped: 'عرض {n} من {total}. اكتب للتضييق.', noUnitMatch: 'لا توجد وحدة متاحة مطابقة.',
     noUnits: 'لا توجد وحدات متاحة في المخزون. اطلب من العمليات إضافة الوحدة أولًا.', dealValue: 'قيمة الصفقة (ج.م)', contract: 'عقد المطور، أول 5 صفحات (مطلوب)',
     addPage: 'أضف صفحة {n}', pageAdded: 'أُضيفت صفحة {n}', toFinance: 'عند الحفظ تذهب الصفقة إلى المالية للتحصيل.',
     note: 'ملاحظة', saveAction: 'حفظ النتيجة', saved: 'تم الحفظ.', savedFor: 'تم الحفظ: {action} لـ {client}.', savedDeal: 'تم الحفظ: {action} لـ {client}، وأُرسلت للمالية.', lastAction: 'آخر إجراء لك', otherRequests: 'طلبات أخرى لهذا العميل',

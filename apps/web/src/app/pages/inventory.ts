@@ -13,7 +13,8 @@ import {
   type PropertyStatus,
   type PropertyType,
 } from '@nova/shared';
-import { api, errorMessage, query } from '../core/api';
+import { api, debounced, errorMessage, pagedQuery, query } from '../core/api';
+import { LoadMore } from '../ui/paging';
 import { fmtMoney, fmtNumber, I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { Confirm } from '../ui/confirm';
@@ -34,22 +35,22 @@ type Panel =
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgTemplateOutlet, Empty, Notice, PageHeader, PanelTitle, Select, Stat],
+  imports: [FormsModule, NgTemplateOutlet, Empty, LoadMore, Notice, PageHeader, PanelTitle, Select, Stat],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('inv.title')" [subtitle]="i.t('inv.subtitle')">
       @if (canEdit()) {
         <div class="flex flex-wrap gap-2">
           <button type="button" class="btn btn-secondary" (click)="open({ kind: 'developer', item: null })">{{ i.t('inv.addDeveloper') }}</button>
-          <button type="button" class="btn btn-secondary" [disabled]="!devs.data()?.length" (click)="open({ kind: 'project', item: null })">{{ i.t('inv.addProject') }}</button>
-          <button type="button" class="btn btn-primary" [disabled]="!projectsAll.data()?.length" (click)="open({ kind: 'property', item: null })">{{ i.t('inv.addProperty') }}</button>
+          <button type="button" class="btn btn-secondary" [disabled]="!summary.data()?.developers" (click)="open({ kind: 'project', item: null })">{{ i.t('inv.addProject') }}</button>
+          <button type="button" class="btn btn-primary" [disabled]="!summary.data()?.projects" (click)="open({ kind: 'property', item: null })">{{ i.t('inv.addProperty') }}</button>
         </div>
       }
     </nv-page-header>
 
     <section class="grid grid-cols-4 gap-4 max-lg:grid-cols-2">
-      <nv-stat [label]="i.t('inv.developers')" [value]="devs.data()?.length ?? '—'" />
-      <nv-stat [label]="i.t('inv.projects')" [value]="projectsAll.data()?.length ?? '—'" />
+      <nv-stat [label]="i.t('inv.developers')" [value]="summary.data()?.developers ?? '—'" />
+      <nv-stat [label]="i.t('inv.projects')" [value]="summary.data()?.projects ?? '—'" />
       <nv-stat [label]="i.t('inv.available')" [value]="totals().available" [hint]="i.t('inv.ofTotal', { n: totals().all })" />
       <nv-stat [label]="i.t('inv.reservedSold')" [value]="totals().reserved + ' / ' + totals().sold" />
     </section>
@@ -73,7 +74,7 @@ type Panel =
               </button>
               @if (devId() === d.id) {
                 <ul class="m-0 flex list-none flex-col border-s border-line ps-2 ms-4" animate.enter="nv-enter">
-                  @for (p of projectsOf(d.id); track p.id) {
+                  @for (p of devProjects.data() ?? []; track p.id) {
                     <li>
                       <button type="button" class="tree-row text-[13px]" [class.tree-on]="projId() === p.id" (click)="pick(d.id, p.id)">
                         <span class="flex-1 truncate">{{ p.name }}</span>
@@ -81,7 +82,12 @@ type Panel =
                       </button>
                     </li>
                   } @empty {
-                    <li class="px-3 py-2 text-[13px] text-ink-muted">{{ i.t('inv.noProjects') }}</li>
+                    @if (devProjects.data()) {
+                      <li class="px-3 py-2 text-[13px] text-ink-muted">{{ i.t('inv.noProjects') }}</li>
+                    }
+                  }
+                  @if (devProjects.hasMore()) {
+                    <li><nv-load-more class="p-1!" [shown]="devProjects.data()!.length" [hasMore]="true" [loading]="devProjects.loadingMore()" (more)="devProjects.loadMore()" /></li>
                   }
                   @if (canEdit()) {
                     <li class="flex gap-3 px-3 py-2 text-[13px]">
@@ -98,6 +104,9 @@ type Panel =
             }
           }
         </ul>
+        @if (devs.data()?.length) {
+          <nv-load-more class="border-t border-line" [shown]="devs.data()!.length" [total]="summary.data()?.developers ?? null" [hasMore]="devs.hasMore()" [loading]="devs.loadingMore()" (more)="devs.loadMore()" />
+        }
       </section>
 
       <!-- Properties -->
@@ -162,6 +171,7 @@ type Panel =
               </tbody>
             </table>
           </div>
+          <nv-load-more class="border-t border-line" [shown]="list.data()!.length" [hasMore]="list.hasMore()" [loading]="list.loadingMore()" (more)="list.loadMore()" />
         }
       </section>
 
@@ -255,27 +265,43 @@ export class InventoryPage {
   protected readonly busy = signal(false);
   private readonly confirm = inject(Confirm);
 
-  protected readonly devs = query(() => ['inv-devs'], () => api.inventory.developers());
-  protected readonly projectsAll = query(() => ['inv-projects'], () => api.inventory.projects());
-  protected readonly list = query(
-    () => ['inv-props', this.devId(), this.projId(), this.status(), this.type(), this.q()],
-    () =>
+  // Every list here is paged on the server; the header totals are counted there too.
+  protected readonly summary = query(() => ['inv-summary'], () => api.inventory.summary());
+  protected readonly devs = pagedQuery(() => ['inv-devs'], (_k, cursor) => api.inventory.developers({ cursor }));
+  /** The open developer's projects, under it in the tree. */
+  protected readonly devProjects = pagedQuery(
+    () => (this.devId() ? ['inv-projects', this.devId()] : null),
+    (k, cursor) => api.inventory.projects({ developerId: String(k[1]), cursor }),
+  );
+  /** Projects for the property form's picker: the form's developer, or the first 100 when none is picked. */
+  private readonly formDevId = computed(() => {
+    const p = this.panel();
+    return p?.kind === 'property' ? (p.item?.developerId ?? this.devId() ?? '') : null;
+  });
+  private readonly formProjects = query(
+    () => (this.formDevId() === null ? null : ['inv-projects', 'form', this.formDevId()]),
+    async (k) => (await api.inventory.projects({ developerId: String(k[2]) || undefined, limit: 100 })).items,
+  );
+  private readonly qd = debounced(this.q);
+  protected readonly list = pagedQuery(
+    () => ['inv-props', this.devId(), this.projId(), this.status(), this.type(), this.qd()],
+    (_k, cursor) =>
       api.inventory.properties({
         developerId: this.projId() ? undefined : (this.devId() ?? undefined),
         projectId: this.projId() ?? undefined,
         status: this.status() || undefined,
         propertyType: this.type() || undefined,
-        q: this.q() || undefined,
+        q: this.qd() || undefined,
+        cursor,
       }),
   );
 
   protected readonly totals = computed(() => {
-    const d = this.devs.data() ?? [];
-    const sum = (k: 'properties' | 'available' | 'reserved' | 'sold') => d.reduce((n, x) => n + x[k], 0);
-    return { all: sum('properties'), available: sum('available'), reserved: sum('reserved'), sold: sum('sold') };
+    const t = this.summary.data();
+    return { all: t?.properties ?? 0, available: t?.available ?? 0, reserved: t?.reserved ?? 0, sold: t?.sold ?? 0 };
   });
 
-  protected readonly project = computed(() => (this.projectsAll.data() ?? []).find((p) => p.id === this.projId()) ?? null);
+  protected readonly project = computed(() => (this.devProjects.data() ?? []).find((p) => p.id === this.projId()) ?? null);
   protected readonly heading = computed(() => {
     if (this.project()) return `${this.project()!.name} · ${this.project()!.developerName}`;
     const d = (this.devs.data() ?? []).find((x) => x.id === this.devId());
@@ -294,7 +320,7 @@ export class InventoryPage {
 
   protected readonly developerOptions = computed<SelectOption[]>(() => (this.devs.data() ?? []).map((d) => ({ value: d.id, label: d.name })));
   protected readonly projectOptions = computed<SelectOption[]>(() =>
-    (this.projectsAll.data() ?? []).map((p) => ({ value: p.id, label: p.name, group: p.developerName })),
+    (this.formProjects.data() ?? []).map((p) => ({ value: p.id, label: p.name, group: p.developerName })),
   );
   protected readonly typeOptions: SelectOption[] = PROPERTY_TYPES.map((t) => ({ value: t, label: this.i.t('types.' + t) }));
   protected readonly statusOptions: SelectOption[] = PROPERTY_STATUSES.map((s) => ({ value: s, label: this.i.t('propStatus.' + s) }));
@@ -308,10 +334,6 @@ export class InventoryPage {
   ];
   protected readonly typeFilter: SelectOption[] = [{ value: '', label: `${this.i.t('inv.type')}: ${this.i.t('common.all')}` }, ...this.typeOptions];
 
-  protected projectsOf(devId: string) {
-    return (this.projectsAll.data() ?? []).filter((p) => p.developerId === devId);
-  }
-
   protected pick(devId: string | null, projId: string | null) {
     this.devId.set(devId);
     this.projId.set(projId);
@@ -319,7 +341,8 @@ export class InventoryPage {
 
   /** Anyone can open a unit's full details; editors can go on to edit it from there. */
   protected async details(u: PropertyItem) {
-    const project = (this.projectsAll.data() ?? []).find((p) => p.id === u.projectId) ?? null;
+    const project =
+      (this.devProjects.data() ?? []).find((p) => p.id === u.projectId) ?? (await api.inventory.projects({ id: u.projectId })).items[0] ?? null;
     if ((await this.detailsPopup.show(u, project, this.canEdit())) === 'edit') this.open({ kind: 'property', item: u });
   }
   private readonly detailsPopup = inject(PropertyDetails);
@@ -335,7 +358,7 @@ export class InventoryPage {
   }
 
   private async reloadAll() {
-    await Promise.all([this.devs.reload(), this.projectsAll.reload(), this.list.reload()]);
+    await Promise.all([this.summary.reload(), this.devs.reload(), this.devProjects.reload(), this.formProjects.reload(), this.list.reload()]);
   }
 
   private async run(fn: () => Promise<unknown>, ok: string, closeAfter = true) {

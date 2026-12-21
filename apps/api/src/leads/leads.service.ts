@@ -14,9 +14,12 @@ import {
   type CreateLeadInput,
   type DuplicateCheck,
   type LeadDetail,
+  type LeadEvent,
   type LeadKind,
   type LeadStage,
   type LeadStatus,
+  type LeadSummary,
+  type Page,
   type RecordActionInput,
   type Role,
 } from '@nova/shared';
@@ -47,7 +50,21 @@ import { businessDay, minutesFromNow } from '../common/time';
 import { env } from '../config/env';
 import { AccessService } from './access.service';
 import { AssignmentService, type AssignResult } from './assignment.service';
-import { selectLeadSummaries } from './lead-query';
+import { keyset, STRUCTURE_MAX, warnIfCapped, type Key } from '../common/page';
+import { selectLeadPage, selectLeadSummaries } from './lead-query';
+
+/** Sort keys for lead lists. Every order ends with the id, so pages never overlap. */
+const K = {
+  createdDesc: { col: leads.createdAt, dir: 'desc', cast: 'timestamptz' },
+  createdAsc: { col: leads.createdAt, dir: 'asc', cast: 'timestamptz' },
+  clock: { col: leads.clockDeadline, dir: 'asc', nullable: true, cast: 'timestamptz' },
+  callback: { col: leads.callbackAt, dir: 'asc', nullable: true, cast: 'timestamptz' },
+  assignedAsc: { col: leads.assignedAt, dir: 'asc', nullable: true, cast: 'timestamptz' },
+  assignedDesc: { col: leads.assignedAt, dir: 'desc', nullable: true, cast: 'timestamptz' },
+  idAsc: { col: leads.id, dir: 'asc', cast: 'uuid' },
+  idDesc: { col: leads.id, dir: 'desc', cast: 'uuid' },
+} satisfies Record<string, Key>;
+const HISTORY_KEYS: Key[] = [{ col: leadEvents.id, dir: 'desc', cast: 'bigint' }];
 import { logEvent } from './events';
 
 type LeadRow = typeof leads.$inferSelect;
@@ -61,7 +78,7 @@ export interface LeadListFilter {
   teamId?: string;
   salesUnitId?: string;
   limit?: number;
-  offset?: number;
+  cursor?: string;
   /** view=mine only, with the My leads filters. */
   needsAction?: boolean;
   closed?: boolean;
@@ -246,14 +263,27 @@ export class LeadsService {
 
   // ---------- reading ----------
 
-  async list(a: CompanyActor, f: LeadListFilter) {
+  /** The Leads intake header: how many leads wait in Operations, and how many of those have under 5 minutes left. */
+  async waitingCount(a: CompanyActor): Promise<{ total: number; nearLimit: number }> {
+    const [r] = await this.db
+      .select({
+        total: sql<number>`count(*)::int`,
+        nearLimit: sql<number>`(count(*) filter (where ${leads.clockDeadline} is not null and ${leads.clockDeadline} < now() + interval '5 minutes'))::int`,
+      })
+      .from(leads)
+      .where(and(this.access.leadScope(a), eq(leads.stage, 'OPERATIONS')));
+    return { total: r?.total ?? 0, nearLimit: r?.nearLimit ?? 0 };
+  }
+
+  /** One page of leads. Access scope and filters first; the keyset cursor is ANDed after them. */
+  async list(a: CompanyActor, f: LeadListFilter): Promise<Page<LeadSummary>> {
     const conds: (SQL | undefined)[] = [this.access.leadScope(a)];
-    let order: SQL[] = [desc(leads.createdAt)];
+    let keys: Key[] = [K.createdDesc, K.idDesc];
     switch (f.view) {
       case 'mine':
         // Everything I hold at the stage the caller asks for (dashboards pass stage).
         conds.push(eq(leads.holderUserId, a.userId));
-        order = [sql`${leads.clockDeadline} asc nulls last`, asc(leads.assignedAt)];
+        keys = [K.clock, K.assignedAsc, K.idAsc];
         break;
       case 'myLeads':
         // The salesman's My leads screen: same base as myCounts().
@@ -262,19 +292,19 @@ export class LeadsService {
         if (f.closed) conds.push(inArray(leads.status, [...CLOSED_STATUSES]));
         if (f.open) conds.push(notInArray(leads.status, [...CLOSED_STATUSES]));
         // Whatever is running out of time first, then callbacks by their time, then the newest.
-        order = [sql`${leads.clockDeadline} asc nulls last`, sql`${leads.callbackAt} asc nulls last`, desc(leads.assignedAt), desc(leads.id)];
+        keys = [K.clock, K.callback, K.assignedDesc, K.idDesc];
         break;
       case 'waiting':
         conds.push(eq(leads.stage, 'OPERATIONS'));
-        order = [asc(leads.createdAt)];
+        keys = [K.createdAsc, K.idAsc];
         break;
       case 'callbacks':
         conds.push(eq(leads.holderUserId, a.userId), eq(leads.status, 'CALL_BACK'), isNotNull(leads.callbackAt));
-        order = [asc(leads.callbackAt)];
+        keys = [K.callback, K.idAsc];
         break;
       case 'overdue':
         conds.push(isNotNull(leads.clockExpiredAt), isNotNull(leads.clockDeadline));
-        order = [asc(leads.clockDeadline)];
+        keys = [K.clock, K.idAsc];
         break;
     }
     if (f.kind) conds.push(eq(leads.kind, f.kind));
@@ -283,7 +313,10 @@ export class LeadsService {
     if (f.teamId) conds.push(eq(leads.teamId, f.teamId));
     if (f.salesUnitId) conds.push(eq(leads.salesUnitId, f.salesUnitId));
     if (f.q?.trim() && f.view !== 'myLeads') conds.push(this.searchCond(f.q));
-    return selectLeadSummaries(this.db, and(...conds), { orderBy: order, limit: f.limit, offset: f.offset });
+    const { limit, cursor, ...filters } = f;
+    // The actor is part of the hash: a cursor from another person, company or tab's filters is refused.
+    const ks = keyset(keys, { limit, cursor }, { ...filters, u: a.userId, c: a.companyId });
+    return selectLeadPage(this.db, and(...conds), ks);
   }
 
   async getRow(a: CompanyActor, id: string): Promise<LeadRow> {
@@ -295,7 +328,7 @@ export class LeadsService {
   async detail(a: CompanyActor, id: string): Promise<LeadDetail> {
     const lead = await this.getRow(a, id);
     const [summary] = await selectLeadSummaries(this.db, eq(leads.id, id));
-    const history = this.access.canSeeHistory(a) ? await this.history(lead.id) : null;
+    const history = this.access.canSeeHistory(a) ? await this.history(a, lead.id, {}) : null;
     const [own] = await this.db
       .select()
       .from(leadActions)
@@ -308,19 +341,32 @@ export class LeadsService {
     );
     return {
       ...summary,
-      history,
+      history: history?.items ?? null,
+      historyOlder: history?.nextCursor ?? null,
       lastOwnAction: own ? { action: own.action, note: own.note, createdAt: own.createdAt.toISOString() } : null,
       otherRequests: others.map((o) => ({ id: o.id, propertyType: o.propertyType, status: o.status, holder: o.holder })),
     };
   }
 
-  private async history(leadId: string) {
-    const rows = await this.db
-      .select({ e: leadEvents, actorName: users.name })
+  /** Older history for the lead page's "Show older". Same access as the lead and its history. */
+  async historyPage(a: CompanyActor, leadId: string, q: { limit?: number; cursor?: string }): Promise<Page<LeadEvent>> {
+    const lead = await this.getRow(a, leadId);
+    if (!this.access.canSeeHistory(a)) throw new ForbiddenException('History is not available to you');
+    return this.history(a, lead.id, q);
+  }
+
+  /** The newest events first in the query, a page at a time; each page is returned oldest to newest for the timeline. */
+  private async history(a: CompanyActor, leadId: string, q: { limit?: number; cursor?: string }): Promise<Page<LeadEvent>> {
+    const ks = keyset(HISTORY_KEYS, q, { c: a.companyId, lead: leadId });
+    const pageRows = await this.db
+      .select({ ...ks.select, e: leadEvents, actorName: users.name })
       .from(leadEvents)
       .leftJoin(users, eq(users.id, leadEvents.actorUserId))
-      .where(eq(leadEvents.leadId, leadId))
-      .orderBy(asc(leadEvents.id));
+      .where(and(eq(leadEvents.leadId, leadId), ks.where))
+      .orderBy(...ks.orderBy)
+      .limit(ks.limit);
+    const pg = ks.page(pageRows, (r) => r);
+    const rows = pg.items.reverse();
     // Resolve user ids mentioned in event data to names, so the screen can read "Omar Hassan > Mahmoud Nabil".
     const ids = new Set<string>();
     for (const r of rows) for (const k of ['fromUserId', 'toUserId', 'holderUserId']) {
@@ -334,7 +380,7 @@ export class LeadsService {
           ),
         )
       : new Map<string, string>();
-    return rows.map((r) => ({
+    const items = rows.map((r) => ({
       id: String(r.e.id),
       type: r.e.type,
       actor: r.e.actorUserId ? { id: r.e.actorUserId, name: r.actorName ?? '' } : null,
@@ -346,6 +392,7 @@ export class LeadsService {
       },
       createdAt: r.e.createdAt.toISOString(),
     }));
+    return { items, nextCursor: pg.nextCursor };
   }
 
   // ---------- hand-offs ----------
@@ -369,7 +416,10 @@ export class LeadsService {
         rows.push(...(await this.org.membersOf(a.companyId, [teamId], ['SALESMAN'])));
       }
     }
-    rows = rows.filter((r, i) => r.userId !== lead.holderUserId && rows.findIndex((x) => x.userId === r.userId) === i);
+    rows = warnIfCapped(
+      rows.filter((r, i) => r.userId !== lead.holderUserId && rows.findIndex((x) => x.userId === r.userId) === i).slice(0, STRUCTURE_MAX),
+      'move targets',
+    );
     const unitIds = [...new Set(rows.map((r) => r.orgUnitId))];
     const unitNames = unitIds.length
       ? new Map(
@@ -707,8 +757,8 @@ export class LeadsService {
   }
 
   /** Callbacks for the signed-in salesman, soonest first. */
-  callbacks(a: CompanyActor) {
-    return this.list(a, { view: 'callbacks', limit: 200 });
+  async callbacks(a: CompanyActor) {
+    return (await this.list(a, { view: 'callbacks', limit: 100 })).items;
   }
 
   /** Counts for the tabs on the salesman's screen. */

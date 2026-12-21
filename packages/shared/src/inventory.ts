@@ -109,3 +109,13 @@ export interface PropertyInput {
   status?: PropertyStatus;
   notes?: string | null;
 }
+
+/** Totals for the Inventory header, counted on the server. */
+export interface InventorySummary {
+  developers: number;
+  projects: number;
+  properties: number;
+  available: number;
+  reserved: number;
+  sold: number;
+}
