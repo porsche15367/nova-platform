@@ -133,11 +133,11 @@ export class NotificationsService implements OnModuleDestroy {
 
   /** Opening the bell or the page: everything up to now counts as seen. One timestamp, not a row per notification. */
   async markSeen(userId: string, companyId: string) {
-    const now = new Date();
+    // The database clock, the same one that stamps created_at, so arrivals at the same moment count right.
     await this.db
       .insert(notificationSeen)
-      .values({ userId, companyId, seenAt: now })
-      .onConflictDoUpdate({ target: [notificationSeen.userId, notificationSeen.companyId], set: { seenAt: now } });
+      .values({ userId, companyId, seenAt: sql`now()` })
+      .onConflictDoUpdate({ target: [notificationSeen.userId, notificationSeen.companyId], set: { seenAt: sql`now()` } });
     return this.pushState(userId, companyId);
   }
 

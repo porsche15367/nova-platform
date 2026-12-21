@@ -31,10 +31,11 @@ export function ltrParts(text: string): Array<{ t: string; ltr: boolean }> {
     .map((t) => ({ t, ltr: /^([A-Za-z]{1,4}-\d|\d)/.test(t) }));
 }
 
-/** Where a notification leads: the deal for deal news when this person has Deals, else the lead. */
+/** Where a notification leads: deal news opens Deals (or My deals for a salesman), the rest opens the lead. */
 export function notificationLink(s: Session, n: NotificationItem): string[] | null {
-  if ((n.type === 'DEAL_CREATED' || n.type === 'UNIT_RELEASED') && s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE') && s.modules().has('SALES'))
+  if ((n.type === 'DEAL_CREATED' || n.type === 'UNIT_RELEASED') && s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE') && s.modules().has('brokerage'))
     return ['/deals'];
+  if ((n.type === 'DEAL_CREATED' || n.type === 'UNIT_RELEASED') && s.has('SALESMAN') && s.modules().has('brokerage')) return ['/my-deals'];
   return n.leadId ? s.leadLink(n.leadId) : null;
 }
 
@@ -161,7 +162,7 @@ export class NotificationsMenu {
   protected readonly open = signal(false);
   protected readonly items = computed(() => this.store.latest());
   protected readonly announce = signal('');
-  protected words = (n: NotificationItem) => notificationText(this.i, n);
+  protected words = (n: NotificationItem) => notificationText(this.i, n, this.s.me()?.id);
   protected lookOf = notificationLook;
   /** Only Arabic needs the left-to-right islands. */
   protected parts = (t: string) => (this.i.dir === 'rtl' ? ltrParts(t) : [{ t, ltr: false }]);

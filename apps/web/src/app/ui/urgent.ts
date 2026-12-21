@@ -50,7 +50,7 @@ export class UrgentDialog {
   protected readonly s = inject(Session);
   protected readonly c = injectBrnDialogContext<Ctx>();
   private readonly router = inject(Router);
-  protected words = (n: NotificationItem) => notificationText(this.i, n);
+  protected words = (n: NotificationItem) => notificationText(this.i, n, this.s.me()?.id);
 
   protected time(iso: string) {
     return new Intl.DateTimeFormat(this.i.locale, { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }).format(new Date(iso));

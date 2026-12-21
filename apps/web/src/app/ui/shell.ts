@@ -76,7 +76,7 @@ export class Toasts {
   protected readonly live = inject(Live);
   protected readonly s = inject(Session);
   protected readonly manager = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
-  protected words = (n: Parameters<typeof notificationText>[1]) => notificationText(this.i, n);
+  protected words = (n: Parameters<typeof notificationText>[1]) => notificationText(this.i, n, this.s.me()?.id);
 }
 
 @Component({

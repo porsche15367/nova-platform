@@ -118,6 +118,7 @@ export const en = {
     empty: 'You’re all caught up.', unreadOnly: 'Unread only', noUnread: 'Nothing unread.', text: {
       LEAD_ASSIGNED: ['New lead for you', '{client}, {request}'],
       CLOCK_EXPIRED: ['No action in {n} min: {client}', '{request} is with {holder}{team}{sm}.'],
+      CLOCK_EXPIRED_MINE: ['No action in {n} min: {client}', '{request} is with you. Act now before it moves.'],
       AUTO_SWITCHED: ['Lead moved automatically', '{client}, {request}: no action in time, now with {to}.'],
       LEAD_MOVED: ['Lead moved', '{client}, {request} was moved to someone else.'],
       CALLBACK_DUE: ['Callback due now', '{client}, {request}'],
@@ -349,6 +350,7 @@ export const ar: Dict = {
     empty: 'لا جديد، أنت متابع لكل شيء.', unreadOnly: 'غير المقروءة فقط', noUnread: 'لا يوجد شيء غير مقروء.', text: {
       LEAD_ASSIGNED: ['عميل جديد لك', '{client}، {request}'],
       CLOCK_EXPIRED: ['لا إجراء خلال {n} دقيقة: {client}', '{request} مع {holder}{team}{sm}.'],
+      CLOCK_EXPIRED_MINE: ['لا إجراء خلال {n} دقيقة: {client}', '{request} معك. تصرّف الآن قبل أن ينتقل.'],
       AUTO_SWITCHED: ['نُقل العميل تلقائيًا', '{client}، {request}: لا إجراء في الوقت، الآن مع {to}.'],
       LEAD_MOVED: ['نُقل العميل', 'نُقل {client}، {request} إلى شخص آخر.'],
       CALLBACK_DUE: ['موعد المعاودة الآن', '{client}، {request}'],

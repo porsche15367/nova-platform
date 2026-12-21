@@ -237,9 +237,11 @@ export class AlertSound {
 }
 
 /** Words an alert in the reader's language from its data. Falls back to the stored English text. */
-export function notificationText(i: I18n, n: NotificationItem): { title: string; body: string } {
-  const pair = i.raw<string[]>(`alerts.text.${n.type}`);
+export function notificationText(i: I18n, n: NotificationItem, meId?: string | null): { title: string; body: string } {
   const d = n.data as Record<string, string | number | null | undefined>;
+  // The reader is the one holding the lead: "is with you", not their own name.
+  const mine = !!meId && d.holderUserId === meId && n.type === 'CLOCK_EXPIRED';
+  const pair = i.raw<string[]>(mine ? 'alerts.text.CLOCK_EXPIRED_MINE' : `alerts.text.${n.type}`);
   if (!pair || !d.client) return { title: n.title, body: n.body };
   const vars: Record<string, string | number> = {
     client: String(d.client),

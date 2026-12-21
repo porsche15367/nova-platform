@@ -113,7 +113,7 @@ export class AlertsPage implements OnInit {
     void this.store.markSeen();
   }
   protected readonly canMove = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
-  protected words = (n: NotificationItem) => notificationText(this.i, n);
+  protected words = (n: NotificationItem) => notificationText(this.i, n, this.s.me()?.id);
 
   async markRead(n: NotificationItem) {
     if (!n.readAt) {
