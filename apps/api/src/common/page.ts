@@ -23,7 +23,8 @@ export function warnIfCapped<T>(rows: T[], what: string, cap = STRUCTURE_MAX): T
 /** `limit` and `cursor` for a list endpoint's query schema. */
 export const pageQuery = {
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).optional(),
-  cursor: z.string().max(CURSOR_MAX).optional(),
+  // No length limit here: decodeCursor refuses an oversized cursor with the same INVALID_CURSOR code as any other.
+  cursor: z.string().optional(),
 };
 
 /**
@@ -105,7 +106,17 @@ export function encodeCursor(values: CursorValue[], hash: string): string {
 }
 
 /** Strict decode: any malformed, oversized or foreign cursor is a 400 INVALID_CURSOR, never a 500. */
-export function decodeCursor(cursor: string, hash: string, n: number): CursorValue[] {
+/** A cursor value must parse as its key's type, so an edited value is a 400, never a database cast error. */
+const CAST_OK: Record<Key['cast'], (v: string) => boolean> = {
+  timestamptz: (v) => /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?([+-]\d{2}(:?\d{2})?|Z)?$/.test(v) && !Number.isNaN(Date.parse(v.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00'))),
+  uuid: (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v),
+  bigint: (v) => /^-?\d{1,19}$/.test(v),
+  int: (v) => /^-?\d{1,10}$/.test(v),
+  text: () => true,
+};
+
+export function decodeCursor(cursor: string, hash: string, keys: Key[]): CursorValue[] {
+  const n = keys.length;
   if (cursor.length > CURSOR_MAX || !/^[A-Za-z0-9_-]+$/.test(cursor)) invalid();
   let parsed: unknown;
   try {
@@ -115,6 +126,9 @@ export function decodeCursor(cursor: string, hash: string, n: number): CursorVal
   }
   const r = cursorSchema.safeParse(parsed);
   if (!r.success || r.data.f !== hash || r.data.v.length !== n) invalid();
+  r.data.v.forEach((v, i) => {
+    if (v === null ? !keys[i].nullable : !CAST_OK[keys[i].cast](v)) invalid();
+  });
   return r.data.v;
 }
 
@@ -125,7 +139,7 @@ export function decodeCursor(cursor: string, hash: string, n: number): CursorVal
 export function keyset(keys: Key[], q: { limit?: number; cursor?: string }, filters: Record<string, unknown>) {
   const hash = filterHash(filters);
   const limit = Math.min(q.limit ?? PAGE_DEFAULT, PAGE_MAX);
-  const values = q.cursor ? decodeCursor(q.cursor, hash, keys.length) : null;
+  const values = q.cursor ? decodeCursor(q.cursor, hash, keys) : null;
   return {
     where: values ? keysetAfter(keys, values) : undefined,
     orderBy: keysetOrder(keys),

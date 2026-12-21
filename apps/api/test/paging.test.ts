@@ -107,6 +107,27 @@ describe('bad and foreign cursors', () => {
     await y.get('/api/leads').query({ view: 'myLeads', cursor: 'a'.repeat(1025) }).expect(400);
   });
 
+  it('refuses a real cursor whose values were edited, with INVALID_CURSOR rather than a database error', async () => {
+    const y = await as('youssef');
+    const real = (await y.get('/api/leads').query({ view: 'myLeads', limit: '2' }).expect(200)).body.nextCursor as string;
+    const { v, f } = JSON.parse(Buffer.from(real, 'base64url').toString('utf8')) as { v: (string | null)[]; f: string };
+    const edits: (string | null)[][] = [
+      v.map((x, i) => (i === v.length - 1 ? 'zzz' : x)), // the id
+      v.map((x, i) => (i === 2 ? 'not-a-date' : x)), // assigned_at
+      v.map((x, i) => (i === v.length - 1 ? "x' or '1'='1" : x)),
+      v.map((x, i) => (i === v.length - 1 ? null : x)), // the id is NOT NULL
+    ];
+    for (const e of edits) {
+      const cursor = Buffer.from(JSON.stringify({ v: e, f })).toString('base64url');
+      const r = await y.get('/api/leads').query({ view: 'myLeads', limit: '2', cursor });
+      expect(r.status, JSON.stringify(e)).toBe(400);
+      expect(r.body.code ?? r.body.message?.code).toBe('INVALID_CURSOR');
+    }
+    // Over the size limit: the same code, not a generic validation error.
+    const big = await y.get('/api/leads').query({ view: 'myLeads', cursor: 'a'.repeat(3000) }).expect(400);
+    expect(big.body.code ?? big.body.message?.code).toBe('INVALID_CURSOR');
+  });
+
   it('refuses a cursor reused with other filters', async () => {
     const c = await firstCursor();
     await (await as('youssef')).get('/api/leads').query({ view: 'myLeads', open: 'true', limit: '2', cursor: c }).expect(400);
