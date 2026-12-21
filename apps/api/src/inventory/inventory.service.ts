@@ -237,6 +237,9 @@ export class InventoryService {
               and ${deals.kind} = 'RESERVATION' and ${deals.financeStatus} <> 'CANCELLED')`,
           ),
         )!,
+        // Not a unit another client's open deal still holds (released by hand, waiting on Finance).
+        sql`not exists (select 1 from ${deals} where ${deals.propertyId} = ${properties.id} and ${deals.leadId} <> ${f.forLead}
+          and ${deals.financeStatus} <> 'CANCELLED')`,
       );
     }
     if (f.propertyType) where.push(eq(properties.propertyType, f.propertyType));
