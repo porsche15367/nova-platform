@@ -172,7 +172,7 @@ export const en = {
     byHand: 'Marked {status} by hand, not through one of our deals.', shareWa: 'Share on WhatsApp',
     waUnit: 'Unit {code}', waPrice: 'Price: {p} EGP', waIntro: 'Available now:',
     liveDealTitle: 'This unit has a live deal', liveDealOk: 'Release the unit', moreDeals: ' {n} more live deals on this unit get the same treatment.', releaseReason: 'Why is it being released?',
-    liveDealBody: '{who} has a {kind} on {code} for {client}. Marking it {status} puts the unit back while that deal stays live, so another salesman could take it. Finance, {who} and their team leader will be told, and the deal will be marked for Finance to cancel.{more}',
+    liveDealBody: '{who} has a {kind} on {code} for {client}. Marking it {status} shows it as {status}, but nobody else can reserve it until Finance cancels that deal. Finance, {who} and their team leader will be told, and the deal will be marked for Finance to cancel.{more}',
   },
   urgent: {
     titleOne: 'A lead needs you now', titleTwo: '2 leads need you now', titleMany: '{n} leads need you now', titleLots: '{n} leads need you now',
@@ -391,7 +391,7 @@ export const ar: Dict = {
     byHand: 'حالتها "{status}" مضبوطة يدويًا، وليست عبر صفقة لدينا.', shareWa: 'مشاركة على واتساب',
     waUnit: 'وحدة {code}', waPrice: 'السعر: {p} ج.م', waIntro: 'متاحة الآن:',
     liveDealTitle: 'على هذه الوحدة صفقة قائمة', liveDealOk: 'تحرير الوحدة', moreDeals: ' وكذلك {n} صفقات قائمة أخرى على هذه الوحدة.', releaseReason: 'لماذا تُحرَّر الوحدة؟',
-    liveDealBody: 'لدى {who} {kind} على {code} للعميل {client}. تغييرها إلى {status} يعيد الوحدة بينما الصفقة ما زالت قائمة، وقد يأخذها مندوب آخر. سيتم إبلاغ المالية و{who} وقائد فريقه، وتُعلَّم الصفقة لتلغيها المالية.{more}',
+    liveDealBody: 'لدى {who} {kind} على {code} للعميل {client}. تغييرها إلى {status} يُظهرها كذلك، لكن لا يمكن لأحد آخر حجزها حتى تلغي المالية تلك الصفقة. سيتم إبلاغ المالية و{who} وقائد فريقه، وتُعلَّم الصفقة لتلغيها المالية.{more}',
   },
   urgent: {
     titleOne: 'عميل يحتاجك الآن', titleTwo: 'عميلان يحتاجانك الآن', titleMany: '{n} عملاء يحتاجونك الآن', titleLots: '{n} عميلًا يحتاجونك الآن',

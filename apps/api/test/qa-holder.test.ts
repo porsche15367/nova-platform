@@ -137,11 +137,23 @@ describe('QA: who holds a unit (PR 14)', () => {
     console.log('PH-04 history entry', JSON.stringify(ev));
   });
 
-  it('PH-05 after a release, the unit can be reserved again; record what the holder shows', async () => {
+  it('PH-05 after a release, another client can’t take the unit until Finance cancels; the same lead can still close', async () => {
     const l2 = await newLead();
     await routeDown(l2, 'mona');
-    const second = await (await as('mona')).post(`/api/leads/${l2}/actions`)
+    const tryMona = async () => (await as('mona')).post(`/api/leads/${l2}/actions`)
       .send({ action: 'RESERVATION', deal: { propertyId: unit, value: 3_000_000 }, contractAttachmentIds: await uploadPages('mona') });
-    console.log('PH-05 second reservation', second.status, 'holder now', (await holder('ops', unit)).body.holder?.salesmanName, '| youssef sees', (await holder('youssef', unit)).body.holder?.salesmanName ?? null);
+    const blocked = await tryMona();
+    expect(blocked.status, JSON.stringify(blocked.body)).toBe(409);
+    console.log('PH-05 message', blocked.body.message);
+    const picker = (await (await as('mona')).get(`/api/inventory/properties?forLead=${l2}`).expect(200)).body.map((p: { id: string }) => p.id);
+    expect(picker, 'not offered in the deal picker').not.toContain(unit);
+    const done = await (await as('youssef')).post(`/api/leads/${lead}/actions`)
+      .send({ action: 'DONE_DEAL', deal: { propertyId: unit, value: 2_950_000 }, contractAttachmentIds: await uploadPages('youssef') });
+    expect(done.status, 'same lead closes: ' + JSON.stringify(done.body)).toBe(201);
+    const fin = await as('finance');
+    for (const id of [done.body.dealId, deal]) await fin.put(`/api/deals/${id}/status`).send({ status: 'CANCELLED' }).expect(200);
+    const ok = await tryMona();
+    expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+    expect((await holder('ops', unit)).body.holder?.salesmanName).toBe('Mona Ashraf');
   });
 });
