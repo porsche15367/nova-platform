@@ -299,6 +299,14 @@ describe('2. Lifecycle and routing', () => {
       expect(await lead(id)).toMatchObject({ holderUserId: before.holderUserId, clockDeadline: before.clockDeadline, status: action });
     }
   });
+
+  it('LC-12b someone who cannot move the lead at all gets 403, not USE_RECYCLE', async () => {
+    const id = await newLead();
+    await routeDown(id);
+    await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'NOT_INTERESTED' }).expect(201);
+    const r = await (await as('youssef')).post(`/api/leads/${id}/assign`).send({ toUserId: U('mona'), reason: 'x' });
+    expect(r.status).toBe(403);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------

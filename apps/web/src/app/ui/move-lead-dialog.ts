@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, Injectable, signal, viewChild } from '@angular/core';
 import { BrnDialogDescription, BrnDialogService, BrnDialogTitle, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import type { AssignableTarget, LeadSummary } from '@nova/shared';
+import { RECYCLABLE_STATUSES, type AssignableTarget, type LeadSummary } from '@nova/shared';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '@nova/api-client';
 import { api, errorMessage, QueryRegistry } from '../core/api';
@@ -39,7 +39,7 @@ interface Ctx {
     <header class="flex items-start gap-3 border-b border-line ps-6 pe-3 pt-4 pb-3 max-sm:ps-4">
       <div class="min-w-0 flex-1 pt-1">
         <h2 brnDialogTitle class="m-0 text-lg leading-7 font-semibold">
-          {{ i.t('moveDlg.title.' + c.mode) }}<span class="sr-only">: {{ lead()?.client?.name }}</span>
+          {{ i.t('moveDlg.title.' + mode()) }}<span class="sr-only">: {{ lead()?.client?.name }}</span>
         </h2>
         <p brnDialogDescription class="sr-only">{{ i.t('moveDlg.desc') }}</p>
       </div>
@@ -77,6 +77,10 @@ interface Ctx {
           </div>
         }
       </section>
+
+      @if (switched()) {
+        <p role="status" class="m-0 rounded-[10px] bg-clock-soft px-3 py-2 text-sm text-clock-ink">{{ i.t('moveDlg.useRecycle') }}</p>
+      }
 
       <!-- Move to: least loaded first; the current holder and anyone turned off never show. -->
       <div class="flex flex-col gap-2">
@@ -123,10 +127,10 @@ interface Ctx {
         </div>
       </div>
 
-      @if (c.mode !== 'assign') {
+      @if (mode() !== 'assign') {
         <div class="flex flex-col gap-2">
           <label for="nv-move-reason" class="text-sm font-semibold">
-            {{ i.t('common.reason') }}@if (c.mode === 'recycle') { <span class="font-normal text-ink-muted"> ({{ i.t('moveDlg.optional') }})</span> }
+            {{ i.t('common.reason') }}@if (mode() === 'recycle') { <span class="font-normal text-ink-muted"> ({{ i.t('moveDlg.optional') }})</span> }
           </label>
           <div class="flex flex-wrap gap-2">
             @for (r of reasons; track r) {
@@ -141,7 +145,7 @@ interface Ctx {
             class="input min-h-[72px] w-full py-2"
             rows="2"
             maxlength="500"
-            [required]="c.mode === 'move'"
+            [required]="mode() === 'move'"
             [value]="reason()"
             (input)="reason.set(reasonBox.value)"
           ></textarea>
@@ -157,9 +161,9 @@ interface Ctx {
       <p class="m-0 rounded-[10px] bg-action-soft px-3 py-2 text-sm text-ink" [class.hidden]="!what()" aria-live="polite">{{ what() ?? '' }}</p>
       <div class="flex justify-end gap-2">
       <button type="button" class="btn btn-secondary" (click)="c.close()">{{ i.t('common.cancel') }}</button>
-      <button type="button" class="btn" [class]="c.mode === 'assign' ? 'btn-primary' : 'btn-move-solid'" [disabled]="!ready() || busy()" [attr.aria-busy]="busy()" (click)="save()">
+      <button type="button" class="btn" [class]="mode() === 'assign' ? 'btn-primary' : 'btn-move-solid'" [disabled]="!ready() || busy()" [attr.aria-busy]="busy()" (click)="save()">
         @if (busy()) { <span aria-hidden="true" class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"></span> }
-        {{ i.t('moveDlg.go.' + c.mode) }}
+        {{ i.t('moveDlg.go.' + mode()) }}
       </button>
       </div>
     </footer>
@@ -177,6 +181,15 @@ export class MoveLeadDialogView {
 
   protected readonly lead = signal<LeadSummary | null>(this.c.lead);
   protected readonly targets = signal<AssignableTarget[] | null>(null);
+  /**
+   * Move on a Not interested or Not reachable lead becomes Recycle: a plain move would keep the closed status
+   * and start a clock, and the server refuses it. This covers alerts and links that still say Move.
+   */
+  protected readonly mode = computed<MoveMode>(() => {
+    const l = this.lead();
+    return this.c.mode === 'move' && l && RECYCLABLE_STATUSES.includes(l.status) ? 'recycle' : this.c.mode;
+  });
+  protected readonly switched = computed(() => this.c.mode !== this.mode());
   private readonly minutes = signal<number | null>(null);
   protected readonly q = signal('');
   protected readonly to = signal('');
@@ -190,7 +203,7 @@ export class MoveLeadDialogView {
     return q ? list.filter((t) => `${t.name} ${t.teamName ?? ''}`.toLowerCase().includes(q)) : list;
   });
   private readonly target = computed(() => this.targets()?.find((t) => t.id === this.to()) ?? null);
-  protected readonly ready = computed(() => !!this.lead() && !!this.target() && (this.c.mode !== 'move' || this.reason().trim().length > 0));
+  protected readonly ready = computed(() => !!this.lead() && !!this.target() && (this.mode() !== 'move' || this.reason().trim().length > 0));
   /** "Rania gets it now with a fresh 15-minute clock. Youssef is told it was moved." */
   protected readonly what = computed(() => {
     const t = this.target();
@@ -200,7 +213,7 @@ export class MoveLeadDialogView {
       ? this.i.t('moveDlg.what.getsClock', { name: first, n: this.minutes()! })
       : this.i.t('moveDlg.what.gets', { name: first });
     const holder = this.lead()?.holder?.name;
-    return holder && this.c.mode !== 'assign' ? `${gets} ${this.i.t('moveDlg.what.told', { name: holder.split(' ')[0] })}` : gets;
+    return holder && this.mode() !== 'assign' ? `${gets} ${this.i.t('moveDlg.what.told', { name: holder.split(' ')[0] })}` : gets;
   });
 
   constructor() {
@@ -208,7 +221,8 @@ export class MoveLeadDialogView {
   }
 
   private async load() {
-    if (!this.lead()) api.leads.get(this.c.leadId).then((l) => this.lead.set(l), () => undefined);
+    // The lead decides Move or Recycle, so know it before listing who can take it.
+    if (!this.lead()) await api.leads.get(this.c.leadId).then((l) => this.lead.set(l), () => undefined);
     api.settings.rules().then((r) => this.minutes.set(r.clockMinutes), () => undefined);
     await this.loadTargets();
     requestAnimationFrame(() => this.radios()[0]?.focus());
@@ -217,7 +231,7 @@ export class MoveLeadDialogView {
     try {
       const list = await api.leads.targets(this.c.leadId);
       const holderId = this.lead()?.holder?.id;
-      this.targets.set(list.filter((x) => x.id !== holderId && (this.c.mode !== 'recycle' || x.role === 'SALESMAN')));
+      this.targets.set(list.filter((x) => x.id !== holderId && (this.mode() !== 'recycle' || x.role === 'SALESMAN')));
       if (this.to() && !this.targets()!.some((t) => t.id === this.to())) this.to.set('');
     } catch (e) {
       this.targets.set([]);
@@ -269,10 +283,10 @@ export class MoveLeadDialogView {
       const reason = this.reason().trim() || undefined;
       // Tell the server who held it when this popup showed it, so a move by someone else meanwhile is refused.
       const seen = this.lead()?.holder?.id ?? null;
-      if (this.c.mode === 'recycle') await api.leads.recycle(this.c.leadId, t.id, reason, seen);
+      if (this.mode() === 'recycle') await api.leads.recycle(this.c.leadId, t.id, reason, seen);
       else await api.leads.assign(this.c.leadId, t.id, reason, seen);
       this.registry.invalidate('leads', 'lead', 'dashboard', 'targets', 'notifications', 'counts');
-      this.flash.show(this.i.t(this.c.mode === 'assign' ? 'moveDlg.done.assign' : 'moveDlg.done.move', { name: t.name }));
+      this.flash.show(this.i.t(this.mode() === 'assign' ? 'moveDlg.done.assign' : 'moveDlg.done.move', { name: t.name }));
       this.c.close('moved');
     } catch (e) {
       // Someone else moved it first, or the person was turned off: say so here and refresh the choices.
@@ -282,8 +296,15 @@ export class MoveLeadDialogView {
       const code = e instanceof ApiError && e.status === 409 ? (e.body as { code?: string } | null)?.code : undefined;
       const moved = code === 'HOLDER_CHANGED';
       this.error.set(
-        gone ? this.i.t('moveDlg.gone') : moved ? this.movedText((e as ApiError).body) : code === 'USE_RECYCLE' ? this.i.t('moveDlg.useRecycle') : errorMessage(e),
+        gone ? this.i.t('moveDlg.gone') : moved ? this.movedText((e as ApiError).body) : code === 'USE_RECYCLE' ? null : errorMessage(e),
       );
+      if (code === 'USE_RECYCLE') {
+        this.registry.invalidate('leads', 'lead', 'dashboard', 'notifications');
+        // Closed while this popup was open: it turns into Recycle, keeping the pick if they are a salesman.
+        await api.leads.get(this.c.leadId).then((l) => this.lead.set(l), () => undefined);
+        await this.loadTargets();
+        return;
+      }
       this.registry.invalidate('leads', 'lead', 'dashboard', 'notifications');
       if (moved) {
         // Show who has it now, so the manager can decide again from the real state.

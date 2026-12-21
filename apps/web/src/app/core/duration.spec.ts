@@ -5,6 +5,7 @@ import { ar, en } from './dict';
 describe('fmtDuration', () => {
   it('keeps minutes under an hour', () => {
     expect(fmtDuration(0, en.dur)).toBe('0 min');
+    expect(fmtDuration(0.4, en.dur)).toBe('< 1 min');
     expect(fmtDuration(45, en.dur)).toBe('45 min');
     expect(fmtDuration(59, en.dur)).toBe('59 min');
   });
