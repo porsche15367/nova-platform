@@ -11,6 +11,7 @@ import { I18n } from '../core/i18n';
 import { AlertSound, Live, notificationText } from '../core/live';
 import { UrgentAlerts } from './urgent';
 import { NotificationsMenu } from './notifications-menu';
+import { FlashHost } from './flash';
 import { NotificationsStore } from '../core/notifications';
 import { switchLocale, switchTheme } from '../core/prefs';
 import { Session, type AnyRole } from '../core/session';
@@ -82,7 +83,7 @@ export class Toasts {
 @Component({
   selector: 'nv-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, Icon, Logo, Select, Toasts, UrgentAlerts, NotificationsMenu],
+  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, Icon, Logo, Select, Toasts, UrgentAlerts, NotificationsMenu, FlashHost],
   host: { '(document:keydown.escape)': 'closeDrawer()' },
   template: `
     <!-- Logo, company and the main menu: the side menu on a laptop, the drawer on a phone. -->
@@ -214,6 +215,7 @@ export class Toasts {
         </main>
         <nv-toasts />
         <nv-urgent />
+        <nv-flash />
       </div>
     </div>
 

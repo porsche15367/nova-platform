@@ -7,6 +7,7 @@ import { notificationText } from '../core/live';
 import { NotificationsStore } from '../core/notifications';
 import { Session } from '../core/session';
 import { Icon, type IconName } from './icons';
+import { BidiText } from './ltr';
 
 type Look = { icon: IconName; tint: string };
 const LOOK: Record<NotificationItem['type'], Look> = {
@@ -21,15 +22,6 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   UNIT_RELEASED: { icon: 'home', tint: 'bg-sunken text-ink-muted' },
 };
 export const notificationLook = (n: NotificationItem): Look => LOOK[n.type] ?? { icon: 'bell', tint: 'bg-sunken text-ink-muted' };
-
-/** Splits text so numbers, ranges and unit codes can sit in a left-to-right island inside Arabic. */
-const LTR = /([A-Za-z]{1,4}-\d[\w-]*|\d[\d.,]*(?:\s?[–-]\s?\d[\d.,]*)?[MKk]?)/g;
-export function ltrParts(text: string): Array<{ t: string; ltr: boolean }> {
-  return text
-    .split(LTR)
-    .filter((t) => t !== '')
-    .map((t) => ({ t, ltr: /^([A-Za-z]{1,4}-\d|\d)/.test(t) }));
-}
 
 /** Where a notification leads: deal news opens Deals (or My deals for a salesman), the rest opens the lead. */
 export function notificationLink(s: Session, n: NotificationItem): string[] | null {
@@ -46,7 +38,7 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | nu
 @Component({
   selector: 'nv-notifications-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkTrapFocus, Icon],
+  imports: [BidiText, CdkTrapFocus, Icon],
   host: { class: 'relative inline-flex', '(document:pointerdown)': 'outside($event)', '(document:keydown.escape)': 'escape()' },
   template: `
     <button
@@ -112,10 +104,10 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | nu
                       <span aria-hidden="true" class="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full" [class]="look.tint"><nv-icon [name]="look.icon" [size]="18" /></span>
                       <span class="min-w-0 flex-1" aria-hidden="true">
                         <span class="block text-sm font-semibold" [class.text-urgent]="n.type === 'CLOCK_EXPIRED'">
-                          @for (p of parts(text.title); track $index) { @if (p.ltr) { <bdi dir="ltr">{{ p.t }}</bdi> } @else { {{ p.t }} } }
+                          <nv-bidi [text]="text.title" />
                         </span>
                         <span class="line-clamp-2 text-[13px] text-ink-muted">
-                          @for (p of parts(text.body); track $index) { @if (p.ltr) { <bdi dir="ltr">{{ p.t }}</bdi> } @else { {{ p.t }} } }
+                          <nv-bidi [text]="text.body" />
                         </span>
                         <span class="block text-xs text-ink-muted">{{ i.ago(n.createdAt) }}</span>
                       </span>
@@ -165,7 +157,6 @@ export class NotificationsMenu {
   protected words = (n: NotificationItem) => notificationText(this.i, n, this.s.me()?.id);
   protected lookOf = notificationLook;
   /** Only Arabic needs the left-to-right islands. */
-  protected parts = (t: string) => (this.i.dir === 'rtl' ? ltrParts(t) : [{ t, ltr: false }]);
 
   constructor() {
     // A new one while the panel is open: say so, keep it seen, and keep the list still under the pointer.

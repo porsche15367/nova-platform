@@ -2,6 +2,8 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import type { NotificationItem, NotificationState } from '@nova/shared';
 import { api, QueryRegistry } from './api';
 import { Session } from './session';
+import { I18n } from './i18n';
+import { Flash } from '../ui/flash';
 
 /**
  * The bell's two counts for the company on screen, kept live without polling.
@@ -13,6 +15,10 @@ import { Session } from './session';
 export class NotificationsStore {
   private readonly s = inject(Session);
   private readonly registry = inject(QueryRegistry);
+  private readonly flash = inject(Flash);
+  private readonly i = inject(I18n);
+  /** The bell was opened while offline: it stays cleared, and the server is told once back online. */
+  private seenPending = false;
   readonly unread = signal(0);
   readonly unseen = signal(0);
   /** The latest few, for the bell's panel. Null until first loaded. */
@@ -32,10 +38,11 @@ export class NotificationsStore {
   /** On sign-in, after the socket reconnects, when the tab is shown again, and after a company switch. */
   async load(limit = 8) {
     const n = ++this.loads;
+    if (this.seenPending && navigator.onLine) await this.markSeen();
     try {
       const r = await api.notifications.list({ limit });
       if (n !== this.loads) return;
-      this.set(r);
+      this.set(this.seenPending ? { ...r, unseen: 0 } : r);
       this.latest.set(r.items);
     } catch {
       // Keep what we have; the next trigger tries again.
@@ -65,7 +72,13 @@ export class NotificationsStore {
     this.unseen.set(0);
     try {
       this.set(await api.notifications.seen());
+      this.seenPending = false;
     } catch {
+      if (!navigator.onLine) {
+        // Offline: keep it cleared, and tell the server when the connection is back.
+        this.seenPending = true;
+        return;
+      }
       this.unseen.set(before);
       this.failed.set(true);
     }
@@ -89,6 +102,8 @@ export class NotificationsStore {
       this.latest.set(list);
       this.unread.set(unread);
       this.failed.set(true);
+      // The panel may already be closed (opening a row goes to its lead), so say it where the person is.
+      this.flash.error(this.i.t('notif.failed'));
     }
   }
 
