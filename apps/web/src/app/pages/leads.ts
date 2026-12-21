@@ -273,7 +273,7 @@ function narrowSignal() {
         </div>
         <div class="flex flex-col justify-center rounded-[12px] border border-line bg-surface px-4 py-2.5">
           <span class="text-[13px] text-ink-muted">{{ i.t('leads.avgFirst') }}</span>
-          <span class="tabular text-lg font-semibold">{{ p?.avgResponseMinutes != null ? p!.avgResponseMinutes + ' ' + i.t('common.min') : '—' }}</span>
+          <span class="tabular text-lg font-semibold">{{ p?.avgResponseMinutes != null ? i.dur(p!.avgResponseMinutes) : '—' }}</span>
         </div>
       </section>
 
@@ -961,7 +961,7 @@ export class MyLeadsPage {
                 <th>{{ i.t('common.status') }}</th>
                 <th>{{ i.t('common.holder') }}</th>
                 <th>{{ i.t('common.clock') }}</th>
-                <th>{{ i.t('common.added') }}</th>
+                <th class="max-xl:hidden">{{ i.t('common.added') }}</th>
                 @if (canMove()) {
                   <th><span class="sr-only">{{ i.t('common.moveLead') }}</span></th>
                 }
@@ -970,14 +970,14 @@ export class MyLeadsPage {
             <tbody>
               @for (l of list.data(); track l.id) {
                 <tr>
-                  <td>
-                    <a [routerLink]="['/lead', l.id]" class="font-semibold text-action">{{ l.client.name }}</a>
-                    <span class="block text-[13px] text-ink-muted">{{ txt.want(l) }}</span>
+                  <td class="max-w-36 min-w-32 xl:max-w-64">
+                    <a [routerLink]="['/lead', l.id]" class="block truncate font-semibold text-action" [title]="l.client.name">{{ l.client.name }}</a>
+                    <span class="block truncate text-[13px] text-ink-muted" [title]="txt.want(l)">{{ txt.want(l) }}</span>
                   </td>
                   <td><nv-outcome [status]="l.status" /></td>
                   <td>
                     {{ l.holder?.name ?? '—' }}
-                    <span class="block text-xs text-ink-muted">{{ i.t('stages.' + l.stage) }}{{ l.team ? ' · ' + l.team.name : '' }}</span>
+                    <span class="block text-xs whitespace-nowrap text-ink-muted">{{ i.t('stages.' + l.stage) }}{{ l.team ? ' · ' + l.team.name : '' }}</span>
                   </td>
                   <td>
                     @if (l.clockDeadline) {
@@ -986,11 +986,14 @@ export class MyLeadsPage {
                       —
                     }
                   </td>
-                  <td class="text-ink-muted">{{ txt.source(l) }}<span class="block text-xs">{{ i.ago(l.createdAt) }}</span></td>
+                  <td class="max-w-40 text-ink-muted max-xl:hidden">
+                    <span class="block truncate" [title]="txt.source(l)">{{ txt.source(l) }}</span>
+                    <span class="block text-xs whitespace-nowrap">{{ i.ago(l.createdAt) }}</span>
+                  </td>
                   @if (canMove()) {
-                    <td class="text-end">
+                    <td class="w-px text-end">
                       @if (l.holder && l.stage !== 'OPERATIONS' && (!closed(l) || canRecycle())) {
-                        <button type="button" class="btn btn-secondary h-9 px-3 text-[13px]" [attr.aria-label]="i.t('common.moveLead') + ': ' + l.client.name" (click)="mover.open(l, closed(l) ? 'recycle' : 'move')">
+                        <button type="button" class="btn btn-secondary h-9 px-3 text-[13px] whitespace-nowrap" [attr.aria-label]="i.t('common.moveLead') + ': ' + l.client.name" (click)="mover.open(l, closed(l) ? 'recycle' : 'move')">
                           {{ closed(l) ? i.t('common.recycle') : i.t('common.moveLead') }}
                         </button>
                       }

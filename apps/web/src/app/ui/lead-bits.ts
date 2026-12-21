@@ -46,7 +46,7 @@ export function nowSignal(ms = 20_000) {
     @if (state(); as s) {
       <span class="inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 text-xs leading-[18px] font-semibold whitespace-nowrap" [class]="s.chip">
         <nv-icon name="clock" />
-        {{ s.overdue ? i.t('clock.overdue', { n: s.over }) : i.t('clock.left', { n: s.left }) }}
+        {{ s.overdue ? i.t('clock.overdue', { n: i.dur(s.over) }) : i.t('clock.left', { n: i.dur(s.left) }) }}
       </span>
       @if (bar()) {
         <span aria-hidden="true" class="h-1 w-[88px] rounded-sm bg-sunken">

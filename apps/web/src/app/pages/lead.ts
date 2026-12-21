@@ -137,7 +137,11 @@ export class LeadPage {
   private readonly rules = query(() => ['rules'], () => api.settings.rules());
   private readonly mover = inject(MoveLeadDialog);
   /** Moving is a manager's job; Operations and Admin can read the history but have nobody to move it to. */
-  protected readonly canMove = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
+  /** Not interested and Not reachable leads are recycled instead: a plain move would keep the status and start a clock. */
+  protected readonly canMove = computed(() => {
+    const l = this.q.data();
+    return !!l && !RECYCLABLE_STATUSES.includes(l.status) && this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER');
+  });
   protected readonly canRecycle = computed(() => {
     const l = this.q.data();
     return !!l && RECYCLABLE_STATUSES.includes(l.status) && this.s.has('CEO', ...(this.rules.data()?.recycleRoles ?? []));
@@ -217,7 +221,7 @@ export class LeadPage {
       d['reason'] as string | undefined,
       d['note'] as string | undefined,
       d['callbackAt'] ? `${t('leads.callbackDate')}: ${this.i.dt(String(d['callbackAt']))}` : undefined,
-      d['minutesToAction'] != null ? `${d['minutesToAction']} ${t('common.min')}` : undefined,
+      d['minutesToAction'] != null ? this.i.dur(Number(d['minutesToAction'])) : undefined,
       e.type === 'CLOCK_EXPIRED' && d['holderName'] ? `${t('common.holder')}: ${d['holderName']}` : undefined,
       Array.isArray(d['alerted']) ? (d['alerted'] as string[]).map((r) => t(`roles.${r}`)).join(', ') : undefined,
     ].filter(Boolean);

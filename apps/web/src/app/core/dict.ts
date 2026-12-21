@@ -26,8 +26,9 @@ export const en = {
     title: 'Sign in to Nova', email: 'Work email', password: 'Password', submit: 'Sign in', wrong: 'Wrong email or password',
   },
   clock: {
-    left: '{n} min left', overdue: 'Overdue {n} min', due: 'Due now', noClock: 'No clock', paused: 'Done',
+    left: '{n} left', overdue: 'Overdue {n}', due: 'Due now', noClock: 'No clock', paused: 'Done',
   },
+  dur: { lt1: '< 1 min', m: '{m} min', hm: '{h} h {m} m', h: '{h} h', dh: '{d} d {h} h', d: '{d} d' },
   actions: {
     CALL_BACK: 'Call back', INTERESTED: 'Interested', MEETING: 'Meeting', NOT_INTERESTED: 'Not interested',
     NOT_REACHABLE: 'Not reachable', RESERVATION: 'Reservation / EOI', DONE_DEAL: 'Done deal', NEW: 'New',
@@ -125,6 +126,7 @@ export const en = {
     done: { move: 'Moved to {name}', assign: 'Sent to {name}' },
     movedTo: 'Someone else moved this lead first. It’s now with {name}. Check it and choose again.',
     gone: 'Someone else moved this lead first, so it’s no longer yours to move. The list has been refreshed.',
+    useRecycle: 'This lead is Not interested or Not reachable, so it can’t be moved. Recycle it instead: it goes to a salesman as New.',
   },
   notif: {
     title: 'Notifications', bellNew: 'Notifications, {n} new', markAll: 'Mark all as read', seeAll: 'See all notifications',
@@ -277,7 +279,8 @@ export const ar: Dict = {
     title: 'تسجيل الدخول إلى نوفا', email: 'البريد الإلكتروني للعمل', password: 'كلمة المرور', submit: 'دخول',
     wrong: 'البريد أو كلمة المرور غير صحيحة',
   },
-  clock: { left: 'متبقي {n} دقيقة', overdue: 'متأخر {n} دقيقة', due: 'مستحق الآن', noClock: 'بدون مؤقت', paused: 'تم' },
+  clock: { left: 'متبقي {n}', overdue: 'متأخر {n}', due: 'مستحق الآن', noClock: 'بدون مؤقت', paused: 'تم' },
+  dur: { lt1: 'أقل من دقيقة', m: '{m} دقيقة', hm: '{h} س {m} د', h: '{h} س', dh: '{d} ي {h} س', d: '{d} ي' },
   actions: {
     CALL_BACK: 'معاودة الاتصال', INTERESTED: 'مهتم', MEETING: 'مقابلة', NOT_INTERESTED: 'غير مهتم',
     NOT_REACHABLE: 'لا يمكن الوصول', RESERVATION: 'حجز / EOI', DONE_DEAL: 'صفقة مكتملة', NEW: 'جديد',
@@ -376,6 +379,7 @@ export const ar: Dict = {
     done: { move: 'نُقل إلى {name}', assign: 'أُرسل إلى {name}' },
     movedTo: 'نقل شخص آخر هذا العميل أولًا، وهو الآن مع {name}. راجعه واختر من جديد.',
     gone: 'نقل شخص آخر هذا العميل أولًا، فلم يعد بإمكانك نقله. تم تحديث القائمة.',
+    useRecycle: 'هذا العميل غير مهتم أو لا يمكن الوصول إليه، لذا لا يمكن نقله. أعد توزيعه بدلًا من ذلك: يذهب إلى مندوب كعميل جديد.',
   },
   notif: {
     title: 'الإشعارات', bellNew: 'الإشعارات، {n} جديدة', markAll: 'تعليم الكل كمقروء', seeAll: 'عرض كل الإشعارات',

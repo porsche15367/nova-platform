@@ -99,7 +99,7 @@ export class ToAssign {
           [label]="i.t('manage.overdueNow')"
           [value]="tot.overdue"
           [tone]="tot.overdue ? 'urgent' : undefined"
-          [hint]="tot.avgResponseMinutes != null ? i.t('manage.avgResponse') + ': ' + tot.avgResponseMinutes + ' ' + i.t('common.min') : null"
+          [hint]="tot.avgResponseMinutes != null ? i.t('manage.avgResponse') + ': ' + i.dur(tot.avgResponseMinutes) : null"
         />
       </section>
 
@@ -182,7 +182,7 @@ export class ToAssign {
                   <td>{{ r.month.doneDeal }}<span class="text-ink-muted"> + {{ r.month.reservation }}</span></td>
                   <td>{{ r.openFresh }}</td>
                   <td [class]="r.overdue ? 'font-semibold text-urgent' : ''">{{ r.overdue }}</td>
-                  <td>{{ r.avgResponseMinutes != null ? r.avgResponseMinutes + ' ' + i.t('common.min') : '—' }}</td>
+                  <td>{{ r.avgResponseMinutes != null ? i.dur(r.avgResponseMinutes) : '—' }}</td>
                 </tr>
               }
             </tbody>
