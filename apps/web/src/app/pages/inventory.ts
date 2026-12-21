@@ -16,6 +16,7 @@ import { api, errorMessage, query } from '../core/api';
 import { fmtMoney, fmtNumber, I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { Confirm } from '../ui/confirm';
+import { PropertyDetails, STATUS_TONE } from '../ui/property-details';
 import { Select, type SelectOption } from '../ui/select';
 import { Empty, Notice, PageHeader, PanelTitle, Stat, type Msg } from '../ui/ui';
 
@@ -25,11 +26,6 @@ type Panel =
   | { kind: 'property'; item: PropertyItem | null }
   | null;
 
-const STATUS_TONE: Record<PropertyStatus, string> = {
-  AVAILABLE: 'bg-positive-soft text-positive',
-  RESERVED: 'bg-clock-soft text-clock-ink',
-  SOLD: 'bg-sunken text-ink-muted',
-};
 
 /**
  * The company's stock, as developer > project > property. Everyone can browse and filter it;
@@ -144,9 +140,9 @@ const STATUS_TONE: Record<PropertyStatus, string> = {
               </thead>
               <tbody>
                 @for (u of list.data(); track u.id) {
-                  <tr [class.cursor-pointer]="canEdit()" [class.bg-action-soft]="editingId() === u.id" (click)="canEdit() && open({ kind: 'property', item: u })">
+                  <tr class="cursor-pointer" [class.bg-action-soft]="editingId() === u.id" (click)="details(u)">
                     <td>
-                      <span class="font-semibold whitespace-nowrap" dir="ltr">{{ u.code }}</span>
+                      <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-semibold whitespace-nowrap text-ink" dir="ltr" [attr.aria-label]="i.t('inv.detailsOf', { code: u.code })" (click)="$event.stopPropagation(); details(u)">{{ u.code }}</button>
                       @if (u.floor !== null) {
                         <span class="block text-xs text-ink-muted">{{ i.t('inv.floorN', { n: u.floor }) }}</span>
                       }
@@ -319,6 +315,13 @@ export class InventoryPage {
     this.devId.set(devId);
     this.projId.set(projId);
   }
+
+  /** Anyone can open a unit's full details; editors can go on to edit it from there. */
+  protected async details(u: PropertyItem) {
+    const project = (this.projectsAll.data() ?? []).find((p) => p.id === u.projectId) ?? null;
+    if ((await this.detailsPopup.show(u, project, this.canEdit())) === 'edit') this.open({ kind: 'property', item: u });
+  }
+  private readonly detailsPopup = inject(PropertyDetails);
 
   protected open(p: Panel) {
     this.msg.set(null);
