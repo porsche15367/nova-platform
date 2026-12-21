@@ -64,7 +64,13 @@ const UNIT_PICKER_MAX = 100;
               <span class="text-[13px] text-ink-muted" aria-live="polite">{{ i.t('leads.unitsCapped', { n: units()!.length, total: unitTotal() }) }}</span>
             }
           </div>
-          <label class="field flex-[1_1_160px]">{{ i.t('leads.dealValue') }}<input class="input" inputmode="numeric" dir="ltr" [(ngModel)]="value" required /></label>
+          <label class="field flex-[1_1_160px]">
+            {{ i.t('leads.dealValue') }}
+            <input class="input tabular" inputmode="numeric" dir="ltr" [value]="value()" (input)="typeValue($event)" required />
+            @if (picked(); as u) {
+              <span class="text-[13px] font-normal text-ink-muted">{{ i.t('leads.listed', { p: grouped(u.price) }) }}</span>
+            }
+          </label>
         </div>
         <div class="text-[13px] font-medium">{{ i.t('leads.contract') }}</div>
         <div class="flex flex-wrap gap-2">
@@ -87,8 +93,15 @@ const UNIT_PICKER_MAX = 100;
     @if (msg(); as m) {
       <nv-notice [tone]="m.tone">{{ m.text }}</nv-notice>
     }
-    <div>
-      <button type="button" class="btn btn-primary" (click)="save()" [disabled]="!ready() || busy()">{{ i.t('leads.saveAction') }}</button>
+    <!-- In a dialog the actions stay pinned to its bottom edge while the form scrolls. -->
+    <div [class]="dialog() ? 'sticky -bottom-6 z-10 -mx-6 -mb-6 flex items-center justify-end gap-3 border-t border-line bg-surface px-6 py-3' : 'flex flex-wrap items-center gap-3'">
+      @if (dialog()) {
+        <button type="button" class="btn btn-secondary" (click)="cancel.emit()">{{ i.t('common.cancel') }}</button>
+      }
+      @if (missing(); as why) {
+        <span id="nv-save-why" class="self-center text-[13px] text-ink-muted" [class.order-first]="dialog()" [class.me-auto]="dialog()" aria-live="polite">{{ why }}</span>
+      }
+      <button type="button" class="btn btn-primary" (click)="save()" [disabled]="!ready() || busy()" [attr.aria-describedby]="missing() ? 'nv-save-why' : null">{{ i.t('leads.saveAction') }}</button>
     </div>
   `,
 })
@@ -99,6 +112,9 @@ export class ActionForm {
   readonly lead = input.required<LeadSummary>();
   /** Fires with a confirmation the page shows, since this form goes away when the lead leaves the list. */
   readonly saved = output<string>();
+  /** Shown in the Record outcome dialog: a pinned footer with Cancel beside Save. */
+  readonly dialog = input(false);
+  readonly cancel = output<void>();
   protected readonly actions = LEAD_ACTIONS;
   protected readonly action = signal<LeadAction | null>(null);
   protected readonly date = signal('');
@@ -134,15 +150,26 @@ export class ActionForm {
     const a = this.action();
     return a ? DEAL_ACTIONS.includes(a) : false;
   });
-  protected readonly ready = computed(() => {
+  /** What still blocks Save, in words shown beside it; null when the form can be saved. */
+  protected readonly missing = computed<string | null>(() => {
     const a = this.action();
-    if (!a) return false;
-    if (a === 'CALL_BACK' && !(this.date() && this.time())) return false;
-    if (this.isDeal() && !(this.propertyId() && this.amount() > 0 && this.pages().every(Boolean))) return false;
-    return true;
+    const t = this.i.t;
+    if (!a) return t('leads.needOutcome');
+    if (a === 'CALL_BACK' && !(this.date() && this.time())) return t('leads.needDateTime');
+    if (this.isDeal()) {
+      if (!this.propertyId()) return t('leads.needUnit');
+      if (!(this.amount() > 0)) return t('leads.needValue');
+      const gaps = this.pages().flatMap((p, i) => (p ? [] : [i + 1]));
+      if (gaps.length === 1) return t('leads.needPage', { n: gaps[0] });
+      if (gaps.length === 2) return t('leads.needPages2', { a: gaps[0], b: gaps[1] });
+      if (gaps.length > 2) return t('leads.needPagesN', { list: gaps.slice(0, -1).join(', '), last: gaps[gaps.length - 1] });
+    }
+    return null;
   });
+  protected readonly ready = computed(() => this.missing() === null);
   private amount() {
-    return Number(this.value().replace(/[^\d.]/g, ''));
+    // Digits only: deals.value and properties.price are whole pounds (bigint). If prices ever get decimals, keep the '.'.
+    return Number(this.value().replace(/[^\d]/g, ''));
   }
 
   protected pick(a: LeadAction) {
@@ -156,7 +183,7 @@ export class ActionForm {
   protected readonly unitQ = signal('');
   protected readonly unitQd = debounced(this.unitQ);
   protected readonly unitTotal = signal(0);
-  private readonly picked = signal<PropertyItem | null>(null);
+  protected readonly picked = signal<PropertyItem | null>(null);
   private unitRun = 0;
   private readonly unitLoader = effect(() => {
     if (!this.isDeal()) return;
@@ -183,12 +210,33 @@ export class ActionForm {
     }
   }
 
+  /**
+   * Digits only, grouped as they are typed: 3,650,000. The input is rewritten here every time (a bound value that
+   * comes out the same would leave a typed letter on screen), and the caret is put back after the same number of
+   * digits, so editing the middle of 1,000,000 doesn't jump to the end.
+   */
+  protected typeValue(ev: Event) {
+    const el = ev.target as HTMLInputElement;
+    const toLatin = (x: string) => x.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    const raw = toLatin(el.value);
+    const digitsBeforeCaret = toLatin(el.value.slice(0, el.selectionStart ?? el.value.length)).replace(/\D/g, '').length;
+    const digits = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    const shown = digits ? this.grouped(Number(digits)) : '';
+    this.value.set(shown);
+    el.value = shown;
+    // Caret after the same count of digits (leading zeros dropped can shorten it).
+    let pos = 0;
+    for (let seen = 0; pos < shown.length && seen < Math.min(digitsBeforeCaret, digits.length); pos++) if (/\d/.test(shown[pos])) seen++;
+    el.setSelectionRange(pos, pos);
+  }
+  protected grouped = (n: number) => n.toLocaleString('en-US');
+
   protected pickUnit(id: string) {
     this.propertyId.set(id);
     const u = this.units()?.find((x) => x.id === id);
     this.picked.set(u ?? null);
     // The unit's list price is the starting point; the salesman changes it if the deal differs.
-    if (u) this.value.set(String(u.price));
+    if (u) this.value.set(this.grouped(u.price));
   }
 
   async upload(idx: number, ev: Event) {
