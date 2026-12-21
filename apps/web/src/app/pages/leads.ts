@@ -336,8 +336,8 @@ function narrowSignal() {
             }
             @if (moreTabs().length) {
               @let inMore = moreTabs().includes(view().status);
-              <div class="relative">
-                <button type="button" class="nv-tab" [class]="tabClass(view().status, inMore)" aria-haspopup="true" [attr.aria-expanded]="moreOpen()" (click)="moreOpen.set(!moreOpen())">
+              <div class="relative" (keydown)="moreKey($event)">
+                <button #moreBtn type="button" class="nv-tab" [class]="tabClass(view().status, inMore)" aria-haspopup="true" [attr.aria-expanded]="moreOpen()" (click)="toggleMore()">
                   @if (inMore) {
                     <ng-container [ngTemplateOutlet]="tabInner" [ngTemplateOutletContext]="{ $implicit: view().status, n: statusCount(view().status) }" />
                   } @else {
@@ -347,13 +347,13 @@ function narrowSignal() {
                 </button>
                 @if (moreOpen()) {
                   <div class="fixed inset-0 z-40" aria-hidden="true" (click)="moreOpen.set(false)"></div>
-                  <div class="nv-menu absolute end-0 top-full z-50 mt-1 flex min-w-48 flex-col rounded-[12px] border border-line bg-surface p-1 shadow-xl" (keydown.escape)="moreOpen.set(false)">
+                  <div #moreMenu class="nv-menu absolute end-0 top-full z-50 mt-1 flex min-w-48 flex-col rounded-[12px] border border-line bg-surface p-1 shadow-xl">
                     @for (st of moreTabs(); track st) {
                       <button
                         type="button"
                         role="radio"
                         [attr.aria-checked]="view().status === st"
-                        (click)="moreOpen.set(false); set({ status: st })"
+                        (click)="pickMore(st)"
                         class="flex h-10 cursor-pointer items-center justify-between gap-3 rounded-lg border-0 px-3 text-start text-sm font-semibold"
                         [class]="view().status === st ? 'bg-action-soft text-action' : 'bg-transparent text-ink hover:bg-sunken'"
                       >
@@ -583,6 +583,10 @@ export class MyLeadsPage {
   private readonly flash = inject(Flash);
   private readonly tabsBox = viewChild<ElementRef<HTMLElement>>('tabsBox');
   private readonly measureBox = viewChild<ElementRef<HTMLElement>>('measure');
+  private readonly moreBtn = viewChild<ElementRef<HTMLElement>>('moreBtn');
+  private readonly moreMenu = viewChild<ElementRef<HTMLElement>>('moreMenu');
+  /** The last lead the laptop drawer showed, so closing it puts focus back on its row. */
+  private lastShown: string | null = null;
   /** How many status tabs fit on one line; the rest go under More. */
   private readonly fit = signal(99);
   private confirmTimer?: ReturnType<typeof setTimeout>;
@@ -711,9 +715,13 @@ export class MyLeadsPage {
       const open = !!this.selected();
       if (open) {
         wasOpen = true;
+        this.lastShown = this.selected();
         return;
       }
       this.pushed = false;
+      const back = this.lastShown;
+      this.lastShown = null;
+      if (back && !this.narrow()) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-lead="${back}"]`)?.focus());
       if (!wasOpen || !this.leads.data() || this.listScroll == null) return;
       wasOpen = false;
       const y = this.listScroll;
@@ -877,6 +885,35 @@ export class MyLeadsPage {
     } else if (e.key === 'ArrowUp' || e.key === 'k') {
       e.preventDefault();
       this.step(-1);
+    }
+  }
+  /** More menu: focus moves into it, arrows move between items, Esc and picking return focus to More. */
+  protected toggleMore() {
+    this.moreOpen.set(!this.moreOpen());
+    if (this.moreOpen()) requestAnimationFrame(() => this.moreItems()[0]?.focus());
+  }
+  private moreItems() {
+    return Array.from(this.moreMenu()?.nativeElement.querySelectorAll<HTMLElement>('button') ?? []);
+  }
+  protected pickMore(st: StatusKey) {
+    this.moreOpen.set(false);
+    this.set({ status: st });
+    requestAnimationFrame(() => this.moreBtn()?.nativeElement.focus());
+  }
+  protected moreKey(e: KeyboardEvent) {
+    if (!this.moreOpen()) return;
+    const items = this.moreItems();
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      this.moreOpen.set(false);
+      this.moreBtn()?.nativeElement.focus();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = items.length;
+      items[(at + (e.key === 'ArrowDown' ? 1 : n - 1)) % n]?.focus();
+    } else if (e.key === 'Tab') {
+      this.moreOpen.set(false);
     }
   }
   protected recorded(text: string) {
