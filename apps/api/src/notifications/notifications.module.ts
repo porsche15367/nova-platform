@@ -2,11 +2,13 @@ import { Global, Module } from '@nestjs/common';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsGateway } from './notifications.gateway';
 import { NotificationsService } from './notifications.service';
+import { AccessService } from '../leads/access.service';
 
 @Global()
 @Module({
   controllers: [NotificationsController],
-  providers: [NotificationsService, NotificationsGateway],
+  // AccessService is stateless: the list uses it to show a lead's status only to people who can see the lead.
+  providers: [NotificationsService, NotificationsGateway, AccessService],
   exports: [NotificationsService],
 })
 export class NotificationsModule {}

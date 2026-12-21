@@ -10,6 +10,7 @@ import { Flash } from './flash';
 import { Icon } from './icons';
 import { LeadText, ResponseClock } from './lead-bits';
 import { BidiText } from './ltr';
+import { OutcomeBadge } from './ui';
 
 export type MoveMode = 'move' | 'recycle' | 'assign';
 /** Alerts a manager can act on by moving the lead. */
@@ -52,7 +53,7 @@ interface Ctx {
 @Component({
   selector: 'nv-move-lead-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BidiText, BrnDialogTitle, BrnDialogDescription, Icon, ResponseClock],
+  imports: [BidiText, BrnDialogTitle, BrnDialogDescription, Icon, OutcomeBadge, ResponseClock],
   host: {
     class:
       'nv-dialog flex max-h-[calc(100dvh-2rem)] w-[min(520px,calc(100vw-2rem))] flex-col rounded-[16px] border border-line bg-surface shadow-xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[92dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-[18px] max-sm:border-x-0 max-sm:border-b-0',
@@ -87,7 +88,10 @@ interface Ctx {
                 }
               </div>
             </div>
-            @if (l.clockDeadline) {
+            @if (closedLead()) {
+              <!-- A closed lead's clock is not the point here: say what it is instead of "Overdue". -->
+              <nv-outcome class="shrink-0" [status]="l.status" />
+            } @else if (l.clockDeadline) {
               <nv-clock [deadline]="l.clockDeadline" [assignedAt]="l.assignedAt" [bar]="false" />
             } @else {
               <span class="chip shrink-0 bg-surface">{{ i.t('actions.' + l.status) }}</span>
@@ -216,6 +220,10 @@ export class MoveLeadDialogView {
     return this.c.mode === 'move' && l && RECYCLABLE_STATUSES.includes(l.status) ? 'recycle' : this.c.mode;
   });
   protected readonly switched = computed(() => this.c.mode !== this.mode());
+  protected readonly closedLead = computed(() => {
+    const l = this.lead();
+    return !!l && RECYCLABLE_STATUSES.includes(l.status);
+  });
   private readonly minutes = signal<number | null>(null);
   protected readonly q = signal('');
   protected readonly to = signal('');

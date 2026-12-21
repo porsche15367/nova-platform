@@ -4,6 +4,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { pageQuery } from '../common/page';
 import { CurrentActor, type CompanyActor } from '../auth/decorators';
 import { NotificationsService } from './notifications.service';
+import { AccessService } from '../leads/access.service';
 
 const listSchema = z.object({
   unread: z.enum(['true', 'false']).optional(),
@@ -14,7 +15,10 @@ const listSchema = z.object({
 
 @Controller('notifications')
 export class NotificationsController {
-  constructor(private readonly n: NotificationsService) {}
+  constructor(
+    private readonly n: NotificationsService,
+    private readonly access: AccessService,
+  ) {}
 
   @Get()
   list(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(listSchema)) q: z.infer<typeof listSchema>) {
@@ -24,6 +28,7 @@ export class NotificationsController {
       type: q.type,
       limit: q.limit,
       cursor: q.cursor,
+      leadScope: this.access.leadScope(a),
     });
   }
 
