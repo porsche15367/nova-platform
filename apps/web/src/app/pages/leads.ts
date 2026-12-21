@@ -231,7 +231,14 @@ function narrowSignal() {
           @if (!leads.data()) {
             <nv-empty>{{ i.t('common.loading') }}</nv-empty>
           } @else if (!rows().length) {
-            <nv-empty>{{ filtered() ? i.t('leads.noMatch') : i.t('leads.empty') }}</nv-empty>
+            <nv-empty>
+              {{ filtered() ? i.t('leads.noMatch') : i.t('leads.empty') }}
+              @if (elsewhere(); as other) {
+                <button type="button" class="btn btn-secondary mt-3" (click)="set({ status: other.st })">
+                  {{ i.t('leads.matchIn', { n: other.n, chip: chipLabel(other.st) }) }}
+                </button>
+              }
+            </nv-empty>
           } @else {
             <ul class="m-0 list-none p-0">
               @for (l of rows(); track l.id) {
@@ -389,6 +396,14 @@ export class MyLeadsPage {
     return hit ?? (this.narrow() ? null : (list[0] ?? null));
   });
   private readonly block = computed(() => this.counts.data()?.[this.view().type]);
+  /** A search or filter found nothing under this chip: point to the chip that has matches, e.g. Closed. */
+  protected readonly elsewhere = computed(() => {
+    if (!this.filtered() || this.rows().length || !this.counts.data()) return null;
+    const cur = this.view().status;
+    const order: StatusKey[] = ['open', 'closed', ...STATUS_CHIPS.filter((x) => x !== 'open' && x !== 'closed' && x !== 'needs')];
+    const st = order.find((x) => x !== cur && this.statusCount(x) > 0);
+    return st ? { st, n: this.statusCount(st) } : null;
+  });
   protected readonly listTotal = computed(() => this.statusCount(this.view().status));
   /** Needs action now hides at 0; every other chip stays, greyed, so the row doesn't jump. */
   protected readonly statuses = computed(() => STATUS_CHIPS.filter((s) => s !== 'needs' || (this.block()?.needsAction ?? 0) > 0));
@@ -430,6 +445,13 @@ export class MyLeadsPage {
         /* nothing saved */
       }
     }
+    // Back on a phone: once the list is on screen again, put it where it was.
+    effect(() => {
+      if (this.selected() || !this.leads.data() || this.listScroll == null) return;
+      const y = this.listScroll;
+      this.listScroll = null;
+      requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y, behavior: 'instant' })));
+    });
     effect(() => {
       const q = this.params();
       const keep: Record<string, string> = {};
@@ -499,7 +521,10 @@ export class MyLeadsPage {
     this.searchTimer = setTimeout(() => this.set({ q: q.trim() }), 250);
   }
   /** On a phone the lead gets its own screen, and Back returns to the same list. */
+  /** Where the phone list was scrolled to when a lead opened, so Back lands on the same spot. */
+  private listScroll: number | null = null;
   protected open(id: string) {
+    if (this.narrow()) this.listScroll = window.scrollY;
     void this.router.navigate([], { relativeTo: this.route, queryParams: { lead: id }, queryParamsHandling: 'merge', replaceUrl: !this.narrow() });
   }
   protected back() {
