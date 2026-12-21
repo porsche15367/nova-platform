@@ -1,0 +1,177 @@
+/**
+ * Who holds a reserved or sold unit. Each viewer sees only the deals they could already see in Deals:
+ * company-wide roles and Finance see every holder, a team leader sees their team's, and a salesman sees only their own.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { resetInfra } from './setup';
+import { createApp } from '../src/main';
+import { seedDemo } from '../src/seed';
+import { DB } from '../src/common/tokens';
+
+let app: INestApplication;
+let seed: Awaited<ReturnType<typeof seedDemo>> & { skipped: false };
+const agents: Record<string, ReturnType<typeof request.agent>> = {};
+const U = (who: string) => seed.users[`${who}@nova.test`];
+
+async function as(who: string) {
+  const email = `${who}@nova.test`;
+  if (!agents[email]) {
+    const ag = request.agent(app.getHttpServer());
+    const r = await ag.post('/api/auth/login').send({ email, password: seed.password });
+    expect(r.status, `login ${email}`).toBe(200);
+    agents[email] = ag;
+  }
+  return agents[email];
+}
+
+let phoneSeq = 0;
+async function newLead() {
+  phoneSeq += 1;
+  const r = await (await as('ops'))
+    .post('/api/leads')
+    .send({ phone: `0108${String(1000000 + phoneSeq).slice(-7)}`, clientName: `Holder Client ${phoneSeq}`, source: 'FACEBOOK', propertyType: 'APARTMENT' });
+  expect(r.status, JSON.stringify(r.body)).toBe(201);
+  return r.body.id as string;
+}
+
+async function routeDown(id: string, salesman = 'youssef', sm = 'omar', tl = 'mahmoud') {
+  for (const [by, to] of [
+    ['ops', sm],
+    [sm, tl],
+    [tl, salesman],
+  ]) {
+    const r = await (await as(by)).post(`/api/leads/${id}/assign`).send({ toUserId: U(to) });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+  }
+}
+
+async function uploadPages(who: string, n = 5) {
+  const ids: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const r = await (await as(who))
+      .post('/api/attachments')
+      .attach('file', Buffer.from(`%PDF-1.4 page ${i}`), { filename: `page${i + 1}.pdf`, contentType: 'application/pdf' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    ids.push(r.body.id);
+  }
+  return ids;
+}
+
+const holder = async (who: string, unit: string) => (await as(who)).get(`/api/inventory/properties/${unit}/holder`);
+
+beforeAll(async () => {
+  await resetInfra();
+  app = await createApp();
+  await app.init();
+  seed = (await seedDemo(app.get(DB), 'holder-password-123')) as typeof seed;
+});
+
+afterAll(async () => {
+  await app?.close();
+});
+
+describe('inventory: who holds a unit', () => {
+  let proj = '';
+  let unit = '';
+  let reservation = '';
+  let lead = '';
+
+  beforeAll(async () => {
+    const ops = await as('ops');
+    const dev = (await ops.post('/api/inventory/developers').send({ name: 'Holder Dev' }).expect(201)).body.id;
+    proj = (await ops.post('/api/inventory/projects').send({ developerId: dev, name: 'Holder Project' }).expect(201)).body.id;
+    unit = (await ops.post('/api/inventory/properties').send({ projectId: proj, code: 'H-1', propertyType: 'APARTMENT', price: 5_000_000 }).expect(201))
+      .body.id;
+  });
+
+  it('an available unit has no holder', async () => {
+    const r = await holder('ops', unit);
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ holder: null, elsewhere: false });
+  });
+
+  it('a reservation shows its client, salesman and lead to company-wide roles, Finance and the team', async () => {
+    lead = await newLead();
+    await routeDown(lead);
+    const res = await (await as('youssef'))
+      .post(`/api/leads/${lead}/actions`)
+      .send({ action: 'RESERVATION', deal: { propertyId: unit, value: 4_900_000 }, contractAttachmentIds: await uploadPages('youssef') })
+      .expect(201);
+    reservation = res.body.dealId;
+
+    for (const who of ['ops', 'gm', 'director', 'ceo', 'omar', 'mahmoud']) {
+      const r = await holder(who, unit);
+      expect(r.status, who).toBe(200);
+      expect(r.body.holder, who).toMatchObject({
+        dealId: reservation,
+        kind: 'RESERVATION',
+        value: 4_900_000,
+        financeStatus: 'SENT_TO_FINANCE',
+        leadId: lead,
+        canOpenLead: true,
+        clientName: expect.stringMatching(/^Holder Client/),
+        salesmanName: 'Youssef Magdy',
+      });
+    }
+    // Finance sees the deal but doesn't open leads.
+    const fin = await holder('finance', unit);
+    expect(fin.body.holder).toMatchObject({ dealId: reservation, canOpenLead: false });
+  });
+
+  it('another team sees only that a deal elsewhere holds it', async () => {
+    for (const who of ['hady', 'nadia', 'tarek']) {
+      const r = await holder(who, unit);
+      expect(r.status, who).toBe(200);
+      expect(r.body, who).toEqual({ holder: null, elsewhere: true });
+    }
+  });
+
+  it('a salesman never learns who else holds a unit, but sees their own deal', async () => {
+    for (const who of ['mona', 'karim']) {
+      const r = await holder(who, unit);
+      expect(r.status, who).toBe(200);
+      expect(r.body, who).toEqual({ holder: null, elsewhere: false });
+    }
+    const own = await holder('youssef', unit);
+    expect(own.body.holder).toMatchObject({ dealId: reservation, salesmanName: 'Youssef Magdy' });
+  });
+
+  it('a done deal outranks the reservation it grew from', async () => {
+    const done = await (await as('youssef'))
+      .post(`/api/leads/${lead}/actions`)
+      .send({ action: 'DONE_DEAL', deal: { propertyId: unit, value: 4_800_000 }, contractAttachmentIds: await uploadPages('youssef') })
+      .expect(201);
+    const r = await holder('ops', unit);
+    expect(r.body.holder).toMatchObject({ dealId: done.body.dealId, kind: 'DONE_DEAL', value: 4_800_000 });
+
+    // Finance cancels the done deal: the reservation holds it again. Cancel that too: nobody does.
+    const fin = await as('finance');
+    await fin.put(`/api/deals/${done.body.dealId}/status`).send({ status: 'CANCELLED' }).expect(200);
+    expect((await holder('ops', unit)).body.holder).toMatchObject({ dealId: reservation, kind: 'RESERVATION' });
+    await fin.put(`/api/deals/${reservation}/status`).send({ status: 'CANCELLED' }).expect(200);
+    expect((await holder('ops', unit)).body).toEqual({ holder: null, elsewhere: false });
+  });
+
+  it('a unit marked sold by hand has no holder', async () => {
+    const ops = await as('ops');
+    const u = (await ops.post('/api/inventory/properties').send({ projectId: proj, code: 'H-2', propertyType: 'APARTMENT', price: 1, status: 'SOLD' }).expect(201)).body
+      .id;
+    expect((await holder('gm', u)).body).toEqual({ holder: null, elsewhere: false });
+  });
+
+  it('refuses a unit in another company, and a bad id', async () => {
+    await (await as('ops')).get(`/api/inventory/properties/00000000-0000-4000-8000-000000000000/holder`).expect(404);
+    await (await as('ops')).get(`/api/inventory/properties/not-a-uuid/holder`).expect(400);
+    // The CEO switches to the other company: the unit isn't there.
+    const ceo = await as('ceo');
+    await ceo.put('/api/auth/company').send({ companyId: seed.otherCompanyId }).expect(200);
+    await ceo.get(`/api/inventory/properties/${unit}/holder`).expect(404);
+    await ceo.put('/api/auth/company').send({ companyId: seed.companyId }).expect(200);
+  });
+
+  it('needs a signed-in user', async () => {
+    await request(app.getHttpServer()).get(`/api/inventory/properties/${unit}/holder`).expect(401);
+  });
+});

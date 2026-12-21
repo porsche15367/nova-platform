@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, count, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
   INVENTORY_EDITORS,
   type DeveloperInput,
@@ -7,15 +7,17 @@ import {
   type ProjectInput,
   type ProjectItem,
   type PropertyInput,
+  type PropertyHolderResult,
   type PropertyItem,
   type PropertyStatus,
   type PropertyType,
 } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db } from '../database/db';
-import { deals, developers, projects, properties } from '../database/schema';
+import { clients, deals, developers, leads, projects, properties, users } from '../database/schema';
 import { hasRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
+import { AccessService } from '../leads/access.service';
 
 export interface PropertyFilter {
   developerId?: string;
@@ -39,7 +41,10 @@ function isDuplicate(e: unknown) {
  */
 @Injectable()
 export class InventoryService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly access: AccessService,
+  ) {}
 
   private assertEditor(a: CompanyActor) {
     if (!hasRole(a, ...INVENTORY_EDITORS)) throw new ForbiddenException('Your role cannot change the inventory');
@@ -313,6 +318,49 @@ export class InventoryService {
     );
     if (!p) throw new NotFoundException('Property not found');
     return p;
+  }
+
+  /**
+   * Who holds a reserved or sold unit: its live deal, client and salesman. Each viewer sees only deals they could
+   * already see in Deals, so a salesman never learns which colleague or client holds a unit that isn't theirs.
+   */
+  async holder(a: CompanyActor, id: string): Promise<PropertyHolderResult> {
+    const [p] = await this.db
+      .select({ id: properties.id })
+      .from(properties)
+      .where(and(eq(properties.id, id), eq(properties.companyId, a.companyId)));
+    if (!p) throw new NotFoundException('Property not found');
+    // A done deal outranks the reservation it grew from; then the newest wins.
+    const live = await this.db
+      .select({ d: deals, clientName: clients.name, salesmanName: users.name, lead: leads })
+      .from(deals)
+      .innerJoin(clients, eq(clients.id, deals.clientId))
+      .innerJoin(users, eq(users.id, deals.salesmanId))
+      .innerJoin(leads, eq(leads.id, deals.leadId))
+      .where(and(eq(deals.propertyId, id), eq(deals.companyId, a.companyId), ne(deals.financeStatus, 'CANCELLED')))
+      .orderBy(sql`case when ${deals.kind} = 'DONE_DEAL' then 0 else 1 end`, desc(deals.createdAt));
+    const seen = live.find((r) => this.access.canSeeDeal(a, r.d));
+    if (!seen) return { holder: null, elsewhere: live.length > 0 && !this.isOnlySalesman(a) };
+    const { d } = seen;
+    return {
+      holder: {
+        dealId: d.id,
+        kind: d.kind,
+        value: d.value,
+        financeStatus: d.financeStatus,
+        createdAt: d.createdAt.toISOString(),
+        leadId: d.leadId,
+        canOpenLead: this.access.canSeeLead(a, seen.lead),
+        clientName: seen.clientName,
+        salesmanName: seen.salesmanName,
+      },
+      elsewhere: false,
+    };
+  }
+
+  /** Someone whose only role here is salesman: they don't even learn that another team holds a unit. */
+  private isOnlySalesman(a: CompanyActor) {
+    return !a.groupRole && a.memberships.every((m) => m.role === 'SALESMAN');
   }
 
   async deleteProperty(a: CompanyActor, id: string) {

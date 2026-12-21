@@ -27,6 +27,7 @@ import type {
   ProjectInput,
   ProjectItem,
   PropertyInput,
+  PropertyHolderResult,
   PropertyItem,
   PropertyStatus,
   PropertyType,
@@ -158,6 +159,7 @@ export function createApiClient(opts: ClientOptions) {
       deleteProject: (id: string) => call('DELETE', `/inventory/projects/${id}`),
       properties: (q: { developerId?: string; projectId?: string; status?: PropertyStatus; propertyType?: PropertyType; q?: string; forLead?: string } = {}) =>
         call<PropertyItem[]>('GET', '/inventory/properties', undefined, q),
+      holder: (id: string) => call<PropertyHolderResult>('GET', `/inventory/properties/${id}/holder`),
       createProperty: (b: PropertyInput) => call<{ id: string }>('POST', '/inventory/properties', b),
       updateProperty: (id: string, b: Partial<PropertyInput>) => call('PATCH', `/inventory/properties/${id}`, b),
       deleteProperty: (id: string) => call('DELETE', `/inventory/properties/${id}`),

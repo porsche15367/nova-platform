@@ -109,6 +109,11 @@ export class InventoryController {
     return this.inv.properties(a, f);
   }
 
+  @Get('properties/:id/holder')
+  holder(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.inv.holder(a, id);
+  }
+
   @Post('properties')
   createProperty(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(propertySchema)) b: PropertyBody) {
     return this.inv.createProperty(a, b);

@@ -1,4 +1,4 @@
-import type { PropertyType } from './leads';
+import type { DealKind, FinanceStatus, PropertyType } from './leads';
 
 /** Where a property stands in the company's stock. */
 export const PROPERTY_STATUSES = ['AVAILABLE', 'RESERVED', 'SOLD'] as const;
@@ -54,6 +54,27 @@ export interface PropertyItem {
   status: PropertyStatus;
   notes: string | null;
   updatedAt: string;
+}
+
+/** The live deal that holds a reserved or sold unit. Shown only to people who may see that deal. */
+export interface PropertyHolder {
+  dealId: string;
+  kind: DealKind;
+  /** Whole Egyptian pounds. */
+  value: number;
+  financeStatus: FinanceStatus;
+  createdAt: string;
+  leadId: string;
+  /** False when the viewer may see the deal but not open its lead. */
+  canOpenLead: boolean;
+  clientName: string;
+  salesmanName: string;
+}
+
+export interface PropertyHolderResult {
+  holder: PropertyHolder | null;
+  /** A live deal holds the unit, but it belongs to a team the viewer can't see. */
+  elsewhere: boolean;
 }
 
 export interface DeveloperInput {

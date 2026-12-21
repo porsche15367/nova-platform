@@ -1,8 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject, Injectable } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, Injectable, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { BrnDialogDescription, BrnDialogService, BrnDialogTitle, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import type { ProjectItem, PropertyItem, PropertyStatus } from '@nova/shared';
+import type { ProjectItem, PropertyHolderResult, PropertyItem, PropertyStatus } from '@nova/shared';
 import { firstValueFrom } from 'rxjs';
-import { fmtAgo, fmtMoney, fmtNumber, I18n } from '../core/i18n';
+import { api } from '../core/api';
+import { fmtAgo, fmtDateTime, fmtMoney, fmtNumber, I18n } from '../core/i18n';
+import { Session } from '../core/session';
 
 export const STATUS_TONE: Record<PropertyStatus, string> = {
   AVAILABLE: 'bg-positive-soft text-positive',
@@ -44,6 +47,31 @@ interface Ctx {
         }
       </div>
 
+      @if (showHolder()) {
+        <section class="mt-4 rounded-[12px] border border-line bg-sunken px-4 py-3 text-sm" aria-live="polite">
+          @if (held(); as r) {
+            @if (r.holder; as h) {
+              <div class="font-semibold">{{ i.t(u.status === 'SOLD' ? 'inv.soldThrough' : 'inv.reservedThrough', { client: h.clientName }) }}</div>
+              <dl class="m-0 mt-2 grid grid-cols-2 gap-x-6 gap-y-2 max-sm:grid-cols-1">
+                <div><dt class="text-ink-muted">{{ i.t('common.salesman') }}</dt><dd class="m-0 font-medium">{{ h.salesmanName }}</dd></div>
+                <div><dt class="text-ink-muted">{{ i.t('inv.theDeal') }}</dt><dd class="m-0 font-medium">{{ i.t('actions.' + h.kind) }} · <span class="tabular">{{ num(h.value) }} {{ i.t('common.egp') }}</span></dd></div>
+                <div><dt class="text-ink-muted">{{ i.t('common.status') }}</dt><dd class="m-0 font-medium">{{ i.t('finance.' + h.financeStatus) }}</dd></div>
+                <div><dt class="text-ink-muted">{{ i.t('inv.since') }}</dt><dd class="m-0 font-medium">{{ when(h.createdAt) }}</dd></div>
+              </dl>
+              @if (h.canOpenLead && s.leadLink(h.leadId)) {
+                <button type="button" class="btn btn-secondary mt-3" (click)="openLead(h.leadId)">{{ i.t('inv.openLead') }}</button>
+              }
+            } @else if (r.elsewhere) {
+              <div>{{ i.t('inv.heldElsewhere') }}</div>
+            } @else if (canSeeHolders()) {
+              <div>{{ i.t('inv.byHand', { status: i.t('propStatus.' + u.status) }) }}</div>
+            }
+          } @else {
+            <div class="text-ink-muted">{{ i.t('common.loading') }}</div>
+          }
+        </section>
+      }
+
       <h3 class="mt-5 mb-2 text-[13px] font-semibold tracking-wide text-ink-muted uppercase">{{ i.t('inv.theUnit') }}</h3>
       <dl class="m-0 grid grid-cols-2 gap-x-6 gap-y-3 text-sm max-sm:grid-cols-1">
         <div><dt class="text-ink-muted">{{ i.t('inv.unitCode') }}</dt><dd class="m-0 font-medium"><span dir="ltr">{{ u.code }}</span></dd></div>
@@ -74,7 +102,10 @@ interface Ctx {
       }
     </div>
 
-    <footer class="flex justify-end gap-2 border-t border-line px-6 py-4">
+    <footer class="flex flex-wrap justify-end gap-2 border-t border-line px-6 py-4">
+      @if (u.status === 'AVAILABLE') {
+        <a class="btn btn-secondary me-auto" [href]="whatsapp()" target="_blank" rel="noopener noreferrer">{{ i.t('inv.shareWa') }}</a>
+      }
       @if (c.canEdit) {
         <button type="button" class="btn btn-secondary" (click)="c.close('edit')">{{ i.t('common.edit') }}</button>
       }
@@ -85,7 +116,58 @@ interface Ctx {
 export class PropertyDetailsDialog {
   protected readonly i = inject(I18n);
   protected readonly c = injectBrnDialogContext<Ctx>();
+  protected readonly s = inject(Session);
+  private readonly router = inject(Router);
   protected readonly tone = STATUS_TONE;
+  /** Who holds a reserved or sold unit. The server shows each person only the deals they could already see. */
+  protected readonly held = signal<PropertyHolderResult | null>(null);
+  /** People who'd be told a unit was marked by hand. A salesman sees nothing here, not even that someone else holds it. */
+  protected readonly canSeeHolders = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN', 'FINANCE'));
+
+  /** Nothing at all for a salesman unless the deal is their own, so an empty box doesn't hint at anything. */
+  protected readonly showHolder = computed(() => {
+    if (this.c.unit.status === 'AVAILABLE') return false;
+    const r = this.held();
+    return this.canSeeHolders() || !!r?.holder;
+  });
+
+  constructor() {
+    if (this.c.unit.status !== 'AVAILABLE') {
+      api.inventory.holder(this.c.unit.id).then(
+        (r) => this.held.set(r),
+        () => this.held.set({ holder: null, elsewhere: false }),
+      );
+    }
+  }
+
+  protected when(iso: string) {
+    return fmtDateTime(iso, this.i.locale);
+  }
+
+  protected openLead(leadId: string) {
+    const link = this.s.leadLink(leadId);
+    this.c.close();
+    if (link) void this.router.navigate(link);
+  }
+
+  /** A short message a salesman can send a client, in the language the app is in. Says only what a client may know. */
+  protected whatsapp() {
+    const { unit: u, project: p } = this.c;
+    const t = (k: string, v?: Record<string, string | number>) => this.i.t(k, v);
+    const lines = [
+      t('inv.waIntro'),
+      `${u.projectName} · ${u.developerName}`,
+      `${t('inv.waUnit', { code: u.code })} · ${t('types.' + u.propertyType)}`,
+      u.areaSqm ? `${t('inv.area')}: ${fmtNumber(u.areaSqm)} ${t('inv.sqm')}` : null,
+      u.rooms != null || u.bathrooms != null ? `${t('inv.roomsBaths')}: ${u.rooms ?? '—'} / ${u.bathrooms ?? '—'}` : null,
+      u.floor != null ? `${t('inv.floor')}: ${u.floor === 0 ? t('inv.ground') : u.floor}` : null,
+      u.finishing ? `${t('inv.finishing')}: ${t('finishing.' + u.finishing)}` : null,
+      p?.location ? `${t('inv.location')}: ${p.location}` : null,
+      p?.deliveryYear ? `${t('inv.deliveryYear')}: ${p.deliveryYear}` : null,
+      u.price > 0 ? `${t('inv.price')}: ${fmtNumber(u.price)}` : t('inv.priceOnRequest'),
+    ];
+    return `https://wa.me/?text=${encodeURIComponent(lines.filter(Boolean).join('\n'))}`;
+  }
   protected readonly money = fmtMoney;
   protected readonly num = fmtNumber;
   protected ago(iso: string) {
