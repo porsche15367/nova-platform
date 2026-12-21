@@ -1,3 +1,5 @@
+-- Guarded with IF NOT EXISTS on purpose: staging already had these columns and indexes from the PR 12
+-- branch's earlier 0007_sweeper (same SQL), and its row may still be in __drizzle_migrations. Keep the guards.
 ALTER TABLE "leads" ADD COLUMN IF NOT EXISTS "auto_switch_due_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "leads" ADD COLUMN IF NOT EXISTS "callback_remind_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "leads" ADD COLUMN IF NOT EXISTS "callback_miss_at" timestamp with time zone;--> statement-breakpoint
