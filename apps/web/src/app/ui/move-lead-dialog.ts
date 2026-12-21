@@ -29,6 +29,8 @@ export class LeadMoveAccess {
   private readonly rules = signal<CompanyRules | null>(null);
   private asked = false;
   readonly canRecycle = computed(() => this.s.has('CEO', ...(this.rules()?.recycleRoles ?? [])));
+  /** Whether canRecycle is final: the rules have arrived, or the CEO, who can always recycle. */
+  readonly known = computed(() => this.rules() !== null || this.s.has('CEO'));
   action(status: LeadStatus | null | undefined): 'move' | 'recycle' | null {
     if (!status || !RECYCLABLE_STATUSES.includes(status)) return 'move';
     if (!this.asked) {
@@ -105,10 +107,13 @@ interface Ctx {
         }
       </section>
 
-      @if (switched()) {
+      @if (blocked()) {
+        <p role="status" class="m-0 rounded-[10px] bg-clock-soft px-3 py-2 text-sm text-clock-ink">{{ i.t('moveDlg.cannotRecycle', { status: i.t('actions.' + lead()!.status) }) }}</p>
+      } @else if (switched()) {
         <p role="status" class="m-0 rounded-[10px] bg-clock-soft px-3 py-2 text-sm text-clock-ink">{{ i.t('moveDlg.useRecycle', { status: i.t('actions.' + lead()!.status) }) }}</p>
       }
 
+      @if (!blocked()) {
       <!-- Move to: least loaded first; the current holder and anyone turned off never show. -->
       <div class="flex flex-col gap-2">
         <span id="nv-move-to" class="text-sm font-semibold">{{ mode() === 'recycle' ? i.t('moveDlg.recycleTo') : i.t('history.moveTo') }}</span>
@@ -178,6 +183,7 @@ interface Ctx {
           ></textarea>
         </div>
       }
+      }
 
       @if (error(); as e) {
         <p role="alert" class="m-0 rounded-[10px] bg-urgent-soft px-3 py-2 text-sm text-urgent">{{ e }}</p>
@@ -188,10 +194,12 @@ interface Ctx {
       <p class="m-0 rounded-[10px] bg-action-soft px-3 py-2 text-sm text-ink" [class.hidden]="!what()" aria-live="polite">{{ what() ?? '' }}</p>
       <div class="flex justify-end gap-2">
       <button type="button" class="btn btn-secondary" (click)="c.close()">{{ i.t('common.cancel') }}</button>
+      @if (!blocked()) {
       <button type="button" class="btn" [class]="mode() === 'assign' ? 'btn-primary' : 'btn-move-solid'" [disabled]="!ready() || busy()" [attr.aria-busy]="busy()" (click)="save()">
         @if (busy()) { <span aria-hidden="true" class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"></span> }
         {{ i.t('moveDlg.go.' + mode()) }}
       </button>
+      }
       </div>
     </footer>
   `,
@@ -220,6 +228,9 @@ export class MoveLeadDialogView {
     return this.c.mode === 'move' && l && RECYCLABLE_STATUSES.includes(l.status) ? 'recycle' : this.c.mode;
   });
   protected readonly switched = computed(() => this.c.mode !== this.mode());
+  private readonly access = inject(LeadMoveAccess);
+  /** Recycle is the only way on, and this person's role can't recycle under the company's rules. */
+  protected readonly blocked = computed(() => this.mode() === 'recycle' && this.access.known() && this.access.action(this.lead()?.status ?? 'NOT_INTERESTED') === null);
   protected readonly closedLead = computed(() => {
     const l = this.lead();
     return !!l && RECYCLABLE_STATUSES.includes(l.status);

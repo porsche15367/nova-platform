@@ -5,7 +5,7 @@ import type { NotificationItem } from '@nova/shared';
 import { I18n } from '../core/i18n';
 import { Live, notificationText } from '../core/live';
 import { Session } from '../core/session';
-import { MoveLeadDialog, movable } from './move-lead-dialog';
+import { LeadMoveAccess, MoveLeadDialog, movable } from './move-lead-dialog';
 
 type Ctx = { close: (result?: unknown) => void };
 
@@ -54,6 +54,7 @@ export class UrgentDialog {
   protected readonly i = inject(I18n);
   protected readonly live = inject(Live);
   protected readonly s = inject(Session);
+  private readonly access = inject(LeadMoveAccess);
   protected readonly c = injectBrnDialogContext<Ctx>();
   private readonly router = inject(Router);
   private readonly mover = inject(MoveLeadDialog);
@@ -74,7 +75,13 @@ export class UrgentDialog {
 
   /** Managers can move it from here; the person holding the lead acts on it instead. */
   protected canMove(n: NotificationItem) {
-    return movable(n) && this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER') && (n.data as { holderUserId?: string }).holderUserId !== this.s.me()?.id;
+    return (
+      movable(n) &&
+      this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER') &&
+      (n.data as { holderUserId?: string }).holderUserId !== this.s.me()?.id &&
+      // Live alerts carry no status yet; the popup checks again once it loads the lead.
+      this.access.action(n.leadStatus) !== null
+    );
   }
   /** The Move popup opens on top; once moved, this alert is done and leaves the list. */
   protected async move(n: NotificationItem) {
