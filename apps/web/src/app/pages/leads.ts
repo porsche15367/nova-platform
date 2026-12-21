@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, type ElementRef, inject, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
@@ -28,9 +28,12 @@ import { MoveLeadDialog } from '../ui/move-lead-dialog';
 import { ActionForm } from '../ui/action-form';
 import { HlmCheckbox } from '../ui/hlm/checkbox';
 import { Select, type SelectOption } from '../ui/select';
+import { Flash } from '../ui/flash';
+import { BidiText } from '../ui/ltr';
 import { Icon } from '../ui/icons';
 import { LeadText, nowSignal, ResponseClock } from '../ui/lead-bits';
-import { Empty, Notice, OutcomeBadge, PageHeader, Stat } from '../ui/ui';
+import { RecordOutcome } from '../ui/record-outcome';
+import { Empty, Notice, OutcomeBadge, PageHeader } from '../ui/ui';
 
 type TypeKey = 'ALL' | LeadKind;
 /** A status chip: one of the lead statuses, or a bucket. */
@@ -65,7 +68,7 @@ function narrowSignal() {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgTemplateOutlet, CdkTrapFocus, ActionForm, Empty, Icon, Notice, OutcomeBadge, PageHeader, ResponseClock, Select, Stat],
+  imports: [FormsModule, NgTemplateOutlet, CdkTrapFocus, ActionForm, BidiText, Empty, Icon, Notice, OutcomeBadge, PageHeader, RecordOutcome, ResponseClock, Select],
   host: { class: 'contents' },
   template: `
     @if (narrow() && current(); as c) {
@@ -108,53 +111,26 @@ function narrowSignal() {
           }
         </section>
       }
-    } @else {
-      @if (!narrow()) {
-        <nv-page-header [title]="i.t('leads.title')" [subtitle]="i.t('leads.subtitle')" />
-      }
+    } @else if (narrow()) {
       @let p = perf.data();
       @if (confirmation(); as text) {
         <nv-notice tone="success">{{ text }}</nv-notice>
       }
-      @if (narrow()) {
-        <!-- Phone: one compact strip, so the first lead shows without scrolling. -->
-        <section class="nv-chips -mx-4 -mt-10 -mb-6 flex snap-x scroll-px-4 gap-2 overflow-x-auto border-b border-line bg-surface px-4 py-2.5" aria-label="Today">
-          <div class="flex shrink-0 snap-start flex-col justify-center rounded-[10px] border border-line px-3 py-1.5">
-            <span class="text-xs text-ink-muted">{{ i.t('leads.interestedToday') }}</span>
-            <span class="tabular font-semibold" [class.text-positive]="p && p.today.interested >= p.target.interestedPerDay">{{ p?.today?.interested ?? '—' }} <span class="text-xs font-normal text-ink-muted">/ {{ p?.target?.interestedPerDay ?? '—' }}</span></span>
-          </div>
-          <div class="flex shrink-0 snap-start flex-col justify-center rounded-[10px] border border-line px-3 py-1.5">
-            <span class="text-xs text-ink-muted">{{ i.t('leads.meetingsWeek') }}</span>
-            <span class="tabular font-semibold" [class.text-positive]="p && p.week.meeting >= p.target.meetingsPerWeek">{{ p?.week?.meeting ?? '—' }} <span class="text-xs font-normal text-ink-muted">/ {{ p?.target?.meetingsPerWeek ?? '—' }}</span></span>
-          </div>
-          <div class="flex shrink-0 snap-start flex-col justify-center rounded-[10px] border border-line px-3 py-1.5">
-            <span class="text-xs text-ink-muted">{{ i.t('leads.callbacksToday') }}</span>
-            <span class="tabular font-semibold text-clock-ink">{{ counts.data()?.callbacks ?? '—' }}</span>
-          </div>
-        </section>
-      } @else {
-      <section class="grid grid-cols-4 gap-4" aria-label="Today">
-        <nv-stat
-          [label]="i.t('leads.interestedToday')"
-          [value]="p?.today?.interested ?? '—'"
-          [of]="p?.target?.interestedPerDay"
-          [progress]="p ? p.today.interested / max1(p.target.interestedPerDay) : 0"
-          [tone]="p && p.today.interested >= p.target.interestedPerDay ? 'positive' : undefined"
-          [hint]="p && p.today.interested >= p.target.interestedPerDay ? i.t('common.targetMet') : null"
-        />
-        <nv-stat
-          [label]="i.t('leads.meetingsWeek')"
-          [value]="p?.week?.meeting ?? '—'"
-          [of]="p?.target?.meetingsPerWeek"
-          [progress]="p ? p.week.meeting / max1(p.target.meetingsPerWeek) : 0"
-          [tone]="p && p.week.meeting >= p.target.meetingsPerWeek ? 'positive' : undefined"
-          [hint]="p && p.week.meeting >= p.target.meetingsPerWeek ? i.t('common.targetMet') : null"
-        />
-        <nv-stat [label]="i.t('leads.callbacksToday')" [value]="counts.data()?.callbacks ?? '—'" tone="clock" [hint]="nextCallback()" />
-        <nv-stat [label]="i.t('leads.avgFirst')" [value]="p?.avgResponseMinutes != null ? p!.avgResponseMinutes + ' ' + i.t('common.min') : '—'" />
+      <!-- Phone: one compact strip, so the first lead shows without scrolling. -->
+      <section class="nv-chips -mx-4 -mt-10 -mb-6 flex snap-x scroll-px-4 gap-2 overflow-x-auto border-b border-line bg-surface px-4 py-2.5" aria-label="Today">
+        <div class="flex shrink-0 snap-start flex-col justify-center rounded-[10px] border border-line px-3 py-1.5">
+          <span class="text-xs text-ink-muted">{{ i.t('leads.interestedToday') }}</span>
+          <span class="tabular font-semibold" [class.text-positive]="p && p.today.interested >= p.target.interestedPerDay">{{ p?.today?.interested ?? '—' }} <span class="text-xs font-normal text-ink-muted">/ {{ p?.target?.interestedPerDay ?? '—' }}</span></span>
+        </div>
+        <div class="flex shrink-0 snap-start flex-col justify-center rounded-[10px] border border-line px-3 py-1.5">
+          <span class="text-xs text-ink-muted">{{ i.t('leads.meetingsWeek') }}</span>
+          <span class="tabular font-semibold" [class.text-positive]="p && p.week.meeting >= p.target.meetingsPerWeek">{{ p?.week?.meeting ?? '—' }} <span class="text-xs font-normal text-ink-muted">/ {{ p?.target?.meetingsPerWeek ?? '—' }}</span></span>
+        </div>
+        <div class="flex shrink-0 snap-start flex-col justify-center rounded-[10px] border border-line px-3 py-1.5">
+          <span class="text-xs text-ink-muted">{{ i.t('leads.callbacksToday') }}</span>
+          <span class="tabular font-semibold text-clock-ink">{{ counts.data()?.callbacks ?? '—' }}</span>
+        </div>
       </section>
-      }
-
       <div class="flex flex-wrap items-start gap-6">
         <section class="panel min-w-0 flex-[1_1_420px] max-lg:-mx-4 max-lg:rounded-none max-lg:border-x-0" aria-label="Lead list">
           <!-- Type, then status: pinned under the top bar on a phone while the list scrolls. -->
@@ -220,13 +196,7 @@ function narrowSignal() {
                     <h3 class="m-0 text-base font-semibold">{{ i.t('leads.filters') }}</h3>
                     <button type="button" class="-me-2 grid h-11 w-11 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ink hover:bg-sunken" [attr.aria-label]="i.t('common.close')" (click)="filtersOpen.set(false)"><nv-icon name="x" /></button>
                   </div>
-                  <label class="field">{{ i.t('leads.lookingFor') }}<nv-select [options]="typeOptions" [ngModel]="view().propertyType" (ngModelChange)="set({ propertyType: $event })" /></label>
-                  <label class="field">{{ i.t('common.source') }}<nv-select [options]="sourceOptions" [ngModel]="view().source" (ngModelChange)="set({ source: $event })" /></label>
-                  <label class="field">{{ i.t('leads.assignedWhen') }}<nv-select [options]="assignedOptions" [ngModel]="view().assigned" (ngModelChange)="set({ assigned: $event })" /></label>
-                  <div class="mt-1 flex justify-between gap-2">
-                    <button type="button" class="btn btn-ghost" [disabled]="!activeFilters()" (click)="set({ propertyType: '', source: '', assigned: '' })">{{ i.t('leads.clearFilters') }}</button>
-                    <button type="button" class="btn btn-primary" (click)="filtersOpen.set(false)">{{ i.t('leads.showN', { n: listTotal() }) }}</button>
-                  </div>
+                  <ng-container [ngTemplateOutlet]="filterBody" />
                 </div>
               }
             </div>
@@ -282,33 +252,302 @@ function narrowSignal() {
           }
         </section>
 
-        @if (!narrow() && current(); as c) {
-          <section class="panel flex min-w-0 flex-[1.4_1_480px] flex-col gap-5 p-6" aria-labelledby="lead-name">
-            <div class="flex flex-wrap items-start gap-3">
-              <div class="flex-[1_1_220px]">
-                <h2 id="lead-name" class="m-0 text-lg leading-7 font-semibold">{{ c.client.name }}</h2>
-                <div class="text-ink-muted"><span dir="ltr">{{ c.client.phone }}</span> · {{ i.t('leads.assignedBy', { ago: i.ago(c.assignedAt) }) }}</div>
-              </div>
-              <nv-clock [deadline]="c.clockDeadline" [assignedAt]="c.assignedAt" [bar]="false" />
-              <div class="flex shrink-0 gap-2">
-                <a [href]="tel(c.client.phone)" class="btn btn-primary"><nv-icon name="phone" />{{ i.t('leads.callClient') }}</a>
-                <a [href]="wa(c.client.phone)" target="_blank" rel="noopener noreferrer" class="btn bg-[#1f8a4c] text-white hover:opacity-90"><nv-icon name="message" />{{ i.t('leads.whatsapp') }}</a>
-              </div>
-            </div>
-            <ng-container [ngTemplateOutlet]="leadBody" [ngTemplateOutletContext]="{ $implicit: c, desktop: true }" />
-            @for (id of [c.id]; track id) {
-              <nv-action-form [lead]="c" (saved)="confirm($event)" />
-            }
-          </section>
-        }
       </div>
+    } @else {
+      <!-- Laptop: the list takes the full width; a lead opens in a drawer, and Record outcome in a dialog. -->
+      <nv-page-header [title]="i.t('leads.title')" [subtitle]="i.t('leads.subtitle')" />
+      @let p = perf.data();
+      <section class="grid grid-cols-4 gap-3" aria-label="Today">
+        <div class="flex flex-col justify-center rounded-[12px] border border-line bg-surface px-4 py-2.5">
+          <span class="text-[13px] text-ink-muted">{{ i.t('leads.interestedToday') }}</span>
+          <span class="tabular text-lg font-semibold" [class.text-positive]="p && p.today.interested >= p.target.interestedPerDay">{{ p?.today?.interested ?? '—' }} <span class="text-sm font-normal text-ink-muted">/ {{ p?.target?.interestedPerDay ?? '—' }}</span></span>
+        </div>
+        <div class="flex flex-col justify-center rounded-[12px] border border-line bg-surface px-4 py-2.5">
+          <span class="text-[13px] text-ink-muted">{{ i.t('leads.meetingsWeek') }}</span>
+          <span class="tabular text-lg font-semibold" [class.text-positive]="p && p.week.meeting >= p.target.meetingsPerWeek">{{ p?.week?.meeting ?? '—' }} <span class="text-sm font-normal text-ink-muted">/ {{ p?.target?.meetingsPerWeek ?? '—' }}</span></span>
+        </div>
+        <div class="flex min-w-0 flex-col justify-center rounded-[12px] border border-line bg-surface px-4 py-2.5">
+          <span class="text-[13px] text-ink-muted">{{ i.t('leads.callbacksToday') }}</span>
+          <span class="flex min-w-0 items-baseline gap-2"><span class="tabular text-lg font-semibold text-clock-ink">{{ counts.data()?.callbacks ?? '—' }}</span>
+            @if (nextCallback(); as nc) {
+              <span class="truncate text-xs text-ink-muted">{{ nc }}</span>
+            }
+          </span>
+        </div>
+        <div class="flex flex-col justify-center rounded-[12px] border border-line bg-surface px-4 py-2.5">
+          <span class="text-[13px] text-ink-muted">{{ i.t('leads.avgFirst') }}</span>
+          <span class="tabular text-lg font-semibold">{{ p?.avgResponseMinutes != null ? p!.avgResponseMinutes + ' ' + i.t('common.min') : '—' }}</span>
+        </div>
+      </section>
+
+      <section class="panel min-w-0" aria-label="Lead list">
+        <!-- One toolbar row: type, search, Filters. -->
+        <div class="flex items-center gap-3 px-4 pt-4 pb-1">
+          <div role="radiogroup" [attr.aria-label]="i.t('leads.typeLabel')" class="flex shrink-0 rounded-[10px] bg-sunken p-1">
+            @for (t of types; track t) {
+              <button
+                type="button"
+                role="radio"
+                [attr.aria-checked]="view().type === t"
+                [title]="t === 'FRESH' ? typeHint() : ''"
+                (click)="set({ type: t })"
+                class="h-8 cursor-pointer rounded-lg border-0 px-3 text-sm font-semibold whitespace-nowrap"
+                [class]="view().type === t ? 'bg-surface text-ink shadow-sm' : 'bg-transparent text-ink-muted hover:text-ink'"
+              >
+                {{ i.t('leads.type' + t) }} <span class="tabular font-normal">{{ typeCount(t) }}</span>
+              </button>
+            }
+          </div>
+          <label class="relative min-w-0 flex-1">
+            <span class="sr-only">{{ i.t('leads.searchMine') }}</span>
+            <nv-icon name="search" class="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-muted" />
+            <input class="input w-full ps-9" type="search" [placeholder]="i.t('leads.searchMine')" [ngModel]="view().q" (ngModelChange)="search($event)" />
+          </label>
+          <div class="relative shrink-0">
+            <button type="button" class="btn btn-secondary" [attr.aria-expanded]="filtersOpen()" aria-controls="lead-filters" (click)="filtersOpen.set(!filtersOpen())">
+              <nv-icon name="filter" />{{ activeFilters() ? i.t('leads.filtersN', { n: activeFilters() }) : i.t('leads.filters') }}
+            </button>
+            @if (filtersOpen()) {
+              <div class="fixed inset-0 z-40" aria-hidden="true" (click)="filtersOpen.set(false)"></div>
+              <div
+                id="lead-filters"
+                role="dialog"
+                [attr.aria-label]="i.t('leads.filters')"
+                cdkTrapFocus
+                [cdkTrapFocusAutoCapture]="true"
+                (keydown.escape)="filtersOpen.set(false)"
+                class="nv-menu absolute end-0 top-12 z-50 flex w-80 flex-col gap-3 rounded-[14px] border border-line bg-surface p-4 shadow-xl"
+              >
+                <h3 class="m-0 text-base font-semibold">{{ i.t('leads.filters') }}</h3>
+                <ng-container [ngTemplateOutlet]="filterBody" />
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Status: one row of tabs; what doesn't fit goes under More, so the row never wraps. -->
+        <div class="relative border-b border-line px-2">
+          <div #tabsBox role="radiogroup" [attr.aria-label]="i.t('leads.statusLabel')" class="flex items-end">
+            @for (st of shownTabs(); track st) {
+              @let n = statusCount(st);
+              <button type="button" role="radio" [attr.aria-checked]="view().status === st" (click)="set({ status: st })" class="nv-tab" [class]="tabClass(st, view().status === st)">
+                <ng-container [ngTemplateOutlet]="tabInner" [ngTemplateOutletContext]="{ $implicit: st, n }" />
+              </button>
+            }
+            @if (moreTabs().length) {
+              @let inMore = moreTabs().includes(view().status);
+              <div class="relative">
+                <button type="button" class="nv-tab" [class]="tabClass(view().status, inMore)" aria-haspopup="true" [attr.aria-expanded]="moreOpen()" (click)="moreOpen.set(!moreOpen())">
+                  @if (inMore) {
+                    <ng-container [ngTemplateOutlet]="tabInner" [ngTemplateOutletContext]="{ $implicit: view().status, n: statusCount(view().status) }" />
+                  } @else {
+                    {{ i.t('leads.more') }}
+                  }
+                  <nv-icon name="chevron" [size]="14" />
+                </button>
+                @if (moreOpen()) {
+                  <div class="fixed inset-0 z-40" aria-hidden="true" (click)="moreOpen.set(false)"></div>
+                  <div class="nv-menu absolute end-0 top-full z-50 mt-1 flex min-w-48 flex-col rounded-[12px] border border-line bg-surface p-1 shadow-xl" (keydown.escape)="moreOpen.set(false)">
+                    @for (st of moreTabs(); track st) {
+                      <button
+                        type="button"
+                        role="radio"
+                        [attr.aria-checked]="view().status === st"
+                        (click)="moreOpen.set(false); set({ status: st })"
+                        class="flex h-10 cursor-pointer items-center justify-between gap-3 rounded-lg border-0 px-3 text-start text-sm font-semibold"
+                        [class]="view().status === st ? 'bg-action-soft text-action' : 'bg-transparent text-ink hover:bg-sunken'"
+                      >
+                        <ng-container [ngTemplateOutlet]="tabInner" [ngTemplateOutletContext]="{ $implicit: st, n: statusCount(st) }" />
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          <!-- Measures every tab at its real width, so we know how many fit. -->
+          <div aria-hidden="true" class="pointer-events-none invisible absolute inset-x-0 top-0 h-0 overflow-hidden">
+          <div #measure class="flex w-max">
+            @for (st of statuses(); track st) {
+              <span class="nv-tab"><ng-container [ngTemplateOutlet]="tabInner" [ngTemplateOutletContext]="{ $implicit: st, n: statusCount(st) }" /></span>
+            }
+            <span class="nv-tab">{{ i.t('leads.more') }}<nv-icon name="chevron" [size]="14" /></span>
+          </div>
+          </div>
+        </div>
+        @if (applied().length) {
+          <div class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+            @for (f of applied(); track f.key) {
+              <button type="button" class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-line-strong bg-surface ps-3 pe-2 text-[13px] font-semibold text-ink hover:bg-sunken" [attr.aria-label]="i.t('leads.removeFilter', { name: f.label })" (click)="removeFilter(f.key)">
+                {{ f.label }}<nv-icon name="x" [size]="14" />
+              </button>
+            }
+            <button type="button" class="btn btn-ghost btn-sm" (click)="set({ propertyType: '', source: '', assigned: '' })">{{ i.t('leads.clearAll') }}</button>
+          </div>
+        }
+
+        @if (!leads.data()) {
+          <nv-empty>{{ i.t('common.loading') }}</nv-empty>
+        } @else if (!rows().length) {
+          <nv-empty>
+            {{ filtered() ? i.t('leads.noMatch') : i.t('leads.empty') }}
+            @if (elsewhere(); as other) {
+              <button type="button" class="btn btn-secondary mt-3" (click)="set({ status: other.st })">
+                {{ i.t('leads.matchIn', { n: other.n, chip: chipLabel(other.st) }) }}
+              </button>
+            }
+          </nv-empty>
+        } @else {
+          <div class="overflow-x-auto">
+            <table class="table-std 2xl:[&_td]:px-3 2xl:[&_th]:px-3 [&_td]:px-2 [&_th]:px-2">
+              <thead>
+                <tr>
+                  <th>{{ i.t('common.client') }}</th>
+                  <th>{{ i.t('leads.lookingFor') }}</th>
+                  <th>{{ i.t('leads.budget') }}</th>
+                  <th class="max-2xl:hidden">{{ i.t('common.source') }}</th>
+                  <th>{{ i.t('common.status') }}</th>
+                  <th class="max-xl:hidden">{{ i.t('leads.nextStep') }}</th>
+                  <th><span class="sr-only">{{ i.t('leads.actionsCol') }}</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (l of rows(); track l.id) {
+                  <tr class="h-14 cursor-pointer" [class.nv-row-on]="selected() === l.id" (click)="open(l.id)">
+                    <td>
+                      <button type="button" class="block max-w-[15rem] cursor-pointer truncate border-0 bg-transparent p-0 text-start font-semibold text-ink hover:underline" [attr.data-lead]="l.id" (click)="$event.stopPropagation(); open(l.id)">{{ l.client.name }}</button>
+                      <span class="block text-[13px] text-ink-muted"><bdi dir="ltr">{{ l.client.phone }}</bdi></span>
+                    </td>
+                    <td>
+                      <div class="max-w-[8.5rem] truncate xl:max-w-[13rem] 2xl:max-w-[18rem]">{{ want(l) }}</div>
+                      <div class="max-w-[8.5rem] truncate text-[13px] text-ink-muted xl:max-w-[13rem] 2xl:hidden">{{ txt.source(l) }}</div>
+                    </td>
+                    <td class="whitespace-nowrap">
+                      @if (l.budgetMin || l.budgetMax) {
+                        <nv-bidi [text]="txt.budget(l)" />
+                      } @else {
+                        <span class="text-ink-muted">—</span>
+                      }
+                    </td>
+                    <td class="max-2xl:hidden"><div class="max-w-[11rem] truncate text-ink-muted">{{ txt.source(l) }}</div></td>
+                    <td class="whitespace-nowrap">
+                      @if (l.clockDeadline) {
+                        <nv-clock [deadline]="l.clockDeadline" [assignedAt]="l.assignedAt" />
+                      } @else if (l.status !== 'NEW') {
+                        <nv-outcome [status]="l.status" />
+                      } @else {
+                        <span class="text-xs text-ink-muted">{{ i.t('clock.noClock') }}</span>
+                      }
+                      @if (next(l); as nx) {
+                        <span class="mt-0.5 block text-xs text-ink-muted xl:hidden">{{ nx }}</span>
+                      }
+                    </td>
+                    <td class="whitespace-nowrap text-[13px] max-xl:hidden">{{ next(l) ?? '—' }}</td>
+                    <td class="whitespace-nowrap" (click)="$event.stopPropagation()">
+                      <div class="flex items-center justify-end gap-1">
+                        <a [href]="tel(l.client.phone)" class="grid h-9 w-9 place-items-center max-xl:hidden rounded-lg text-action hover:bg-sunken" [attr.aria-label]="i.t('leads.callName', { name: l.client.name })" [title]="i.t('leads.call')"><nv-icon name="phone" /></a>
+                        <a [href]="wa(l.client.phone)" target="_blank" rel="noopener noreferrer" class="grid h-9 w-9 place-items-center max-xl:hidden rounded-lg text-[#1f8a4c] hover:bg-sunken" [attr.aria-label]="i.t('leads.waName', { name: l.client.name })" [title]="i.t('leads.whatsapp')"><nv-icon name="message" /></a>
+                        <button type="button" class="btn btn-primary btn-sm ms-1" (click)="record.set(l)">{{ i.t('leads.record') }}</button>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (rows().length < listTotal()) {
+            <div class="border-t border-line p-3 text-center">
+              <button type="button" class="btn btn-secondary" [disabled]="leads.loading()" (click)="page.set(page() + 1)">{{ i.t('leads.loadMore') }}</button>
+            </div>
+          }
+        }
+      </section>
+
+      @if (current(); as c) {
+        <div class="nv-drawer-backdrop fixed inset-0 z-40 bg-black/25" aria-hidden="true" (click)="closeLead()"></div>
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="lead-name"
+          cdkTrapFocus
+          [cdkTrapFocusAutoCapture]="true"
+          (keydown)="drawerKey($event)"
+          class="nv-slide-in fixed inset-y-0 end-0 z-40 flex w-[480px] max-w-full flex-col overflow-y-auto border-s border-line bg-surface shadow-2xl"
+        >
+          <header class="sticky top-0 z-10 flex flex-col gap-3 border-b border-line bg-surface px-5 pt-4 pb-4">
+            <div class="flex items-start gap-2">
+              <div class="min-w-0 flex-1">
+                <h2 id="lead-name" class="m-0 truncate text-lg leading-7 font-semibold">{{ c.client.name }}</h2>
+                <div class="text-sm text-ink-muted"><bdi dir="ltr">{{ c.client.phone }}</bdi> · {{ i.t('leads.assignedBy', { ago: i.ago(c.assignedAt) }) }}</div>
+              </div>
+              @if (position(); as pos) {
+                <div class="flex shrink-0 items-center text-xs text-ink-muted" [title]="i.t('leads.keysHint')">
+                  <span class="tabular me-1 whitespace-nowrap">{{ i.t('leads.position', pos) }}</span>
+                  <button type="button" class="grid h-9 w-9 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-ink hover:bg-sunken disabled:cursor-default disabled:opacity-40" [disabled]="pos.n <= 1" [attr.aria-label]="i.t('leads.prevLead')" (click)="step(-1)"><nv-icon name="chevron" [size]="18" class="rotate-180" /></button>
+                  <button type="button" class="grid h-9 w-9 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-ink hover:bg-sunken disabled:cursor-default disabled:opacity-40" [disabled]="pos.n >= pos.total" [attr.aria-label]="i.t('leads.nextLead')" (click)="step(1)"><nv-icon name="chevron" [size]="18" /></button>
+                </div>
+              }
+              <button type="button" class="-me-2 grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ink hover:bg-sunken" [attr.aria-label]="i.t('common.close')" (click)="closeLead()">
+                <nv-icon name="x" />
+              </button>
+            </div>
+            <div class="flex items-center gap-2">
+              <a [href]="tel(c.client.phone)" class="btn btn-primary btn-sm whitespace-nowrap"><nv-icon name="phone" [size]="16" />{{ i.t('leads.call') }}</a>
+              <a [href]="wa(c.client.phone)" target="_blank" rel="noopener noreferrer" class="btn btn-sm whitespace-nowrap bg-[#1f8a4c] text-white hover:opacity-90"><nv-icon name="message" [size]="16" />{{ i.t('leads.whatsapp') }}</a>
+              <button type="button" class="btn btn-secondary btn-sm whitespace-nowrap" (click)="record.set(c)">{{ i.t('leads.record') }}</button>
+              <span class="ms-auto">
+                @if (c.clockDeadline) {
+                  <nv-clock [deadline]="c.clockDeadline" [assignedAt]="c.assignedAt" [bar]="false" />
+                } @else {
+                  <nv-outcome [status]="c.status" />
+                }
+              </span>
+            </div>
+          </header>
+          <div class="flex flex-col gap-4 px-5 py-4">
+            <ng-container [ngTemplateOutlet]="leadBody" [ngTemplateOutletContext]="{ $implicit: c, desktop: true }" />
+            @if (detail.data()?.id === c.id && detail.data()!.otherRequests.length) {
+              <div>
+                <h3 class="m-0 mb-2 text-[13px] font-medium text-ink-muted">{{ i.t('leads.otherRequests') }}</h3>
+                <ul class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+                  @for (o of detail.data()!.otherRequests; track o.id) {
+                    <li class="flex items-center gap-2">
+                      <nv-outcome [status]="o.status" />
+                      <span>{{ o.propertyType ? i.t('types.' + o.propertyType) : i.t('common.request') }}</span>
+                      <span class="text-ink-muted">{{ o.holder?.name }}</span>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+            <p class="m-0 text-xs text-ink-muted">{{ i.t('leads.keysHint') }}</p>
+          </div>
+        </section>
+      }
+      @if (record(); as r) {
+        <nv-record-outcome [lead]="r" (saved)="recorded($event)" (closed)="record.set(null)" />
+      }
+
+      <ng-template #tabInner let-st let-n="n">
+        {{ chipLabel(st) }}<span class="tabular rounded-full px-1.5 py-px text-xs font-semibold" [class]="pillClass(st)">{{ n }}</span>
+      </ng-template>
     }
+
+    <ng-template #filterBody>
+      <label class="field">{{ i.t('leads.lookingFor') }}<nv-select [options]="typeOptions" [ngModel]="view().propertyType" (ngModelChange)="set({ propertyType: $event })" /></label>
+      <label class="field">{{ i.t('common.source') }}<nv-select [options]="sourceOptions" [ngModel]="view().source" (ngModelChange)="set({ source: $event })" /></label>
+      <label class="field">{{ i.t('leads.assignedWhen') }}<nv-select [options]="assignedOptions" [ngModel]="view().assigned" (ngModelChange)="set({ assigned: $event })" /></label>
+      <div class="mt-1 flex justify-between gap-2">
+        <button type="button" class="btn btn-ghost" [disabled]="!activeFilters()" (click)="set({ propertyType: '', source: '', assigned: '' })">{{ i.t('leads.clearFilters') }}</button>
+        <button type="button" class="btn btn-primary" (click)="filtersOpen.set(false)">{{ i.t('leads.showN', { n: listTotal() }) }}</button>
+      </div>
+    </ng-template>
 
     <ng-template #leadBody let-c let-desktop="desktop">
       @if (!desktop) {
         <div class="text-ink-muted"><span dir="ltr">{{ c.client.phone }}</span> · {{ i.t('leads.assignedBy', { ago: i.ago(c.assignedAt) }) }}</div>
       }
-      <dl class="m-0 grid grid-cols-3 gap-x-5 gap-y-3 rounded-lg bg-sunken p-4 max-sm:grid-cols-2">
+      <dl class="m-0 grid gap-x-5 gap-y-3 rounded-lg bg-sunken p-4" [class]="desktop ? 'grid-cols-2' : 'grid-cols-3 max-sm:grid-cols-2'">
         @for (row of info(); track row[0]) {
           <div>
             <dt class="text-[13px] text-ink-muted">{{ row[0] }}</dt>
@@ -342,6 +581,14 @@ export class MyLeadsPage {
   protected readonly showHint = signal(false);
   protected readonly sheet = signal(false);
   protected readonly page = signal(1);
+  /** Laptop: the lead whose Record outcome dialog is open, and the More menu of status tabs. */
+  protected readonly record = signal<LeadSummary | null>(null);
+  protected readonly moreOpen = signal(false);
+  private readonly flash = inject(Flash);
+  private readonly tabsBox = viewChild<ElementRef<HTMLElement>>('tabsBox');
+  private readonly measureBox = viewChild<ElementRef<HTMLElement>>('measure');
+  /** How many status tabs fit on one line; the rest go under More. */
+  private readonly fit = signal(99);
   private confirmTimer?: ReturnType<typeof setTimeout>;
 
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
@@ -386,17 +633,34 @@ export class MyLeadsPage {
     },
     { refreshMs: 30_000 },
   );
-  protected readonly detail = query(() => (this.current() ? ['lead', this.current()!.id] : null), (k) => api.leads.get(String(k[1])));
+  protected readonly detail = query(() => (this.selected() ? ['lead', this.selected()!] : null), (k) => api.leads.get(String(k[1])));
   protected readonly perf = query(() => ['perf', 'me'], () => api.performance.me());
   protected readonly rules = query(() => ['rules'], () => api.settings.rules());
   protected readonly callbacks = query(() => ['leads', 'callbacks'], () => api.leads.list({ view: 'callbacks' }));
 
   protected readonly rows = computed(() => this.leads.data() ?? []);
-  /** The selected lead; on a laptop the first one stands in until another is picked. */
-  protected readonly current = computed(() => {
-    const list = this.rows();
-    const hit = list.find((l) => l.id === this.selected());
-    return hit ?? (this.narrow() ? null : (list[0] ?? null));
+  /** The open lead: from the list, or loaded on its own when a link points to one outside the current list. */
+  protected readonly current = computed<LeadSummary | null>(() => {
+    const id = this.selected();
+    if (!id) return null;
+    const d = this.detail.data();
+    return this.rows().find((l) => l.id === id) ?? (d?.id === id ? d : null);
+  });
+  /** "3 of 11" in the drawer, for ↑ and ↓. */
+  protected readonly position = computed(() => {
+    const n = this.rows().findIndex((l) => l.id === this.selected());
+    return n < 0 ? null : { n: n + 1, total: this.rows().length };
+  });
+  protected readonly shownTabs = computed(() => this.statuses().slice(0, this.fit()));
+  protected readonly moreTabs = computed(() => this.statuses().slice(this.fit()));
+  /** The Filters that are set, as removable chips under the tabs. */
+  protected readonly applied = computed(() => {
+    const v = this.view();
+    const out: Array<{ key: 'propertyType' | 'source' | 'assigned'; label: string }> = [];
+    if (v.propertyType) out.push({ key: 'propertyType', label: this.i.t('types.' + v.propertyType) });
+    if (v.source) out.push({ key: 'source', label: this.i.t('sources.' + v.source) });
+    if (v.assigned) out.push({ key: 'assigned', label: this.i.t('leads.assigned' + v.assigned) });
+    return out;
   });
   private readonly block = computed(() => this.counts.data()?.[this.view().type]);
   /** A search or filter found nothing under this chip: point to the chip that has matches, e.g. Closed. */
@@ -457,6 +721,7 @@ export class MyLeadsPage {
         wasOpen = true;
         return;
       }
+      this.pushed = false;
       if (!wasOpen || !this.leads.data() || this.listScroll == null) return;
       wasOpen = false;
       const y = this.listScroll;
@@ -469,6 +734,19 @@ export class MyLeadsPage {
       };
       requestAnimationFrame(put);
     });
+    // Laptop status tabs: measure again when the labels, counts or width change.
+    afterRenderEffect(() => {
+      this.statuses();
+      this.counts.data();
+      this.measureTabs();
+    });
+    effect((onCleanup) => {
+      const box = this.tabsBox()?.nativeElement;
+      if (!box) return;
+      const ro = new ResizeObserver(() => this.measureTabs());
+      ro.observe(box);
+      onCleanup(() => ro.disconnect());
+    });
     effect(() => {
       const q = this.params();
       const keep: Record<string, string> = {};
@@ -477,6 +755,23 @@ export class MyLeadsPage {
     });
   }
 
+  private measureTabs() {
+    const box = this.tabsBox()?.nativeElement;
+    const m = this.measureBox()?.nativeElement;
+    if (!box || !m) return;
+    const widths = Array.from(m.children, (c) => (c as HTMLElement).offsetWidth);
+    const more = widths.pop() ?? 0;
+    const avail = box.clientWidth;
+    if (widths.reduce((a, b) => a + b, 0) <= avail) {
+      this.fit.set(widths.length);
+      return;
+    }
+    // More shows the selected tab's label when that tab is inside it, so leave room for the widest.
+    let used = Math.max(more, Math.max(...widths) + 18);
+    let k = 0;
+    while (k < widths.length && used + widths[k] <= avail) used += widths[k++];
+    this.fit.set(k);
+  }
   protected typeCount(t: TypeKey) {
     return this.counts.data()?.[t]?.open ?? 0;
   }
@@ -500,6 +795,22 @@ export class MyLeadsPage {
     if (on) return 'border-action bg-action text-action-ink';
     if (!n || st === 'closed') return 'border-line bg-surface text-ink-muted';
     return 'border-line-strong bg-surface text-ink hover:bg-sunken';
+  }
+  protected tabClass(st: StatusKey, on: boolean) {
+    if (on) return st === 'needs' ? 'border-urgent text-urgent' : 'border-action text-ink';
+    return 'border-transparent text-ink-muted hover:text-ink';
+  }
+  protected pillClass(st: StatusKey) {
+    if (st === 'needs') return 'bg-urgent text-urgent-ink';
+    if (this.view().status === st) return 'bg-action-soft text-action';
+    return 'bg-sunken text-ink-muted';
+  }
+  /** The Next column: when to call back (the status beside it already says Call back). */
+  protected next(l: LeadSummary) {
+    return l.status === 'CALL_BACK' && l.callbackAt ? this.i.dt(l.callbackAt) : null;
+  }
+  protected removeFilter(key: 'propertyType' | 'source' | 'assigned') {
+    this.set({ [key]: '' });
   }
   /** Type · rooms, and the project too on a laptop. The budget sits beside it and is never cut off. */
   protected want(l: LeadSummary) {
@@ -540,9 +851,45 @@ export class MyLeadsPage {
   /** On a phone the lead gets its own screen, and Back returns to the same list. */
   /** Where the phone list was scrolled to when a lead opened, so Back lands on the same spot. */
   private listScroll: number | null = null;
+  /** True when opening the laptop drawer added a history entry, so closing it can go Back. */
+  private pushed = false;
   protected open(id: string) {
     if (this.narrow()) this.listScroll = window.scrollY;
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { lead: id }, queryParamsHandling: 'merge', replaceUrl: !this.narrow() });
+    const replace = !this.narrow() && !!this.selected();
+    if (!this.narrow() && !replace) this.pushed = true;
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { lead: id }, queryParamsHandling: 'merge', replaceUrl: replace });
+  }
+  /** Laptop drawer: close it (Back, when opening it added a history entry). */
+  protected closeLead() {
+    if (this.pushed) window.history.back();
+    else void this.router.navigate([], { relativeTo: this.route, queryParams: { lead: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    this.pushed = false;
+  }
+  /** ↑ / ↓ (or K / J) walk the list without closing the drawer. */
+  protected step(d: 1 | -1) {
+    const list = this.rows();
+    const at = list.findIndex((l) => l.id === this.selected());
+    const to = list[at + d];
+    if (at < 0 || !to) return;
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { lead: to.id }, queryParamsHandling: 'merge', replaceUrl: true });
+    document.querySelector(`[data-lead="${to.id}"]`)?.scrollIntoView({ block: 'nearest' });
+  }
+  protected drawerKey(e: KeyboardEvent) {
+    if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      this.closeLead();
+    } else if (e.key === 'ArrowDown' || e.key === 'j') {
+      e.preventDefault();
+      this.step(1);
+    } else if (e.key === 'ArrowUp' || e.key === 'k') {
+      e.preventDefault();
+      this.step(-1);
+    }
+  }
+  protected recorded(text: string) {
+    this.record.set(null);
+    this.flash.show(text);
   }
   protected back() {
     this.sheet.set(false);
@@ -559,7 +906,6 @@ export class MyLeadsPage {
     clearTimeout(this.confirmTimer);
     this.confirmTimer = setTimeout(() => this.confirmation.set(null), 8000);
   }
-  protected max1 = (n: number) => Math.max(1, n);
   protected tel = (phone: string) => `tel:${phone.replace(/\s/g, '')}`;
   protected wa = (phone: string) => `https://wa.me/${normalizePhone(phone)}`;
 }
