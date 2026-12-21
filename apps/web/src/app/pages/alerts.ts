@@ -1,9 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { NotificationItem } from '@nova/shared';
 import { api, query } from '../core/api';
 import { I18n } from '../core/i18n';
 import { notificationText } from '../core/live';
+import { NotificationsStore } from '../core/notifications';
+import { Icon } from '../ui/icons';
+import { BidiText } from '../ui/ltr';
+import { notificationLook } from '../ui/notifications-menu';
 import { Session } from '../core/session';
 import { MoveLead } from '../ui/move-lead';
 import { Empty, PageHeader } from '../ui/ui';
@@ -12,12 +16,18 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, MoveLead, PageHeader],
+  imports: [RouterLink, BidiText, Empty, Icon, MoveLead, PageHeader],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('alerts.title')" [subtitle]="i.t('alerts.subtitle')">
-      <button type="button" class="btn btn-secondary" (click)="markAll()">{{ i.t('alerts.markAll') }}</button>
+      @if (store.unread()) {
+        <button type="button" class="btn btn-secondary" (click)="markAll()">{{ i.t('alerts.markAll') }}</button>
+      }
     </nv-page-header>
+    @if (store.failed()) {
+      <p role="alert" class="m-0 rounded-lg bg-urgent-soft px-4 py-2 text-[13px] text-urgent">{{ i.t('notif.failed') }}</p>
+    }
+    <div class="flex flex-wrap items-center gap-2">
     <div role="tablist" class="flex flex-wrap gap-2">
       @for (f of filters; track f) {
         <button
@@ -32,21 +42,32 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
         </button>
       }
     </div>
+      <label class="ms-auto flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" class="h-4 w-4 accent-[var(--action)]" [checked]="unreadOnly()" (change)="unreadOnly.set(!unreadOnly())" />
+        {{ i.t('alerts.unreadOnly') }}
+      </label>
+    </div>
     <section class="panel overflow-hidden">
       @if (!q.data()) {
         <nv-empty>{{ i.t('common.loading') }}</nv-empty>
       } @else if (!items().length) {
-        <nv-empty>{{ i.t('alerts.empty') }}</nv-empty>
+        <nv-empty>{{ unreadOnly() ? i.t('alerts.noUnread') : i.t('alerts.empty') }}</nv-empty>
       } @else {
         <ul class="m-0 list-none p-0">
           @for (n of items(); track n.id) {
             @let text = words(n);
-            <li class="border-b border-line last:border-b-0" [class]="!n.readAt ? 'bg-action-soft/40' : ''">
+            @let look = lookOf(n);
+            <li class="border-b border-line last:border-b-0" [class]="!n.readAt ? 'bg-action-soft/45' : ''">
               <div class="flex flex-wrap items-start gap-3 px-5 py-3">
-                <span aria-hidden="true" class="mt-2 h-2 w-2 shrink-0 rounded-full" [class]="n.type === 'CLOCK_EXPIRED' ? 'bg-urgent' : n.readAt ? 'bg-transparent' : 'bg-action'"></span>
+                <span aria-hidden="true" class="grid h-9 w-9 shrink-0 place-items-center rounded-full" [class]="look.tint"><nv-icon [name]="look.icon" [size]="18" /></span>
                 <div class="min-w-0 flex-1">
-                  <div class="font-semibold" [class.text-urgent]="n.type === 'CLOCK_EXPIRED'">{{ text.title }}</div>
-                  <div class="text-[13px] text-ink-muted">{{ text.body }}</div>
+                  @if (!n.readAt) { <span class="sr-only">{{ i.t('notif.unread') }}, </span> }
+                  <div class="font-semibold" [class.text-urgent]="n.type === 'CLOCK_EXPIRED'">
+                    <nv-bidi [text]="text.title" />
+                  </div>
+                  <div class="text-[13px] text-ink-muted">
+                    <nv-bidi [text]="text.body" />
+                  </div>
                   <div class="text-xs text-ink-muted">{{ i.t('alerts.types.' + n.type) }} · {{ i.ago(n.createdAt) }}</div>
                 </div>
                 @if (n.leadId && s.leadLink(n.leadId); as link) {
@@ -58,6 +79,9 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
                       <button type="button" class="btn btn-move" (click)="toggle(n)">{{ i.t('common.moveLead') }}</button>
                     }
                   </div>
+                }
+                @if (!n.readAt) {
+                  <span aria-hidden="true" class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-action"></span>
                 }
               </div>
               @if (open() === n.id && n.leadId) {
@@ -72,25 +96,33 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
     </section>
   `,
 })
-export class AlertsPage {
+export class AlertsPage implements OnInit {
   protected readonly i = inject(I18n);
   protected readonly s = inject(Session);
   protected readonly filters = FILTERS;
   protected readonly filter = signal<(typeof FILTERS)[number]>('ALL');
   protected readonly open = signal<string | null>(null);
-  protected readonly q = query(() => ['notifications', 'list'], () => api.notifications.list({ limit: 100 }));
+  protected readonly store = inject(NotificationsStore);
+  protected readonly unreadOnly = signal(false);
+  protected readonly q = query(() => ['notifications', 'list', this.unreadOnly()], () => api.notifications.list({ limit: 100, unread: this.unreadOnly() || undefined }));
   protected readonly items = computed(() => (this.q.data()?.items ?? []).filter((n) => this.filter() === 'ALL' || n.type === this.filter()));
+  protected lookOf = notificationLook;
+
+  /** Opening the page counts as seeing, like opening the bell. */
+  ngOnInit() {
+    void this.store.markSeen();
+  }
   protected readonly canMove = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
-  protected words = (n: NotificationItem) => notificationText(this.i, n);
+  protected words = (n: NotificationItem) => notificationText(this.i, n, this.s.me()?.id);
 
   async markRead(n: NotificationItem) {
     if (!n.readAt) {
-      await api.notifications.read([n.id]);
+      await this.store.markRead([n.id]);
       await this.q.reload();
     }
   }
   async markAll() {
-    await api.notifications.read('all');
+    await this.store.markRead('all');
     await this.q.reload();
   }
   toggle(n: NotificationItem) {

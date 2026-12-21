@@ -3,6 +3,7 @@ import type { NotificationItem } from '@nova/shared';
 import { io, type Socket } from 'socket.io-client';
 import { api, QueryRegistry } from './api';
 import { I18n } from './i18n';
+import { NotificationsStore } from './notifications';
 
 /** How far back an unread action alert still pops up when someone opens the app. */
 const CATCH_UP_MS = 24 * 60 * 60 * 1000;
@@ -19,6 +20,7 @@ const SETTLE_MS = 1500;
 export class Live {
   private registry = inject(QueryRegistry);
   private sound = inject(AlertSound);
+  private store = inject(NotificationsStore);
   private sock: Socket | null = null;
   readonly toasts = signal<NotificationItem[]>([]);
   /** Urgent alerts not acknowledged yet, newest first. The popup shows these. */
@@ -45,7 +47,14 @@ export class Live {
       };
     }
     this.sock = io({ path: '/api/socket.io', addTrailingSlash: false, withCredentials: true });
+    // The bell's counts: loaded once here, then kept up by events. No polling.
+    void this.store.load();
+    this.sock.io.on('reconnect', () => void this.store.load());
+    document.addEventListener('visibilitychange', this.onVisible);
+    window.addEventListener('online', this.onOnline);
+    this.sock.on('notifications:state', (st: { companyId: string; unread: number; unseen: number }) => this.store.synced(st));
     this.sock.on('notification', (n: NotificationItem) => {
+      this.store.arrived(n);
       this.registry.invalidate('notifications', 'leads', 'counts', 'lead', 'dashboard', 'perf');
       // The lead went to someone else: its waiting alerts are no longer this person's to act on.
       if (n.type === 'LEAD_MOVED' && n.leadId) this.dropLead(n.leadId);
@@ -127,7 +136,15 @@ export class Live {
     this.toasts.update((xs) => xs.filter((x) => x.id !== id));
   }
 
+  private readonly onOnline = () => void this.store.load();
+  private readonly onVisible = () => {
+    if (document.visibilityState === 'visible') void this.store.load();
+  };
+
   disconnect() {
+    document.removeEventListener('visibilitychange', this.onVisible);
+    window.removeEventListener('online', this.onOnline);
+    this.store.clear();
     this.sock?.disconnect();
     this.sock = null;
     this.channel?.close();
@@ -223,9 +240,11 @@ export class AlertSound {
 }
 
 /** Words an alert in the reader's language from its data. Falls back to the stored English text. */
-export function notificationText(i: I18n, n: NotificationItem): { title: string; body: string } {
-  const pair = i.raw<string[]>(`alerts.text.${n.type}`);
+export function notificationText(i: I18n, n: NotificationItem, meId?: string | null): { title: string; body: string } {
   const d = n.data as Record<string, string | number | null | undefined>;
+  // The reader is the one holding the lead: "is with you", not their own name.
+  const mine = !!meId && d.holderUserId === meId && n.type === 'CLOCK_EXPIRED';
+  const pair = i.raw<string[]>(mine ? 'alerts.text.CLOCK_EXPIRED_MINE' : `alerts.text.${n.type}`);
   if (!pair || !d.client) return { title: n.title, body: n.body };
   const vars: Record<string, string | number> = {
     client: String(d.client),

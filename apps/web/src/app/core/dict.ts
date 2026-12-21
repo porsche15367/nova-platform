@@ -14,7 +14,7 @@ export const en = {
   nav: {
     myLeads: 'My leads', callbacks: 'Callbacks', myDeals: 'My deals', myPerformance: 'My performance',
     intake: 'Leads intake', allLeads: 'All leads', team: 'Team dashboard', unit: 'Sales unit', insights: 'Company insights',
-    group: 'Group overview', inventory: 'Inventory', alerts: 'Alerts', deals: 'Deals and Finance', rules: 'Rules and targets', admin: 'People and teams',
+    group: 'Group overview', inventory: 'Inventory', alerts: 'Notifications', deals: 'Deals and Finance', rules: 'Rules and targets', admin: 'People and teams',
   },
   login: {
     title: 'Sign in to Nova', email: 'Work email', password: 'Password', submit: 'Sign in', wrong: 'Wrong email or password',
@@ -108,11 +108,17 @@ export const en = {
     moveTitle: 'Move this lead', moveTo: 'Move to', moved: 'Lead moved. The new owner’s clock started, and the move is in the history.',
     recycleTitle: 'Recycle to another salesman',
   },
+  notif: {
+    title: 'Notifications', bellNew: 'Notifications, {n} new', markAll: 'Mark all as read', seeAll: 'See all notifications',
+    caughtUp: 'You’re all caught up', unread: 'Unread', arrived: 'New notification: {title}',
+    failed: 'Couldn’t update your notifications. Check your connection and try again.',
+  },
   alerts: {
-    title: 'Alerts', subtitle: 'Leads that sat with someone past the clock, and other things that need you.', markAll: 'Mark all read',
-    empty: 'No alerts.', text: {
+    title: 'Notifications', subtitle: 'Leads that sat with someone past the clock, and other things that need you.', markAll: 'Mark all as read',
+    empty: 'You’re all caught up.', unreadOnly: 'Unread only', noUnread: 'Nothing unread.', text: {
       LEAD_ASSIGNED: ['New lead for you', '{client}, {request}'],
       CLOCK_EXPIRED: ['No action in {n} min: {client}', '{request} is with {holder}{team}{sm}.'],
+      CLOCK_EXPIRED_MINE: ['No action in {n} min: {client}', '{request} is with you. Act now before it moves.'],
       AUTO_SWITCHED: ['Lead moved automatically', '{client}, {request}: no action in time, now with {to}.'],
       LEAD_MOVED: ['Lead moved', '{client}, {request} was moved to someone else.'],
       CALLBACK_DUE: ['Callback due now', '{client}, {request}'],
@@ -183,7 +189,7 @@ export const en = {
   },
   urgent: {
     titleOne: 'A lead needs you now', titleTwo: '2 leads need you now', titleMany: '{n} leads need you now', titleLots: '{n} leads need you now',
-    subtitle: 'Act on these before they move on. They stay in Alerts too.', gotIt: 'Got it',
+    subtitle: 'Act on these before they move on. They stay in Notifications too.', gotIt: 'Got it',
     later: 'Not now? Close this and they come back in 5 minutes.',
   },
   menu: {
@@ -240,7 +246,7 @@ export const ar: Dict = {
   nav: {
     myLeads: 'عملائي', callbacks: 'المكالمات المؤجلة', myDeals: 'صفقاتي', myPerformance: 'أدائي',
     intake: 'استقبال العملاء', allLeads: 'كل العملاء', team: 'لوحة الفريق', unit: 'وحدة المبيعات', insights: 'مؤشرات الشركة',
-    group: 'نظرة على المجموعة', inventory: 'المخزون', alerts: 'التنبيهات', deals: 'الصفقات والمالية', rules: 'القواعد والأهداف', admin: 'الأفراد والفرق',
+    group: 'نظرة على المجموعة', inventory: 'المخزون', alerts: 'الإشعارات', deals: 'الصفقات والمالية', rules: 'القواعد والأهداف', admin: 'الأفراد والفرق',
   },
   login: {
     title: 'تسجيل الدخول إلى نوفا', email: 'البريد الإلكتروني للعمل', password: 'كلمة المرور', submit: 'دخول',
@@ -334,11 +340,17 @@ export const ar: Dict = {
     moveTitle: 'نقل هذا العميل', moveTo: 'انقل إلى', moved: 'تم النقل. بدأ مؤقت صاحب العميل الجديد، والنقل مسجل في السجل.',
     recycleTitle: 'إعادة التوزيع على مندوب آخر',
   },
+  notif: {
+    title: 'الإشعارات', bellNew: 'الإشعارات، {n} جديدة', markAll: 'تعليم الكل كمقروء', seeAll: 'عرض كل الإشعارات',
+    caughtUp: 'لا جديد، أنت متابع لكل شيء', unread: 'غير مقروء', arrived: 'إشعار جديد: {title}',
+    failed: 'تعذّر تحديث الإشعارات. تحقق من الاتصال وحاول مرة أخرى.',
+  },
   alerts: {
-    title: 'التنبيهات', subtitle: 'عملاء بقوا مع أحد بعد انتهاء المؤقت، وأمور أخرى تحتاجك.', markAll: 'تعليم الكل كمقروء',
-    empty: 'لا توجد تنبيهات.', text: {
+    title: 'الإشعارات', subtitle: 'عملاء بقوا مع أحد بعد انتهاء المؤقت، وأمور أخرى تحتاجك.', markAll: 'تعليم الكل كمقروء',
+    empty: 'لا جديد، أنت متابع لكل شيء.', unreadOnly: 'غير المقروءة فقط', noUnread: 'لا يوجد شيء غير مقروء.', text: {
       LEAD_ASSIGNED: ['عميل جديد لك', '{client}، {request}'],
       CLOCK_EXPIRED: ['لا إجراء خلال {n} دقيقة: {client}', '{request} مع {holder}{team}{sm}.'],
+      CLOCK_EXPIRED_MINE: ['لا إجراء خلال {n} دقيقة: {client}', '{request} معك. تصرّف الآن قبل أن ينتقل.'],
       AUTO_SWITCHED: ['نُقل العميل تلقائيًا', '{client}، {request}: لا إجراء في الوقت، الآن مع {to}.'],
       LEAD_MOVED: ['نُقل العميل', 'نُقل {client}، {request} إلى شخص آخر.'],
       CALLBACK_DUE: ['موعد المعاودة الآن', '{client}، {request}'],
@@ -409,7 +421,7 @@ export const ar: Dict = {
   },
   urgent: {
     titleOne: 'عميل يحتاجك الآن', titleTwo: 'عميلان يحتاجانك الآن', titleMany: '{n} عملاء يحتاجونك الآن', titleLots: '{n} عميلًا يحتاجونك الآن',
-    subtitle: 'تصرّف فيها قبل أن تنتقل. ستبقى في التنبيهات أيضًا.', gotIt: 'تم',
+    subtitle: 'تصرّف فيها قبل أن تنتقل. ستبقى في الإشعارات أيضًا.', gotIt: 'تم',
     later: 'ليس الآن؟ أغلق هذه النافذة وستعود بعد ٥ دقائق.',
   },
   menu: {

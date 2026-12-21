@@ -29,7 +29,8 @@ export const appRoutes: Routes = [
       { path: 'profile', loadComponent: () => import('./pages/profile').then((m) => m.ProfilePage) },
       { path: 'profile/password', loadComponent: () => import('./pages/profile').then((m) => m.PasswordPage) },
       { path: 'people/:id', loadComponent: () => import('./pages/profile').then((m) => m.ProfilePage) },
-      { path: 'alerts', loadComponent: () => import('./pages/alerts').then((m) => m.AlertsPage) },
+      { path: 'notifications', loadComponent: () => import('./pages/alerts').then((m) => m.AlertsPage) },
+      { path: 'alerts', redirectTo: 'notifications' },
       { path: 'rules', canActivate: [sales, roles('CEO', 'GM')], loadComponent: () => import('./pages/rules').then((m) => m.RulesPage) },
       {
         path: 'admin',

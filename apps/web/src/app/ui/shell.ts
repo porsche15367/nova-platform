@@ -10,6 +10,9 @@ import { api, query } from '../core/api';
 import { I18n } from '../core/i18n';
 import { AlertSound, Live, notificationText } from '../core/live';
 import { UrgentAlerts } from './urgent';
+import { NotificationsMenu } from './notifications-menu';
+import { FlashHost } from './flash';
+import { NotificationsStore } from '../core/notifications';
 import { switchLocale, switchTheme } from '../core/prefs';
 import { Session, type AnyRole } from '../core/session';
 import { Icon, Logo, type IconName } from './icons';
@@ -39,7 +42,7 @@ const NAV: NavItem[] = [
   { href: '/all-leads', module: 'brokerage', label: 'nav.allLeads', icon: 'list', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN'] },
   { href: '/inventory', module: 'brokerage', label: 'nav.inventory', icon: 'home', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'ADMIN'] },
   { href: '/deals', module: 'brokerage', label: 'nav.deals', icon: 'wallet', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE'] },
-  { href: '/alerts', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'ADMIN'], badge: 'alerts' },
+  { href: '/notifications', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'ADMIN'], badge: 'alerts' },
   { href: '/rules', module: 'brokerage', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
   { href: '/admin', label: 'nav.admin', icon: 'org', roles: ['CEO', 'GM', 'ADMIN'] },
 ];
@@ -74,13 +77,13 @@ export class Toasts {
   protected readonly live = inject(Live);
   protected readonly s = inject(Session);
   protected readonly manager = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
-  protected words = (n: Parameters<typeof notificationText>[1]) => notificationText(this.i, n);
+  protected words = (n: Parameters<typeof notificationText>[1]) => notificationText(this.i, n, this.s.me()?.id);
 }
 
 @Component({
   selector: 'nv-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, Icon, Logo, Select, Toasts, UrgentAlerts],
+  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, Icon, Logo, Select, Toasts, UrgentAlerts, NotificationsMenu, FlashHost],
   host: { '(document:keydown.escape)': 'closeDrawer()' },
   template: `
     <!-- Logo, company and the main menu: the side menu on a laptop, the drawer on a phone. -->
@@ -192,16 +195,7 @@ export class Toasts {
           </button>
         </div>
         <ng-template #bell>
-          <a
-            routerLink="/alerts"
-            [attr.aria-label]="i.t('common.notifications') + ', ' + i.t('common.unread', { n: unread() })"
-            class="relative grid h-10 w-10 place-items-center rounded-lg border border-line-strong bg-surface text-ink max-lg:h-11 max-lg:w-11 max-lg:border-0 max-lg:bg-transparent"
-          >
-            <nv-icon name="bell" />
-            @if (unread()) {
-              <span class="absolute -end-1.5 -top-1.5 min-w-5 rounded-full bg-urgent px-1 text-center text-xs leading-5 font-semibold text-urgent-ink max-lg:end-0 max-lg:top-0">{{ unread() }}</span>
-            }
-          </a>
+          <nv-notifications-menu />
         </ng-template>
         <ng-template #userMenu>
           <div cdkMenu class="nv-menu flex w-60 flex-col rounded-[12px] border border-line bg-surface p-1.5 shadow-lg">
@@ -221,6 +215,7 @@ export class Toasts {
         </main>
         <nv-toasts />
         <nv-urgent />
+        <nv-flash />
       </div>
     </div>
 
@@ -260,7 +255,7 @@ export class Shell implements OnInit, OnDestroy {
   private readonly live = inject(Live);
   protected readonly sound = inject(AlertSound);
   private readonly confirm = inject(Confirm);
-  protected readonly notes = query(() => ['notifications', 'count'], () => api.notifications.list({ limit: 1 }), { refreshMs: 60_000 });
+  private readonly store = inject(NotificationsStore);
   protected readonly counts = query(() => (this.s.has('SALESMAN') ? ['counts'] : null), () => api.leads.counts());
   protected readonly companies = query(() => ['companies'], () => api.org.companies());
   protected readonly companyOptions = computed<SelectOption[]>(() =>
@@ -269,7 +264,7 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly items = computed(() =>
     NAV.filter((n) => n.roles.some((r) => this.s.roles().has(r)) && (!n.module || this.s.modules().has(n.module))),
   );
-  protected readonly unread = computed(() => this.notes.data()?.unread ?? 0);
+  protected readonly unread = this.store.unread;
   protected readonly needsAction = computed(() => this.counts.data()?.needsAction ?? 0);
   /** The dot on the menu button: something urgent is waiting inside. */
   protected readonly attention = computed(() => this.unread() > 0 || this.needsAction() > 0);

@@ -19,6 +19,7 @@ import type {
   Me,
   NewPersonInput,
   NotificationItem,
+  NotificationState,
   OrgTree,
   OrgUnitItem,
   OrgUnitKind,
@@ -150,8 +151,10 @@ export function createApiClient(opts: ClientOptions) {
     },
     notifications: {
       list: (q: { unread?: boolean; urgent?: boolean; limit?: number } = {}) =>
-        call<{ items: NotificationItem[]; unread: number }>('GET', '/notifications', undefined, q),
-      read: (ids: string[] | 'all') => call('POST', '/notifications/read', { ids }),
+        call<{ items: NotificationItem[] } & NotificationState>('GET', '/notifications', undefined, q),
+      read: (ids: string[] | 'all') => call<{ ok: true } & NotificationState>('POST', '/notifications/read', { ids }),
+      /** The bell or the page was opened. */
+      seen: () => call<{ ok: true } & NotificationState>('POST', '/notifications/seen'),
     },
     inventory: {
       developers: () => call<DeveloperItem[]>('GET', '/inventory/developers'),

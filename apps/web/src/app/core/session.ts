@@ -58,7 +58,7 @@ export function homeOf(s: Session): string {
   if (s.modules().has('brokerage')) return homeFor(role);
   if (role === 'CEO') return '/group';
   if (role === 'GM' || role === 'ADMIN') return '/admin';
-  return '/alerts';
+  return '/notifications';
 }
 
 /** Where each role lands after signing in. */
