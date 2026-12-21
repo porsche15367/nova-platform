@@ -50,7 +50,7 @@ import { businessDay, minutesFromNow } from '../common/time';
 import { env } from '../config/env';
 import { AccessService } from './access.service';
 import { AssignmentService, type AssignResult } from './assignment.service';
-import { keyset, STRUCTURE_MAX, type Key } from '../common/page';
+import { keyset, STRUCTURE_MAX, warnIfCapped, type Key } from '../common/page';
 import { selectLeadPage, selectLeadSummaries } from './lead-query';
 
 /** Sort keys for lead lists. Every order ends with the id, so pages never overlap. */
@@ -416,7 +416,10 @@ export class LeadsService {
         rows.push(...(await this.org.membersOf(a.companyId, [teamId], ['SALESMAN'])));
       }
     }
-    rows = rows.filter((r, i) => r.userId !== lead.holderUserId && rows.findIndex((x) => x.userId === r.userId) === i).slice(0, STRUCTURE_MAX);
+    rows = warnIfCapped(
+      rows.filter((r, i) => r.userId !== lead.holderUserId && rows.findIndex((x) => x.userId === r.userId) === i).slice(0, STRUCTURE_MAX),
+      'move targets',
+    );
     const unitIds = [...new Set(rows.map((r) => r.orgUnitId))];
     const unitNames = unitIds.length
       ? new Map(

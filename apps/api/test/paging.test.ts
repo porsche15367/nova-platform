@@ -185,3 +185,39 @@ describe('server counts and lookups that replace client-side totals', () => {
     expect(one[0].userId).toBe(U('youssef'));
   });
 });
+
+describe('long text keys and capped pickers', () => {
+  it('pages past a developer whose name is far longer than 64 characters', async () => {
+    const ops = await as('ops');
+    const long = 'Developer with a very long registered name, past the old 64 character cap'; // with the prefix: about 95 characters
+    // Sorted by name the long one comes second, so it is the last row of the first page of 2 and its name is the cursor.
+    for (const name of ['AAA paging one', 'AAA paging two', `AAA paging three ${long}`, 'AAA paging zz four']) {
+      await ops.post('/api/inventory/developers').send({ name }).expect(201);
+    }
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    for (let n = 0; n < 20; n++) {
+      const r = await ops.get('/api/inventory/developers').query({ q: 'AAA paging', limit: '2', ...(cursor ? { cursor } : {}) }).expect(200);
+      ids.push(...r.body.items.map((d: { id: string }) => d.id));
+      cursor = r.body.nextCursor ?? undefined;
+      if (!cursor) break;
+    }
+    expect(ids).toHaveLength(4);
+    expect(new Set(ids).size).toBe(4);
+  });
+
+  it('counts the units a deal picker can show, with the same search', async () => {
+    const ops = await as('ops');
+    const all = (await ops.get('/api/inventory/properties/count').expect(200)).body.total as number;
+    const page = (await ops.get('/api/inventory/properties').query({ limit: '100' }).expect(200)).body.items as unknown[];
+    expect(all).toBeGreaterThanOrEqual(page.length);
+    const none = (await ops.get('/api/inventory/properties/count').query({ q: 'no-such-unit-zzz' }).expect(200)).body.total;
+    expect(none).toBe(0);
+    await ops.get('/api/inventory/properties/count').query({ forLead: 'not-a-uuid' }).expect(400);
+  });
+
+  it('caps "newer" deals at 100', async () => {
+    const r = (await (await as('finance')).get('/api/deals').query({ asOf: '2000-01-01T00:00:00.000Z' }).expect(200)).body;
+    expect(r.newer).toBeLessThanOrEqual(100);
+  });
+});

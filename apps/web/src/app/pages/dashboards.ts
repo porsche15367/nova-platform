@@ -228,7 +228,7 @@ function dealPages(scope: 'mine' | 'all') {
     <section class="panel overflow-hidden">  @let d = p.q.data();
   @if (d?.newer) {
     <div class="flex justify-center border-b border-line p-2">
-      <button type="button" class="btn btn-secondary btn-sm" (click)="p.refresh()">{{ i.t('paging.newer', { n: d!.newer }) }}</button>
+      <button type="button" class="btn btn-secondary btn-sm" (click)="p.refresh()">{{ i.t('paging.newer', { n: d!.newer >= 100 ? '99+' : d!.newer }) }}</button>
     </div>
   }
   @if (p.tooFar()) {
@@ -257,7 +257,7 @@ export class MyDealsPage {
         @let d = p.q.data();
   @if (d?.newer) {
     <div class="flex justify-center border-b border-line p-2">
-      <button type="button" class="btn btn-secondary btn-sm" (click)="p.refresh()">{{ i.t('paging.newer', { n: d!.newer }) }}</button>
+      <button type="button" class="btn btn-secondary btn-sm" (click)="p.refresh()">{{ i.t('paging.newer', { n: d!.newer >= 100 ? '99+' : d!.newer }) }}</button>
     </div>
   }
   @if (p.tooFar()) {

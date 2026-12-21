@@ -8,14 +8,14 @@ import type { Actor } from '../auth/actor';
 import { OrgService } from './org.service';
 
 const companySchema = z.object({
-  name: z.string().min(2),
+  name: z.string().min(2).max(120),
   slug: z.string().regex(/^[a-z0-9-]{2,40}$/),
   sectorId: z.string().uuid().nullish(),
   modules: z.array(z.string()).optional(),
 });
 const unitSchema = z.object({ parentId: z.string().uuid(), kind: z.enum(ORG_UNIT_KINDS), name: z.string().min(1) });
 const userSchema = z.object({
-  name: z.string().min(2),
+  name: z.string().min(2).max(120),
   email: z.string().email(),
   phone: z.string().nullish(),
   password: z.string().min(10, 'At least 10 characters'),
@@ -25,7 +25,7 @@ const userSchema = z.object({
   companyId: z.string().uuid().optional(),
 });
 const updateUserSchema = z.object({
-  name: z.string().min(2).optional(),
+  name: z.string().min(2).max(120).optional(),
   email: z.string().email().optional(),
   phone: z.string().nullish(),
 });

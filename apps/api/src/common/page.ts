@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import { and, isNull, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Page } from '@nova/shared';
@@ -9,11 +9,21 @@ export const PAGE_DEFAULT = 50;
 export const PAGE_MAX = 100;
 /** Lists bounded by the org's shape (units, placements, move targets, personal targets) are not paged, only capped. */
 export const STRUCTURE_MAX = 2000;
+/** Longest cursor accepted. Text keys (names, unit codes) travel inside it, each up to CURSOR_VALUE_MAX. */
+export const CURSOR_MAX = 2048;
+const CURSOR_VALUE_MAX = 512;
+
+const log = new Logger('Paging');
+/** A capped structure list that reached the cap was cut: say so in the logs rather than truncate silently. */
+export function warnIfCapped<T>(rows: T[], what: string, cap = STRUCTURE_MAX): T[] {
+  if (rows.length >= cap) log.warn(`${what}: reached the ${cap} row cap, the list is cut`);
+  return rows;
+}
 
 /** `limit` and `cursor` for a list endpoint's query schema. */
 export const pageQuery = {
   limit: z.coerce.number().int().min(1).max(PAGE_MAX).optional(),
-  cursor: z.string().max(1024).optional(),
+  cursor: z.string().max(CURSOR_MAX).optional(),
 };
 
 /**
@@ -52,6 +62,13 @@ export function keysetValues(row: Record<string, unknown>, n: number): CursorVal
  */
 export function keysetAfter(keys: Key[], values: CursorValue[]): SQL | undefined {
   const typed = (k: Key, v: string) => sql`${v}::${sql.raw(k.cast)}`;
+  // Every key NOT NULL and in one direction: a row comparison, which Postgres turns into an index range,
+  // so a deep page reads only its own rows. Mixed directions or nullable keys need the OR chain below.
+  if (keys.every((k) => !k.nullable && k.dir === keys[0].dir) && values.every((v) => v !== null)) {
+    const cols = sql.join(keys.map((k) => sql`${k.col}`), sql`, `);
+    const vals = sql.join(keys.map((k, i) => typed(k, values[i] as string)), sql`, `);
+    return keys[0].dir === 'asc' ? sql`(${cols}) > (${vals})` : sql`(${cols}) < (${vals})`;
+  }
   const same = (k: Key, v: CursorValue) => (v === null ? isNull(k.col) : sql`${k.col} = ${typed(k, v)}`);
   const after = (k: Key, v: CursorValue): SQL | undefined => {
     if (v === null) return undefined; // nothing sorts after NULL within this key
@@ -77,7 +94,7 @@ export function filterHash(filters: Record<string, unknown>): string {
   return createHash('sha256').update(JSON.stringify(clean)).digest('base64url').slice(0, 12);
 }
 
-const cursorSchema = z.object({ v: z.array(z.string().max(64).nullable()).min(1).max(8), f: z.string().max(16) }).strict();
+const cursorSchema = z.object({ v: z.array(z.string().max(CURSOR_VALUE_MAX).nullable()).min(1).max(8), f: z.string().max(16) }).strict();
 
 function invalid(): never {
   throw new BadRequestException({ code: 'INVALID_CURSOR', message: 'This list moved on. Reload it from the top.' });
@@ -89,7 +106,7 @@ export function encodeCursor(values: CursorValue[], hash: string): string {
 
 /** Strict decode: any malformed, oversized or foreign cursor is a 400 INVALID_CURSOR, never a 500. */
 export function decodeCursor(cursor: string, hash: string, n: number): CursorValue[] {
-  if (cursor.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(cursor)) invalid();
+  if (cursor.length > CURSOR_MAX || !/^[A-Za-z0-9_-]+$/.test(cursor)) invalid();
   let parsed: unknown;
   try {
     parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));

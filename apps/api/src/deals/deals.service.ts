@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, inArray, lte, ne, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lte, ne, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { DealItem, DealPage, FinanceStatus } from '@nova/shared';
 import { PAGE_DEFAULT, PAGE_MAX } from '../common/page';
@@ -12,6 +12,8 @@ import { AccessService } from '../leads/access.service';
 
 const team = alias(orgUnits, 'team');
 /** Offset paging gets slower the further it goes: beyond this, ask for a filter. */
+/** "N new deals" counts up to this many; the app shows 99+ at the cap. */
+const NEWER_CAP = 100;
 const DEAL_OFFSET_MAX = 10_000;
 
 @Injectable()
@@ -76,13 +78,19 @@ export class DealsService {
           .orderBy(leadEvents.id)
       : [];
     const released = new Map(releases.map((x) => [x.dealId, { by: x.by ?? '', at: x.at.toISOString(), reason: x.reason ?? '' }]));
-    const [counts] = await this.db
-      .select({
-        total: f.withTotal ? sql<number>`(count(*) filter (where ${deals.createdAt} <= ${asOf}))::int` : sql<number>`null::int`,
-        newer: sql<number>`(count(*) filter (where ${deals.createdAt} > ${asOf}))::int`,
-      })
+    // "N new" only needs to know up to 100 (shown as 99+), so it reads at most 100 index entries after asOf.
+    const newerRows = this.db
+      .select({ one: sql`1` })
       .from(deals)
-      .where(and(...scope));
+      .where(and(...scope, gt(deals.createdAt, asOf)))
+      .limit(NEWER_CAP)
+      .as('newer');
+    const [nw] = await this.db.select({ n: sql<number>`count(*)::int` }).from(newerRows);
+    // The total is a full count of the frozen set, so it runs only when asked (once per filter change).
+    const [tot] = f.withTotal
+      ? await this.db.select({ n: sql<number>`count(*)::int` }).from(deals).where(and(...conds))
+      : [null];
+    const counts = { total: tot?.n ?? 0, newer: nw?.n ?? 0 };
     const items = rows.map((r) => ({
       id: r.d.id,
       kind: r.d.kind,

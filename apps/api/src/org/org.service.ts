@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { OrgUnitKind, Page, Role } from '@nova/shared';
 import { DB } from '../common/tokens';
-import { keyset, STRUCTURE_MAX, type Key } from '../common/page';
+import { keyset, STRUCTURE_MAX, warnIfCapped, type Key } from '../common/page';
 import type { Db, DbOrTx } from '../database/db';
 import { companies, leads, memberships, orgUnits, sectors, sessions, users } from '../database/schema';
 import { hashPassword } from '../auth/password';
@@ -193,7 +193,10 @@ export class OrgService {
 
   async tree(companyId: string) {
     // Bounded by the org's shape, so not paged; the cap guards against a runaway import.
-    const units = await this.db.select().from(orgUnits).where(eq(orgUnits.companyId, companyId)).orderBy(asc(orgUnits.name), asc(orgUnits.id)).limit(STRUCTURE_MAX);
+    const units = warnIfCapped(
+      await this.db.select().from(orgUnits).where(eq(orgUnits.companyId, companyId)).orderBy(asc(orgUnits.name), asc(orgUnits.id)).limit(STRUCTURE_MAX),
+      'org tree units',
+    );
     const people = await this.db
       .select({
         membershipId: memberships.id,
@@ -209,6 +212,7 @@ export class OrgService {
       .where(eq(memberships.companyId, companyId))
       .orderBy(asc(users.name), asc(memberships.id))
       .limit(STRUCTURE_MAX);
+    warnIfCapped(people, 'org tree placements');
     return { units, people };
   }
 

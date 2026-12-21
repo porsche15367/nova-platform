@@ -64,6 +64,26 @@ const PROPERTY_KEYS: Key[] = [
   { col: properties.id, dir: 'asc', cast: 'uuid' },
 ];
 
+const PROPERTY_COLUMNS = {
+  id: properties.id,
+  projectId: properties.projectId,
+  projectName: projects.name,
+  developerId: projects.developerId,
+  developerName: developers.name,
+  code: properties.code,
+  propertyType: properties.propertyType,
+  building: properties.building,
+  floor: properties.floor,
+  areaSqm: properties.areaSqm,
+  rooms: properties.rooms,
+  bathrooms: properties.bathrooms,
+  finishing: properties.finishing,
+  price: properties.price,
+  status: properties.status,
+  notes: properties.notes,
+  updatedAt: properties.updatedAt,
+};
+
 @Injectable()
 export class InventoryService {
   constructor(
@@ -281,6 +301,34 @@ export class InventoryService {
   async properties(a: CompanyActor, f: PropertyFilter & { limit?: number; cursor?: string }): Promise<Page<PropertyItem>> {
     const { limit, cursor, ...filters } = f;
     const ks = keyset(PROPERTY_KEYS, { limit, cursor }, { ...filters, c: a.companyId });
+    const where = this.propertyWhere(a, f);
+    if (ks.where) where.push(ks.where);
+    const rows = await this.db
+      .select({
+        ...ks.select,
+        ...PROPERTY_COLUMNS,
+      })
+      .from(properties)
+      .innerJoin(projects, eq(projects.id, properties.projectId))
+      .innerJoin(developers, eq(developers.id, projects.developerId))
+      .where(and(...where))
+      .orderBy(...ks.orderBy)
+      .limit(ks.limit);
+    return ks.page(rows, (r) => ({ ...r, updatedAt: r.updatedAt.toISOString() }));
+  }
+
+  /** How many units match these filters, for "Showing 100 of 840" in the deal unit picker. */
+  async propertiesCount(a: CompanyActor, f: PropertyFilter): Promise<{ total: number }> {
+    const [r] = await this.db
+      .select({ n: count() })
+      .from(properties)
+      .innerJoin(projects, eq(projects.id, properties.projectId))
+      .innerJoin(developers, eq(developers.id, projects.developerId))
+      .where(and(...this.propertyWhere(a, f)));
+    return { total: r?.n ?? 0 };
+  }
+
+  private propertyWhere(a: CompanyActor, f: PropertyFilter): SQL[] {
     const where: SQL[] = [eq(properties.companyId, a.companyId)];
     if (f.projectId) where.push(eq(properties.projectId, f.projectId));
     if (f.developerId) where.push(eq(projects.developerId, f.developerId));
@@ -305,35 +353,7 @@ export class InventoryService {
       const like = likeOf(f.q);
       where.push(or(ilike(properties.code, like), ilike(projects.name, like), ilike(developers.name, like), ilike(properties.building, like))!);
     }
-    if (ks.where) where.push(ks.where);
-    const rows = await this.db
-      .select({
-        ...ks.select,
-        id: properties.id,
-        projectId: properties.projectId,
-        projectName: projects.name,
-        developerId: projects.developerId,
-        developerName: developers.name,
-        code: properties.code,
-        propertyType: properties.propertyType,
-        building: properties.building,
-        floor: properties.floor,
-        areaSqm: properties.areaSqm,
-        rooms: properties.rooms,
-        bathrooms: properties.bathrooms,
-        finishing: properties.finishing,
-        price: properties.price,
-        status: properties.status,
-        notes: properties.notes,
-        updatedAt: properties.updatedAt,
-      })
-      .from(properties)
-      .innerJoin(projects, eq(projects.id, properties.projectId))
-      .innerJoin(developers, eq(developers.id, projects.developerId))
-      .where(and(...where))
-      .orderBy(...ks.orderBy)
-      .limit(ks.limit);
-    return ks.page(rows, (r) => ({ ...r, updatedAt: r.updatedAt.toISOString() }));
+    return where;
   }
 
   private async ownProject(a: CompanyActor, id: string) {

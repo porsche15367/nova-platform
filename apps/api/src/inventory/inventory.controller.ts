@@ -38,6 +38,16 @@ type DeveloperBody = z.infer<typeof developerSchema>;
 type ProjectBody = z.infer<typeof projectSchema>;
 type PropertyBody = z.infer<typeof propertySchema>;
 
+const propertyFilterSchema = z.object({
+  developerId: z.string().uuid().optional(),
+  projectId: z.string().uuid().optional(),
+  status: z.enum(PROPERTY_STATUSES).optional(),
+  propertyType: z.enum(PROPERTY_TYPES).optional(),
+  q: z.string().max(80).optional(),
+  forLead: z.string().uuid().optional(),
+});
+type PropertyQuery = z.infer<typeof propertyFilterSchema>;
+
 @Controller('inventory')
 export class InventoryController {
   constructor(private readonly inv: InventoryService) {}
@@ -100,24 +110,14 @@ export class InventoryController {
   }
 
   @Get('properties')
-  properties(
-    @CurrentActor() a: CompanyActor,
-    @Query(
-      new ZodPipe(
-        z.object({
-          developerId: z.string().uuid().optional(),
-          projectId: z.string().uuid().optional(),
-          status: z.enum(PROPERTY_STATUSES).optional(),
-          propertyType: z.enum(PROPERTY_TYPES).optional(),
-          q: z.string().max(80).optional(),
-          forLead: z.string().uuid().optional(),
-          ...pageQuery,
-        }),
-      ),
-    )
-    f: { developerId?: string; projectId?: string; status?: (typeof PROPERTY_STATUSES)[number]; propertyType?: (typeof PROPERTY_TYPES)[number]; q?: string; forLead?: string; limit?: number; cursor?: string },
-  ) {
+  properties(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(propertyFilterSchema.extend(pageQuery))) f: PropertyQuery & { limit?: number; cursor?: string }) {
     return this.inv.properties(a, f);
+  }
+
+  /** How many units match, so a capped picker can say "Showing 100 of 840". */
+  @Get('properties/count')
+  propertiesCount(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(propertyFilterSchema)) f: PropertyQuery) {
+    return this.inv.propertiesCount(a, f);
   }
 
   @Get('properties/:id/holder')
