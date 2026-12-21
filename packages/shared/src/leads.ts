@@ -62,6 +62,8 @@ export const LEAD_EVENT_TYPES = [
   'CALLBACK_MISSED',
   'DEAL_CREATED',
   'NOTE',
+  /** An inventory editor moved the deal's unit off Reserved or Sold by hand while the deal was still live. */
+  'UNIT_RELEASED',
 ] as const;
 export type LeadEventType = (typeof LEAD_EVENT_TYPES)[number];
 

@@ -1,21 +1,27 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, count, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
   INVENTORY_EDITORS,
+  LIVE_DEAL_CONFLICT,
   type DeveloperInput,
   type DeveloperItem,
   type ProjectInput,
   type ProjectItem,
   type PropertyInput,
+  type PropertyHolderResult,
   type PropertyItem,
   type PropertyStatus,
   type PropertyType,
 } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db } from '../database/db';
-import { deals, developers, projects, properties } from '../database/schema';
+import { clients, deals, developers, leads, projects, properties, users } from '../database/schema';
 import { hasRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
+import { AccessService } from '../leads/access.service';
+import { logEvent } from '../leads/events';
+import { OrgService } from '../org/org.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 export interface PropertyFilter {
   developerId?: string;
@@ -39,7 +45,12 @@ function isDuplicate(e: unknown) {
  */
 @Injectable()
 export class InventoryService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly access: AccessService,
+    private readonly org: OrgService,
+    private readonly notify: NotificationsService,
+  ) {}
 
   private assertEditor(a: CompanyActor) {
     if (!hasRole(a, ...INVENTORY_EDITORS)) throw new ForbiddenException('Your role cannot change the inventory');
@@ -226,6 +237,9 @@ export class InventoryService {
               and ${deals.kind} = 'RESERVATION' and ${deals.financeStatus} <> 'CANCELLED')`,
           ),
         )!,
+        // Not a unit another client's open deal still holds (released by hand, waiting on Finance).
+        sql`not exists (select 1 from ${deals} where ${deals.propertyId} = ${properties.id} and ${deals.leadId} <> ${f.forLead}
+          and ${deals.financeStatus} <> 'CANCELLED')`,
       );
     }
     if (f.propertyType) where.push(eq(properties.propertyType, f.propertyType));
@@ -299,20 +313,125 @@ export class InventoryService {
     return p;
   }
 
-  async updateProperty(a: CompanyActor, id: string, input: Partial<PropertyInput>) {
+  /**
+   * A unit a live deal holds keeps its status unless the editor says to release it (releaseLiveDeal). Otherwise
+   * it could go back on sale while the deal still stands and be sold twice. A release is written to the lead's history.
+   */
+  async updateProperty(
+    a: CompanyActor,
+    id: string,
+    input: Partial<PropertyInput>,
+    opts: { releaseLiveDeal?: boolean; releaseReason?: string } = {},
+  ) {
     this.assertEditor(a);
     if (input.projectId) await this.ownProject(a, input.projectId);
-    const [p] = await this.guard(
+    const released: Array<{ dealId: string; leadId: string; kind: string; client: string; salesmanId: string; teamLeaderId: string | null }> = [];
+    let code = '';
+    const p = await this.guard(
       () =>
-        this.db
-          .update(properties)
-          .set({ ...this.values(input), updatedAt: new Date() })
-          .where(and(eq(properties.id, id), eq(properties.companyId, a.companyId)))
-          .returning(),
+        this.db.transaction(async (tx) => {
+          // Lock the unit: a reservation in flight waits for this to finish, and sees the new status.
+          const [cur] = await tx
+            .select()
+            .from(properties)
+            .where(and(eq(properties.id, id), eq(properties.companyId, a.companyId)))
+            .for('update');
+          if (!cur) throw new NotFoundException('Property not found');
+          code = cur.code;
+          if (input.status && input.status !== cur.status) {
+            const live = await tx
+              .select({ dealId: deals.id, leadId: deals.leadId, kind: deals.kind, client: clients.name, salesmanId: deals.salesmanId, teamLeaderId: leads.teamLeaderId })
+              .from(deals)
+              .innerJoin(clients, eq(clients.id, deals.clientId))
+              .innerJoin(leads, eq(leads.id, deals.leadId))
+              .where(and(eq(deals.propertyId, id), eq(deals.companyId, a.companyId), ne(deals.financeStatus, 'CANCELLED')));
+            if (live.length && !opts.releaseLiveDeal) {
+              throw new ConflictException({
+                code: LIVE_DEAL_CONFLICT,
+                message: `A live deal holds ${cur.code}. Ask Finance to cancel the deal, or confirm that you are releasing the unit`,
+              });
+            }
+            if (live.length && !opts.releaseReason?.trim()) throw new BadRequestException('Say why the unit is being released');
+            for (const d of live) {
+              await logEvent(tx, {
+                companyId: a.companyId,
+                leadId: d.leadId,
+                type: 'UNIT_RELEASED',
+                actorUserId: a.userId,
+                data: { dealId: d.dealId, kind: d.kind, propertyId: id, code: cur.code, from: cur.status, to: input.status, reason: opts.releaseReason!.trim() },
+              });
+            }
+            released.push(...live);
+          }
+          const [row] = await tx
+            .update(properties)
+            .set({ ...this.values(input), updatedAt: new Date() })
+            .where(eq(properties.id, id))
+            .returning();
+          return row;
+        }),
       'A property with this code in this project',
     );
-    if (!p) throw new NotFoundException('Property not found');
+    // After the commit: Finance, the deal's salesman and their team leader learn the deal now points at a unit back on sale.
+    if (released.length) {
+      const finance = (await this.org.membersByRole(a.companyId, ['FINANCE'])).map((f) => f.userId);
+      const reason = opts.releaseReason!.trim().replace(/[.!?؟]+$/u, '');
+      for (const d of released) {
+        await this.notify.send([...finance, d.salesmanId, d.teamLeaderId].filter((x): x is string => !!x), {
+          companyId: a.companyId,
+          type: 'UNIT_RELEASED',
+          title: `Unit ${code} released by ${a.name}`,
+          body: `${reason}. The deal for ${d.client} is still live and needs Finance to cancel it.`,
+          leadId: d.leadId,
+          data: { client: d.client, code, by: a.name, reason, dealId: d.dealId, kind: d.kind },
+        });
+      }
+    }
     return p;
+  }
+
+  /**
+   * Who holds a reserved or sold unit: its live deal, client and salesman. Each viewer sees only deals they could
+   * already see in Deals, so a salesman never learns which colleague or client holds a unit that isn't theirs.
+   */
+  async holder(a: CompanyActor, id: string): Promise<PropertyHolderResult> {
+    const [p] = await this.db
+      .select({ id: properties.id })
+      .from(properties)
+      .where(and(eq(properties.id, id), eq(properties.companyId, a.companyId)));
+    if (!p) throw new NotFoundException('Property not found');
+    // A done deal outranks the reservation it grew from; then the newest wins.
+    const live = await this.db
+      .select({ d: deals, clientName: clients.name, salesmanName: users.name, lead: leads })
+      .from(deals)
+      .innerJoin(clients, eq(clients.id, deals.clientId))
+      .innerJoin(users, eq(users.id, deals.salesmanId))
+      .innerJoin(leads, eq(leads.id, deals.leadId))
+      .where(and(eq(deals.propertyId, id), eq(deals.companyId, a.companyId), ne(deals.financeStatus, 'CANCELLED')))
+      .orderBy(sql`case when ${deals.kind} = 'DONE_DEAL' then 0 else 1 end`, desc(deals.createdAt));
+    const seen = live.find((r) => this.access.canSeeDeal(a, r.d));
+    if (!seen) return { holder: null, elsewhere: live.length > 0 && !this.isOnlySalesman(a), otherLiveDeals: 0 };
+    const { d } = seen;
+    return {
+      holder: {
+        dealId: d.id,
+        kind: d.kind,
+        value: d.value,
+        financeStatus: d.financeStatus,
+        createdAt: d.createdAt.toISOString(),
+        leadId: d.leadId,
+        canOpenLead: this.access.canSeeLead(a, seen.lead),
+        clientName: seen.clientName,
+        salesmanName: seen.salesmanName,
+      },
+      elsewhere: false,
+      otherLiveDeals: live.filter((r) => r !== seen && this.access.canSeeDeal(a, r.d)).length,
+    };
+  }
+
+  /** Someone whose only role here is salesman: they don't even learn that another team holds a unit. */
+  private isOnlySalesman(a: CompanyActor) {
+    return !a.groupRole && a.memberships.every((m) => m.role === 'SALESMAN');
   }
 
   async deleteProperty(a: CompanyActor, id: string) {
