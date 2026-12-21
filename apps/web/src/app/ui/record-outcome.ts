@@ -43,14 +43,20 @@ import { BidiText } from './ltr';
             <nv-icon name="x" />
           </button>
         </div>
-        @if (detail.data()?.lastOwnAction; as own) {
-          <div class="rounded-lg bg-sunken p-3">
+        <!-- Your last action: the context that lets the outcome be recorded without opening the lead. -->
+        <div class="rounded-lg bg-sunken p-3">
+          @if (!detail.data()) {
+            <div class="h-5 w-48 animate-pulse rounded bg-line"></div>
+          } @else if (detail.data()!.lastOwnAction; as own) {
             <div class="text-sm font-semibold">{{ i.t('leads.lastAction') }} · {{ i.t('actions.' + own.action) }}, {{ i.dt(own.createdAt) }}</div>
             @if (own.note) {
               <p class="m-0 mt-1 text-sm whitespace-pre-line text-ink-muted"><nv-bidi [text]="own.note" /></p>
             }
-          </div>
-        }
+          } @else {
+            <div class="text-sm font-semibold">{{ i.t('leads.lastAction') }}</div>
+            <p class="m-0 mt-1 text-sm text-ink-muted">{{ i.t('leads.noOwnAction') }}</p>
+          }
+        </div>
         <nv-action-form [lead]="l" (saved)="saved.emit($event)" />
       </section>
     </div>

@@ -269,8 +269,8 @@ function narrowSignal() {
         <div class="flex min-w-0 flex-col justify-center rounded-[12px] border border-line bg-surface px-4 py-2.5">
           <span class="text-[13px] text-ink-muted">{{ i.t('leads.callbacksToday') }}</span>
           <span class="flex min-w-0 items-baseline gap-2"><span class="tabular text-lg font-semibold text-clock-ink">{{ counts.data()?.callbacks ?? '—' }}</span>
-            @if (nextCallback(); as nc) {
-              <span class="truncate text-xs text-ink-muted">{{ nc }}</span>
+            @if (callbacks.data()?.[0]; as cb) {
+              <span class="flex min-w-0 flex-col text-xs leading-4 text-ink-muted"><span class="truncate">{{ i.dt(cb.callbackAt) }}</span><span class="truncate">{{ cb.client.name }}</span></span>
             }
           </span>
         </div>
@@ -431,12 +431,9 @@ function narrowSignal() {
                     </td>
                     <td class="max-2xl:hidden"><div class="max-w-[11rem] truncate text-ink-muted">{{ txt.source(l) }}</div></td>
                     <td class="whitespace-nowrap">
+                      <nv-outcome [status]="l.status" />
                       @if (l.clockDeadline) {
-                        <nv-clock [deadline]="l.clockDeadline" [assignedAt]="l.assignedAt" />
-                      } @else if (l.status !== 'NEW') {
-                        <nv-outcome [status]="l.status" />
-                      } @else {
-                        <span class="text-xs text-ink-muted">{{ i.t('clock.noClock') }}</span>
+                        <div class="mt-1"><nv-clock [deadline]="l.clockDeadline" [assignedAt]="l.assignedAt" /></div>
                       }
                       @if (next(l); as nx) {
                         <span class="mt-0.5 block text-xs text-ink-muted xl:hidden">{{ nx }}</span>
@@ -477,7 +474,10 @@ function narrowSignal() {
           <header class="sticky top-0 z-10 flex flex-col gap-3 border-b border-line bg-surface px-5 pt-4 pb-4">
             <div class="flex items-start gap-2">
               <div class="min-w-0 flex-1">
-                <h2 id="lead-name" class="m-0 truncate text-lg leading-7 font-semibold">{{ c.client.name }}</h2>
+                <div class="flex min-w-0 items-center gap-2">
+                  <h2 id="lead-name" class="m-0 truncate text-lg leading-7 font-semibold">{{ c.client.name }}</h2>
+                  <nv-outcome [status]="c.status" />
+                </div>
                 <div class="text-sm text-ink-muted"><bdi dir="ltr">{{ c.client.phone }}</bdi> · {{ i.t('leads.assignedBy', { ago: i.ago(c.assignedAt) }) }}</div>
               </div>
               @if (position(); as pos) {
@@ -495,13 +495,9 @@ function narrowSignal() {
               <a [href]="tel(c.client.phone)" class="btn btn-primary btn-sm whitespace-nowrap"><nv-icon name="phone" [size]="16" />{{ i.t('leads.call') }}</a>
               <a [href]="wa(c.client.phone)" target="_blank" rel="noopener noreferrer" class="btn btn-sm whitespace-nowrap bg-[#1f8a4c] text-white hover:opacity-90"><nv-icon name="message" [size]="16" />{{ i.t('leads.whatsapp') }}</a>
               <button type="button" class="btn btn-secondary btn-sm whitespace-nowrap" (click)="record.set(c)">{{ i.t('leads.record') }}</button>
-              <span class="ms-auto">
-                @if (c.clockDeadline) {
-                  <nv-clock [deadline]="c.clockDeadline" [assignedAt]="c.assignedAt" [bar]="false" />
-                } @else {
-                  <nv-outcome [status]="c.status" />
-                }
-              </span>
+              @if (c.clockDeadline) {
+                <span class="ms-auto"><nv-clock [deadline]="c.clockDeadline" [assignedAt]="c.assignedAt" [bar]="false" /></span>
+              }
             </div>
           </header>
           <div class="flex flex-col gap-4 px-5 py-4">
@@ -677,10 +673,6 @@ export class MyLeadsPage {
   protected readonly typeHint = computed(() =>
     this.i.t('leads.typesHint', { n: this.rules.data()?.clockMinutes ?? 15 }),
   );
-  protected readonly nextCallback = computed(() => {
-    const cb = this.callbacks.data()?.[0];
-    return cb ? `${this.i.dt(cb.callbackAt)}, ${cb.client.name}` : null;
-  });
   protected readonly info = computed<Array<[string, string]>>(() => {
     const c = this.current();
     if (!c) return [];
@@ -744,7 +736,7 @@ export class MyLeadsPage {
       const box = this.tabsBox()?.nativeElement;
       if (!box) return;
       const ro = new ResizeObserver(() => this.measureTabs());
-      ro.observe(box);
+      ro.observe(box.parentElement ?? box);
       onCleanup(() => ro.disconnect());
     });
     effect(() => {
