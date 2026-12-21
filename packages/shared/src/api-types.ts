@@ -67,6 +67,39 @@ export interface LeadSummary {
   createdAt: string;
 }
 
+/** When a salesman's lead reached them, for the My leads filter. Days are in the business time zone. */
+export const ASSIGNED_WINDOWS = ['TODAY', 'WEEK', 'OLDER'] as const;
+export type AssignedWindow = (typeof ASSIGNED_WINDOWS)[number];
+
+/** Search and Filters on My leads. The counts and the list both apply them. */
+export type MyLeadFilters = {
+  q?: string;
+  propertyType?: PropertyType;
+  source?: LeadSource;
+  assigned?: AssignedWindow;
+};
+
+export interface MyLeadCountBlock {
+  /** Everything but Not interested and Done deal. */
+  open: number;
+  /** Not interested and Done deal. */
+  closed: number;
+  /** On the clock (running or run out), or a callback that is due. */
+  needsAction: number;
+  byStatus: Record<LeadStatus, number>;
+}
+
+/** The salesman's own leads, counted. fresh, cold and callbacks ignore the filters, for the menu badges. */
+export interface MyLeadCounts {
+  fresh: number;
+  cold: number;
+  callbacks: number;
+  needsAction: number;
+  ALL: MyLeadCountBlock;
+  FRESH: MyLeadCountBlock;
+  COLD: MyLeadCountBlock;
+}
+
 export interface LeadEvent {
   id: string;
   type: LeadEventType;
@@ -129,7 +162,7 @@ export interface AssignInput {
 
 export interface NotificationItem {
   id: string;
-  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED' | 'AUTO_SWITCH_FAILED' | 'CALLBACK_MISSED';
+  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED' | 'AUTO_SWITCH_FAILED' | 'CALLBACK_MISSED' | 'UNIT_RELEASED';
   title: string;
   body: string;
   leadId: string | null;
@@ -138,6 +171,14 @@ export interface NotificationItem {
   urgent: boolean;
   readAt: string | null;
   createdAt: string;
+  /** Sent with live events only, so a tab can tell whether it belongs to the company on screen. */
+  companyId?: string;
+}
+
+/** The bell's two counts for the active company. Unseen: new since the bell or page was last opened. Unread: not opened yet. */
+export interface NotificationState {
+  unread: number;
+  unseen: number;
 }
 
 export interface DealItem {
@@ -154,6 +195,8 @@ export interface DealItem {
   financeStatus: FinanceStatus;
   contractPages: Array<{ id: string; pageNo: number; fileName: string }>;
   createdAt: string;
+  /** Inventory put this deal's unit back by hand while the deal was live. Finance should cancel or re-point the deal. */
+  unitReleased: { by: string; at: string; reason: string } | null;
 }
 
 export interface PerformanceRow {

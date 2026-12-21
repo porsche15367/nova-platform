@@ -5,6 +5,7 @@ import type { NotificationItem } from '@nova/shared';
 import { I18n } from '../core/i18n';
 import { Live, notificationText } from '../core/live';
 import { Session } from '../core/session';
+import { MoveLeadDialog, movable } from './move-lead-dialog';
 
 type Ctx = { close: (result?: unknown) => void };
 
@@ -32,9 +33,14 @@ type Ctx = { close: (result?: unknown) => void };
             <div class="text-[13px] text-ink-muted">{{ text.body }}</div>
             <div class="mt-1 text-[12px] text-ink-muted">{{ time(n.createdAt) }}</div>
           </div>
-          @if (n.leadId && s.leadLink(n.leadId)) {
-            <button type="button" class="btn btn-secondary shrink-0" (click)="open(n)">{{ i.t('common.open') }}</button>
-          }
+          <div class="flex shrink-0 flex-col gap-2">
+            @if (canMove(n)) {
+              <button type="button" class="btn btn-move" (click)="move(n)">{{ i.t('common.moveLead') }}</button>
+            }
+            @if (n.leadId && s.leadLink(n.leadId)) {
+              <button type="button" class="btn btn-secondary" (click)="open(n)">{{ i.t('common.open') }}</button>
+            }
+          </div>
         </li>
       }
     </ul>
@@ -50,7 +56,8 @@ export class UrgentDialog {
   protected readonly s = inject(Session);
   protected readonly c = injectBrnDialogContext<Ctx>();
   private readonly router = inject(Router);
-  protected words = (n: NotificationItem) => notificationText(this.i, n);
+  private readonly mover = inject(MoveLeadDialog);
+  protected words = (n: NotificationItem) => notificationText(this.i, n, this.s.me()?.id);
 
   protected time(iso: string) {
     return new Intl.DateTimeFormat(this.i.locale, { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }).format(new Date(iso));
@@ -63,6 +70,17 @@ export class UrgentDialog {
     this.live.later(this.live.urgent().map((x) => x.id));
     this.c.close('opened');
     if (link) void this.router.navigate(link);
+  }
+
+  /** Managers can move it from here; the person holding the lead acts on it instead. */
+  protected canMove(n: NotificationItem) {
+    return movable(n) && this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER') && (n.data as { holderUserId?: string }).holderUserId !== this.s.me()?.id;
+  }
+  /** The Move popup opens on top; once moved, this alert is done and leaves the list. */
+  protected async move(n: NotificationItem) {
+    if ((await this.mover.open(n.leadId!)) !== 'moved') return;
+    void this.live.acknowledge([n.id]);
+    if (!this.live.urgent().length) this.c.close('seen');
   }
 
   protected title() {

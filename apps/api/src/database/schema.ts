@@ -400,6 +400,19 @@ export const notifications = pgTable(
   ],
 );
 
+/** When each person last opened their notifications in a company. The bell counts what arrived after it. */
+export const notificationSeen = pgTable(
+  'notification_seen',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    companyId: companyId(),
+    seenAt: timestamp('seen_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.companyId] })],
+);
+
 /** Counts per salesman per day, updated as actions happen. Teams and units roll up from here. */
 export const performanceDaily = pgTable(
   'performance_daily',

@@ -72,7 +72,7 @@ export class EscalationService {
             context.salesManager ? `, under ${context.salesManager}` : ''
           }.`,
           leadId,
-          data: { ...context, propertyType: lead.propertyType, minutes: rules.clockMinutes, stage: lead.stage, assignedAt: lead.assignedAt?.toISOString() },
+          data: { ...context, holderUserId: lead.holderUserId, propertyType: lead.propertyType, minutes: rules.clockMinutes, stage: lead.stage, assignedAt: lead.assignedAt?.toISOString() },
         },
         tx,
       );

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { ZodPipe } from '../common/zod.pipe';
 import { CurrentActor, type CompanyActor } from '../auth/decorators';
@@ -22,7 +22,13 @@ export class NotificationsController {
     @CurrentActor() a: CompanyActor,
     @Body(new ZodPipe(z.object({ ids: z.union([z.array(z.string().uuid()), z.literal('all')]) }))) b: { ids: string[] | 'all' },
   ) {
-    await this.n.markRead(a.userId, b.ids);
-    return { ok: true };
+    return { ok: true, ...(await this.n.markRead(a.userId, a.companyId, b.ids)) };
+  }
+
+  /** The bell or the page was opened: clear the bell's count. */
+  @Post('seen')
+  @HttpCode(200)
+  async seen(@CurrentActor() a: CompanyActor) {
+    return { ok: true, ...(await this.n.markSeen(a.userId, a.companyId)) };
   }
 }

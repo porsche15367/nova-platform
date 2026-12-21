@@ -54,8 +54,22 @@
     {
       "idx": 7,
       "version": "7",
-      "when": 1797809919525,
-      "tag": "0007_sweeper",
+      "when": 1797816796585,
+      "tag": "0007_unit_released",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797819913596,
+      "tag": "0008_notification_seen",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797841531287,
+      "tag": "0009_sweeper",
       "breakpoints": true
     }
   ]

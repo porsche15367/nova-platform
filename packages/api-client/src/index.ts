@@ -19,6 +19,7 @@ import type {
   Me,
   NewPersonInput,
   NotificationItem,
+  NotificationState,
   OrgTree,
   OrgUnitItem,
   OrgUnitKind,
@@ -27,6 +28,9 @@ import type {
   ProjectInput,
   ProjectItem,
   PropertyInput,
+  MyLeadCounts,
+  MyLeadFilters,
+  PropertyHolderResult,
   PropertyItem,
   PropertyStatus,
   PropertyType,
@@ -102,7 +106,7 @@ export function createApiClient(opts: ClientOptions) {
     },
     leads: {
       list: (q: {
-        view?: 'mine' | 'waiting' | 'all' | 'callbacks' | 'overdue';
+        view?: 'mine' | 'myLeads' | 'waiting' | 'all' | 'callbacks' | 'overdue';
         kind?: LeadKind;
         status?: LeadStatus;
         stage?: LeadStage;
@@ -111,16 +115,22 @@ export function createApiClient(opts: ClientOptions) {
         salesUnitId?: string;
         limit?: number;
         offset?: number;
-      }) => call<LeadSummary[]>('GET', '/leads', undefined, q),
-      counts: () => call<{ fresh: number; cold: number; callbacks: number }>('GET', '/leads/counts'),
+        needsAction?: boolean;
+        closed?: boolean;
+        open?: boolean;
+      } & MyLeadFilters) => call<LeadSummary[]>('GET', '/leads', undefined, q),
+      counts: (f: MyLeadFilters = {}) => call<MyLeadCounts>('GET', '/leads/counts', undefined, f),
       checkPhone: (phone: string) => call<DuplicateCheck>('GET', '/leads/check-phone', undefined, { phone }),
       create: (input: CreateLeadInput) => call<{ id: string; existingClient: boolean }>('POST', '/leads', input),
       bulk: (rows: CreateLeadInput[]) =>
         call<Array<{ row: number; id?: string; error?: string }>>('POST', '/leads/bulk', { rows }),
       get: (id: string) => call<LeadDetail>('GET', `/leads/${id}`),
       targets: (id: string) => call<AssignableTarget[]>('GET', `/leads/${id}/targets`),
-      assign: (id: string, toUserId: string, reason?: string) => call('POST', `/leads/${id}/assign`, { toUserId, reason }),
-      recycle: (id: string, toUserId: string, reason?: string) => call('POST', `/leads/${id}/recycle`, { toUserId, reason }),
+      /** expectHolderId: who held it when the caller looked; the server answers 409 if it has moved since. */
+      assign: (id: string, toUserId: string, reason?: string, expectHolderId?: string | null) =>
+        call('POST', `/leads/${id}/assign`, { toUserId, reason, expectHolderId }),
+      recycle: (id: string, toUserId: string, reason?: string, expectHolderId?: string | null) =>
+        call('POST', `/leads/${id}/recycle`, { toUserId, reason, expectHolderId }),
       action: (id: string, input: RecordActionInput) => call<{ ok: true; dealId: string | null }>('POST', `/leads/${id}/actions`, input),
     },
     attachments: {
@@ -144,8 +154,10 @@ export function createApiClient(opts: ClientOptions) {
     },
     notifications: {
       list: (q: { unread?: boolean; urgent?: boolean; limit?: number } = {}) =>
-        call<{ items: NotificationItem[]; unread: number }>('GET', '/notifications', undefined, q),
-      read: (ids: string[] | 'all') => call('POST', '/notifications/read', { ids }),
+        call<{ items: NotificationItem[] } & NotificationState>('GET', '/notifications', undefined, q),
+      read: (ids: string[] | 'all') => call<{ ok: true } & NotificationState>('POST', '/notifications/read', { ids }),
+      /** The bell or the page was opened. */
+      seen: () => call<{ ok: true } & NotificationState>('POST', '/notifications/seen'),
     },
     inventory: {
       developers: () => call<DeveloperItem[]>('GET', '/inventory/developers'),
@@ -158,8 +170,9 @@ export function createApiClient(opts: ClientOptions) {
       deleteProject: (id: string) => call('DELETE', `/inventory/projects/${id}`),
       properties: (q: { developerId?: string; projectId?: string; status?: PropertyStatus; propertyType?: PropertyType; q?: string; forLead?: string } = {}) =>
         call<PropertyItem[]>('GET', '/inventory/properties', undefined, q),
+      holder: (id: string) => call<PropertyHolderResult>('GET', `/inventory/properties/${id}/holder`),
       createProperty: (b: PropertyInput) => call<{ id: string }>('POST', '/inventory/properties', b),
-      updateProperty: (id: string, b: Partial<PropertyInput>) => call('PATCH', `/inventory/properties/${id}`, b),
+      updateProperty: (id: string, b: Partial<PropertyInput> & { releaseLiveDeal?: boolean; releaseReason?: string }) => call('PATCH', `/inventory/properties/${id}`, b),
       deleteProperty: (id: string) => call('DELETE', `/inventory/properties/${id}`),
     },
     settings: {

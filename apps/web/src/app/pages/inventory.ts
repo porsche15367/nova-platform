@@ -8,6 +8,7 @@ import {
   PROPERTY_TYPES,
   type DeveloperItem,
   type ProjectItem,
+  type PropertyHolderResult,
   type PropertyItem,
   type PropertyStatus,
   type PropertyType,
@@ -68,7 +69,7 @@ type Panel =
             <li>
               <button type="button" class="tree-row" [class.tree-on]="devId() === d.id && !projId()" (click)="pick(d.id, null)">
                 <span class="flex-1 truncate font-semibold">{{ d.name }}</span>
-                <span class="text-xs text-ink-muted" [title]="i.t('inv.availableOf', { a: d.available, n: d.properties })">{{ d.available }}/{{ d.properties }}</span>
+                <span class="text-xs whitespace-nowrap text-ink-muted">{{ i.t('inv.availableOf', { a: d.available, n: d.properties }) }}</span>
               </button>
               @if (devId() === d.id) {
                 <ul class="m-0 flex list-none flex-col border-s border-line ps-2 ms-4" animate.enter="nv-enter">
@@ -76,7 +77,7 @@ type Panel =
                     <li>
                       <button type="button" class="tree-row text-[13px]" [class.tree-on]="projId() === p.id" (click)="pick(d.id, p.id)">
                         <span class="flex-1 truncate">{{ p.name }}</span>
-                        <span class="text-xs text-ink-muted">{{ p.available }}/{{ p.properties }}</span>
+                        <span class="text-xs whitespace-nowrap text-ink-muted">{{ i.t('inv.availableOf', { a: p.available, n: p.properties }) }}</span>
                       </button>
                     </li>
                   } @empty {
@@ -154,7 +155,7 @@ type Panel =
                     <td class="tabular text-end whitespace-nowrap">{{ u.areaSqm ? num(u.areaSqm) + ' ' + i.t('inv.sqm') : '—' }}</td>
                     <td class="tabular">{{ u.rooms ?? '—' }} / {{ u.bathrooms ?? '—' }}</td>
                     <td class="text-ink-muted">{{ u.finishing ? i.t('finishing.' + u.finishing) : '—' }}</td>
-                    <td class="tabular text-end font-semibold">{{ money(u.price) }}</td>
+                    <td class="tabular text-end font-semibold">{{ u.price > 0 ? money(u.price) : i.t('inv.onRequest') }}</td>
                     <td class="whitespace-nowrap"><span class="chip" [class]="tone[u.status]">{{ i.t('propStatus.' + u.status) }}</span></td>
                   </tr>
                 }
@@ -387,7 +388,7 @@ export class InventoryPage {
     }, this.i.t('inv.saved'));
   }
 
-  protected saveProperty(f: NgForm) {
+  protected async saveProperty(f: NgForm) {
     const p = this.panel();
     if (p?.kind !== 'property' || f.invalid) return;
     const v = f.value as Record<string, unknown>;
@@ -405,10 +406,16 @@ export class InventoryPage {
       status: ((v['status'] as string) || 'AVAILABLE') as PropertyStatus,
       notes: (v['notes'] as string) || null,
     };
+    let release: { releaseLiveDeal: true; releaseReason: string } | null = null;
+    if (p.item && p.item.status !== 'AVAILABLE' && body.status !== p.item.status) {
+      const go = await this.leaveDeal(p.item, body.status);
+      if (go === 'stop') return;
+      if (go !== 'ok') release = { releaseLiveDeal: true, releaseReason: go.reason };
+    }
     // Adding keeps the panel open with the same project, so several units go in quickly.
     void this.run(
       async () => {
-        if (p.item) await api.inventory.updateProperty(p.item.id, body);
+        if (p.item) await api.inventory.updateProperty(p.item.id, release ? { ...body, ...release } : body);
         else {
           await api.inventory.createProperty(body);
           f.resetForm({ ...v, code: '', floor: null, notes: '' });
@@ -417,6 +424,39 @@ export class InventoryPage {
       p.item ? this.i.t('inv.saved') : this.i.t('inv.propertyAdded', { code: body.code }),
       !!p.item,
     );
+  }
+
+  /**
+   * Moving a unit off Reserved or Sold by hand doesn't touch the deal that holds it, so the unit could be sold twice.
+   * The server refuses unless the editor confirms the release here; the release goes into the lead's history.
+   */
+  private async leaveDeal(u: PropertyItem, to: PropertyStatus): Promise<'ok' | 'stop' | { reason: string }> {
+    let r: PropertyHolderResult;
+    try {
+      r = await api.inventory.holder(u.id);
+    } catch (e) {
+      // Can't tell whether a deal holds it, so don't free it blind.
+      this.msg.set({ tone: 'error', text: errorMessage(e) });
+      return 'stop';
+    }
+    // Editors see the whole company, so a live deal always comes back with its holder.
+    const h = r.holder;
+    if (!h) return 'ok';
+    const reason = await this.confirm.askReason({
+      title: this.i.t('inv.liveDealTitle'),
+      body: this.i.t('inv.liveDealBody', {
+        who: h.salesmanName,
+        kind: this.i.t('actions.' + h.kind),
+        code: u.code,
+        client: h.clientName,
+        status: this.i.t('propStatus.' + to),
+        more: r.otherLiveDeals ? this.i.t('inv.moreDeals', { n: r.otherLiveDeals }) : '',
+      }),
+      confirm: this.i.t('inv.liveDealOk'),
+      reasonLabel: this.i.t('inv.releaseReason'),
+      danger: true,
+    });
+    return reason ? { reason } : 'stop';
   }
 
   protected readonly delDeveloper = async () => {

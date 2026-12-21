@@ -1,11 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { RECYCLABLE_STATUSES, type LeadEvent } from '@nova/shared';
 import { api, query } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { LeadText, ResponseClock } from '../ui/lead-bits';
-import { MoveLead } from '../ui/move-lead';
+import { MoveLeadDialog } from '../ui/move-lead-dialog';
 import { Empty, Notice, OutcomeBadge, PageHeader, PanelTitle } from '../ui/ui';
 
 const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'];
@@ -13,29 +13,24 @@ const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'
 /** One lead with its whole lifecycle. Salesmen get the details only: the API leaves history out for them. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, MoveLead, Notice, OutcomeBadge, PageHeader, PanelTitle, ResponseClock],
+  imports: [RouterLink, Empty, Notice, OutcomeBadge, PageHeader, PanelTitle, ResponseClock],
   host: { class: 'contents' },
   template: `
     @if (q.error() && !q.data()) {
       <nv-page-header [title]="i.t('history.title')" [subtitle]="i.t('common.error')" />
     } @else if (q.data(); as l) {
       <nv-page-header [title]="l.client.name" [subtitle]="l.client.phone + ' · ' + i.t('history.title')">
-        @if (l.history) {
+        @if (l.history && (canMove() || canRecycle())) {
           <div class="flex gap-2">
-            <button type="button" class="btn btn-move" (click)="toggle('move')">{{ i.t('common.moveLead') }}</button>
+            @if (canMove()) {
+              <button type="button" class="btn btn-move" (click)="toggle('move')">{{ i.t('common.moveLead') }}</button>
+            }
             @if (canRecycle()) {
               <button type="button" class="btn btn-secondary" (click)="toggle('recycle')">{{ i.t('common.recycle') }}</button>
             }
           </div>
         }
       </nv-page-header>
-
-      @if (panel(); as p) {
-        <section class="panel flex flex-col gap-3 p-5">
-          <h2 class="m-0 text-lg font-semibold">{{ p === 'move' ? i.t('history.moveTitle') : i.t('history.recycleTitle') }}</h2>
-          <nv-move-lead [leadId]="l.id" [mode]="p" (done)="panel.set(null)" />
-        </section>
-      }
 
       <div class="flex flex-wrap items-start gap-6">
         <section class="panel flex min-w-0 flex-[1_1_360px] flex-col gap-4 p-5">
@@ -128,7 +123,9 @@ export class LeadPage {
   readonly id = input.required<string>();
   protected readonly q = query(() => ['lead', this.id()], () => api.leads.get(this.id()));
   private readonly rules = query(() => ['rules'], () => api.settings.rules());
-  protected readonly panel = signal<'move' | 'recycle' | null>(null);
+  private readonly mover = inject(MoveLeadDialog);
+  /** Moving is a manager's job; Operations and Admin can read the history but have nobody to move it to. */
+  protected readonly canMove = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
   protected readonly canRecycle = computed(() => {
     const l = this.q.data();
     return !!l && RECYCLABLE_STATUSES.includes(l.status) && this.s.has('CEO', ...(this.rules.data()?.recycleRoles ?? []));
@@ -150,15 +147,23 @@ export class LeadPage {
     ];
   });
 
+  /** Move or Recycle open the same popup used everywhere; the page stays and refreshes. */
   protected toggle(p: 'move' | 'recycle') {
-    this.panel.update((cur) => (cur === p ? null : p));
+    const l = this.q.data();
+    if (l) void this.mover.open(l, p);
   }
   protected str = (v: unknown) => String(v ?? '');
 
   protected describe(e: LeadEvent) {
     const t = this.i.t;
     const d = e.data as Record<string, string | number | null | string[] | undefined>;
-    const title = t(`events.${e.type}`, { to: String(d['toName'] ?? ''), n: Number(d['minutes'] ?? 15), action: d['action'] ? t(`actions.${d['action']}`) : '' });
+    const title = t(`events.${e.type}`, {
+      to: String(d['toName'] ?? ''),
+      n: Number(d['minutes'] ?? 15),
+      action: d['action'] ? t(`actions.${d['action']}`) : '',
+      code: String(d['code'] ?? ''),
+      status: d['to'] ? t(`propStatus.${d['to']}`) : '',
+    });
     const detail = [
       d['reason'] as string | undefined,
       d['note'] as string | undefined,

@@ -109,6 +109,11 @@ export class InventoryController {
     return this.inv.properties(a, f);
   }
 
+  @Get('properties/:id/holder')
+  holder(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.inv.holder(a, id);
+  }
+
   @Post('properties')
   createProperty(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(propertySchema)) b: PropertyBody) {
     return this.inv.createProperty(a, b);
@@ -118,9 +123,11 @@ export class InventoryController {
   updateProperty(
     @CurrentActor() a: CompanyActor,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodPipe(propertySchema.partial())) b: Partial<PropertyBody>,
+    @Body(new ZodPipe(propertySchema.partial().extend({ releaseLiveDeal: z.boolean().optional(), releaseReason: z.string().trim().min(3).max(300).optional() })))
+    b: Partial<PropertyBody> & { releaseLiveDeal?: boolean; releaseReason?: string },
   ) {
-    return this.inv.updateProperty(a, id, b);
+    const { releaseLiveDeal, releaseReason, ...input } = b;
+    return this.inv.updateProperty(a, id, input, { releaseLiveDeal, releaseReason });
   }
 
   @Delete('properties/:id')

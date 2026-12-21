@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-export type IconName = 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | 'list' | 'bell' | 'sliders' | 'wallet' | 'globe' | 'moon' | 'sun' | 'phone' | 'clock' | 'logout' | 'upload' | 'check' | 'org' | 'home' | 'user' | 'key' | 'chevron' | 'mail';
+export type IconName = 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | 'list' | 'bell' | 'sliders' | 'wallet' | 'globe' | 'moon' | 'sun' | 'phone' | 'clock' | 'logout' | 'upload' | 'check' | 'org' | 'home' | 'user' | 'key' | 'chevron' | 'mail' | 'menu' | 'x' | 'search' | 'arrow-left' | 'message' | 'filter' | 'info';
 
 /** Stroke icons, inheriting text colour. Decorative unless labelled by their button. */
 @Component({
@@ -9,6 +9,27 @@ export type IconName = 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | '
   host: { class: 'inline-flex shrink-0' },
   template: `
     @switch (name()) {
+      @case ('menu') {
+        <svg [attr.width]="size() ?? 22" [attr.height]="size() ?? 22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+      }
+      @case ('x') {
+        <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+      }
+      @case ('search') {
+        <svg [attr.width]="size() ?? 18" [attr.height]="size() ?? 18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+      }
+      @case ('arrow-left') {
+        <svg class="rtl:-scale-x-100" [attr.width]="size() ?? 22" [attr.height]="size() ?? 22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5" /></svg>
+      }
+      @case ('message') {
+        <svg [attr.width]="size() ?? 18" [attr.height]="size() ?? 18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>
+      }
+      @case ('filter') {
+        <svg [attr.width]="size() ?? 18" [attr.height]="size() ?? 18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4" /></svg>
+      }
+      @case ('info') {
+        <svg [attr.width]="size() ?? 16" [attr.height]="size() ?? 16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5h.01" /></svg>
+      }
       @case ('home') {
         <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9v12h14V9" /><path d="M10 21v-6h4v6" /></svg>
       }
