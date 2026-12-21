@@ -19,8 +19,9 @@ the web.
   Managers' lead moves (assign, recycle) follow the same rules as the web.
 - **Platforms:** iOS and Android, **identical** in features and look. Check every screen on both.
 - **Stack:** Expo with EAS Build and EAS Submit (no local Mac needed).
-- **Stores:** Apple Developer account exists; Google Play account doesn't yet. Public store listing vs
-  staff-only distribution is still open, so build for either.
+- **Stores:** staff only. iOS as an **unlisted App Store app** (or Custom App through Apple Business Manager);
+  Android as a **private Google Play app**. One store review per release, staff update normally. Apple Developer
+  account exists; the Google Play account doesn't yet.
 - **Name and icon:** "Nova Properties", using the web app's current icon/logo.
 - **Push notifications:** required. Urgent alerts (clock expired, callback due, lead assigned) must arrive with
   the app closed: Expo push tokens, a device-token table and register endpoint, delivery from
