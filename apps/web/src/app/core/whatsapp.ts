@@ -29,7 +29,12 @@ export function whatsappLink(opts: { phone?: string; text?: string }, phoneLike 
   return `https://web.whatsapp.com/send?phone=${phone}${text ? `&text=${text}` : ''}`;
 }
 
-/** Anchor attributes for a WhatsApp chat button: one reused tab and a sign-in hint on computers, a new tab on phones. */
+/**
+ * Anchor attributes for a WhatsApp chat button: one reused tab and a sign-in hint on computers, a new tab on phones.
+ * Security: this is the only link in the app without rel="noopener", and only on computers, so the WhatsApp Web tab
+ * can be reused (architecture accepted the reverse-tabnabbing trade-off for WhatsApp's own origin, PR 21). Keep it
+ * that way: every other external link keeps noopener noreferrer.
+ */
 export function whatsappAnchor(phoneLike = isPhoneLike()) {
   return phoneLike
     ? { target: '_blank', rel: 'noopener noreferrer', desktop: false }
