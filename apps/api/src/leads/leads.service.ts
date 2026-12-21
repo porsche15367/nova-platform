@@ -507,12 +507,27 @@ export class LeadsService {
     if (!p) throw new BadRequestException('Pick a unit from Inventory');
     const heldByThisLead = sql`exists (select 1 from ${deals} where ${deals.propertyId} = ${properties.id} and ${deals.leadId} = ${leadId}
       and ${deals.kind} = 'RESERVATION' and ${deals.financeStatus} <> 'CANCELLED')`;
+    // A unit Operations released by hand can still carry another lead's live deal. Until Finance cancels that deal,
+    // nobody else can take the unit, so a unit never has two open deals.
+    const heldElsewhere = sql`exists (select 1 from ${deals} where ${deals.propertyId} = ${properties.id} and ${deals.leadId} <> ${leadId}
+      and ${deals.financeStatus} <> 'CANCELLED')`;
     const [taken] = await tx
       .update(properties)
       .set({ status: kind === 'DONE_DEAL' ? 'SOLD' : 'RESERVED', updatedAt: new Date() })
-      .where(and(eq(properties.id, p.id), or(eq(properties.status, 'AVAILABLE'), and(eq(properties.status, 'RESERVED'), heldByThisLead))))
+      .where(
+        and(
+          eq(properties.id, p.id),
+          or(eq(properties.status, 'AVAILABLE'), and(eq(properties.status, 'RESERVED'), heldByThisLead)),
+          sql`not ${heldElsewhere}`,
+        ),
+      )
       .returning({ id: properties.id });
-    if (!taken) throw new ConflictException(`Unit ${p.code} is already ${p.status === 'SOLD' ? 'sold' : 'reserved'}`);
+    if (!taken) {
+      if (p.status === 'AVAILABLE') {
+        throw new ConflictException(`Unit ${p.code} still has an open deal from another client. Ask Finance to cancel that deal first`);
+      }
+      throw new ConflictException(`Unit ${p.code} is already ${p.status === 'SOLD' ? 'sold' : 'reserved'}`);
+    }
     return p;
   }
 
