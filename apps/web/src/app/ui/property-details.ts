@@ -93,7 +93,7 @@ export class PropertyDetailsDialog {
   }
   protected perSqm() {
     const u = this.c.unit;
-    return u.areaSqm ? fmtNumber(Math.round(u.price / u.areaSqm)) : null;
+    return u.areaSqm && u.price > 0 ? fmtNumber(Math.round(u.price / u.areaSqm)) : null;
   }
 }
 
