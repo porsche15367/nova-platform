@@ -1,14 +1,56 @@
-# Nova mobile (sales only)
+# Nova Properties (mobile, sales only)
 
-Placeholder. The mobile app comes after the web system and covers the sales part only:
-my leads (fresh and cold calls), recording actions, callbacks, my deals, my performance, and alerts.
-HR and Finance stay on the web.
+The sales app for iPhone and Android, built with Expo (SDK 58) and React Native. It covers the sales module only:
+My leads (fresh, cold calls, closed), the lead screen with Call, WhatsApp and Record outcome, callbacks, alerts,
+read-only Inventory, My deals, My performance and the profile. HR, Finance, people admin and rules stay on the web.
 
-Plan:
+Both platforms get the same screens and the same look. Navigation is native: a native stack with native headers and
+search bars, and the system tab bar (UITabBar on iOS, Material bottom navigation on Android). Bottom sheets are
+[Gorhom Bottom Sheet](https://github.com/gorhom/react-native-bottom-sheet).
 
-- Expo with React Native, joining the pnpm workspace when work starts.
-- Uses `@nova/api-client` and `@nova/shared`, so types and requests match the web app exactly.
-- Signs in with `POST /api/auth/login` and the header `X-Client: mobile`, which returns a bearer token
-  instead of a cookie. The token goes in the device's secure storage.
-- Live alerts over the same Socket.IO endpoint (`/api/socket.io`, token in `auth.token`), plus push
-  notifications: the API's `NotificationsService.send` is the single place to add Expo push delivery.
+## How it's built
+
+| Concern | Choice |
+| --- | --- |
+| Routing | Expo Router (`src/app`): `sign-in`, `(tabs)` with Leads, Inventory, Notifications and More, and `lead/[id]` over the tabs |
+| Server data | TanStack Query, through `@nova/api-client` and the types in `@nova/shared` |
+| App-only state | Zustand (`src/lib/prefs.ts`: language, theme, the My leads view), saved on the device |
+| Sign-in | `POST /api/auth/login` with `X-Client: mobile` returns a bearer token, kept in the Keychain or Keystore (`expo-secure-store`). Any 401 signs out |
+| Live alerts | Socket.IO at `/api/socket.io` with the token in the handshake. Urgent alerts buzz and show a banner above the tab bar |
+| Words | The same dictionary as the web (`packages/shared/src/dict.ts`), English and Arabic |
+| Right to left | `I18nManager.forceRTL`, applied by restarting the JavaScript when the language changes, so native headers, tabs and sheets flip too |
+| Look | The web's tokens in `src/lib/theme.ts`, light and dark; Readex Pro embedded by the `expo-font` plugin; the web's stroke icons in `src/ui/icon-paths.ts` |
+| Lists | FlashList with item types; the type and status chips on My leads stay pinned while the list scrolls |
+
+Push notifications, the Insights tab (dashboards for team leaders, managers, the GM and the CEO) and moving leads
+come in the next part.
+
+## Run it
+
+```bash
+pnpm install
+pnpm --filter @nova/shared --filter @nova/api-client build
+cd apps/mobile
+npx expo start            # then press i or a for a development build
+```
+
+The app talks to `EXPO_PUBLIC_API_URL` (staging by default, set per build profile in `eas.json`). For a local API,
+start it with `EXPO_PUBLIC_API_URL=http://<your computer's LAN IP>:4000/api npx expo start`.
+
+The libraries with native code (Gorhom, Reanimated, the date picker, secure storage) need a development build,
+not Expo Go: `npx eas-cli@latest build --profile development --platform ios` (or `android`).
+
+## Release
+
+EAS Build and EAS Submit, no local Mac needed. Staff only: an unlisted App Store app on iOS and a private Google Play
+app on Android. Bundle id and package: `com.novaproperties.sales`.
+
+```bash
+npx eas-cli@latest build --profile production --platform all
+npx eas-cli@latest submit --profile production --platform ios
+```
+
+## Checks
+
+`pnpm --filter @nova/mobile typecheck` and `pnpm --filter @nova/mobile test` (Jest with jest-expo and Testing Library).
+They also run with the rest of the repo in CI.

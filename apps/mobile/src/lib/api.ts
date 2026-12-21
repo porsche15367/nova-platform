@@ -1,0 +1,58 @@
+import { ApiError, createApiClient } from '@nova/api-client';
+import { create } from 'zustand';
+import { storage } from './storage';
+
+/** Set per build in eas.json. Staging is the only environment today. */
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://web-staging-8edbb3b3.up.railway.app/api';
+const TOKEN_KEY = 'nova.token';
+
+type Status = 'loading' | 'signedOut' | 'signedIn';
+
+interface Auth {
+  status: Status;
+  token: string | null;
+  restore: () => Promise<void>;
+  signIn: (email: string, password: string) => Promise<void>;
+  /** Drops the token here; the server session is ended too unless it was already dead. */
+  signOut: (opts?: { serverToo?: boolean }) => Promise<void>;
+}
+
+export const useAuth = create<Auth>()((set, get) => ({
+  status: 'loading',
+  token: null,
+  async restore() {
+    const token = await storage.get(TOKEN_KEY).catch(() => null);
+    set({ token, status: token ? 'signedIn' : 'signedOut' });
+  },
+  async signIn(email, password) {
+    const r = await api.auth.login(email.trim(), password);
+    if (!r.token) throw new ApiError(500, 'The server did not return a sign-in token', r);
+    await storage.set(TOKEN_KEY, r.token);
+    set({ token: r.token, status: 'signedIn' });
+  },
+  async signOut({ serverToo = true } = {}) {
+    if (serverToo && get().token) await api.auth.logout().catch(() => undefined);
+    await storage.remove(TOKEN_KEY).catch(() => undefined);
+    set({ token: null, status: 'signedOut' });
+  },
+}));
+
+/** The one API client, shared with the web app's types. Any 401 means the session is gone: back to sign in. */
+export const api = createApiClient({
+  baseUrl: API_URL,
+  client: 'mobile',
+  getToken: () => useAuth.getState().token,
+  onUnauthorized: () => {
+    if (useAuth.getState().status === 'signedIn') void useAuth.getState().signOut({ serverToo: false });
+  },
+});
+
+/** The server's message when there is one, else a plain fallback. */
+export function errorText(e: unknown, fallback: string): string {
+  if (e instanceof ApiError && e.status !== 0 && e.message) return e.message;
+  return fallback;
+}
+
+export function isOffline(e: unknown): boolean {
+  return e instanceof TypeError && /network/i.test(e.message);
+}

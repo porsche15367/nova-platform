@@ -1,0 +1,122 @@
+{
+  "expo": {
+    "name": "Nova Properties",
+    "slug": "nova-properties",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "novaproperties",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.novaproperties.sales",
+      "supportsTablet": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSCameraUsageDescription": "Take photos of the developer contract pages for a deal.",
+        "NSPhotoLibraryUsageDescription": "Pick photos of the developer contract pages for a deal.",
+        "LSApplicationQueriesSchemes": ["whatsapp", "tel"]
+      }
+    },
+    "android": {
+      "package": "com.novaproperties.sales",
+      "adaptiveIcon": {
+        "backgroundColor": "#ffffff",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": ["android.permission.CAMERA"]
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/icon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-localization",
+        {
+          "supportsRTL": true
+        }
+      ],
+      "expo-updates",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 96,
+          "backgroundColor": "#f2f4f3",
+          "dark": {
+            "image": "./assets/images/splash-icon-dark.png",
+            "backgroundColor": "#0f1716"
+          }
+        }
+      ],
+      [
+        "expo-font",
+        {
+          "ios": {
+            "fonts": [
+              "./assets/fonts/ReadexPro_400Regular.ttf",
+              "./assets/fonts/ReadexPro_500Medium.ttf",
+              "./assets/fonts/ReadexPro_600SemiBold.ttf",
+              "./assets/fonts/ReadexPro_700Bold.ttf"
+            ]
+          },
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "ReadexPro",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/ReadexPro_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "./assets/fonts/ReadexPro_500Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "./assets/fonts/ReadexPro_600SemiBold.ttf",
+                    "weight": 600
+                  },
+                  {
+                    "path": "./assets/fonts/ReadexPro_700Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Pick photos of the developer contract pages for a deal.",
+          "cameraPermission": "Take photos of the developer contract pages for a deal."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#0b5d5e"
+        }
+      ]
+    ],
+    "locales": {
+      "ar": {
+        "CFBundleDisplayName": "نوفا العقارية"
+      }
+    },
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

@@ -1,0 +1,81 @@
+import { useQuery } from '@tanstack/react-query';
+import { NativeTabs } from 'expo-router/native-tabs';
+import { api } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
+import { NOTIF_STATE_KEY } from '@/lib/live';
+import { isSalesman, rolesOf, useMe, useServerPrefs } from '@/lib/me';
+import { headerFont } from '@/lib/theme';
+import { useColors } from '@/lib/use-theme';
+import { UrgentBanner } from '@/features/alerts/urgent-banner';
+
+/** The native tab bar (UITabBar on iOS, Material bottom navigation on Android), with the app's own icons. */
+export default function TabsLayout() {
+  useServerPrefs();
+  const c = useColors();
+  const { t } = useI18n();
+  const me = useMe();
+  const salesman = isSalesman(rolesOf(me.data));
+  const counts = useQuery({
+    queryKey: ['counts', 'badges'],
+    queryFn: () => api.leads.counts(),
+    enabled: salesman,
+    refetchInterval: 60_000,
+  });
+  const notif = useQuery({
+    queryKey: NOTIF_STATE_KEY,
+    queryFn: async () => {
+      const r = await api.notifications.list({ limit: 1 });
+      return { unread: r.unread, unseen: r.unseen };
+    },
+  });
+  const needs = counts.data?.needsAction ?? 0;
+  const unread = notif.data?.unread ?? 0;
+  return (
+    <>
+      <NativeTabs
+        tintColor={c.action}
+        iconColor={{ default: c.inkMuted, selected: c.action }}
+        labelStyle={{
+          default: { ...headerFont(500), color: c.inkMuted, fontSize: 11 },
+          selected: { ...headerFont(600), color: c.action, fontSize: 11 },
+        }}
+        backgroundColor={c.surface}
+        indicatorColor={c.actionSoft}
+        badgeBackgroundColor={c.urgent}
+        badgeTextColor={c.urgentInk}
+        rippleColor={c.actionSoft}
+        labelVisibilityMode="labeled"
+        minimizeBehavior="never"
+      >
+        <NativeTabs.Trigger name="leads">
+          <NativeTabs.Trigger.Label>
+            {salesman ? t('nav.myLeads') : t('nav.allLeads')}
+          </NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon
+            src={
+              salesman ? require('../../../assets/tabs/users.png') : require('../../../assets/tabs/list.png')
+            }
+            renderingMode="template"
+          />
+          <NativeTabs.Trigger.Badge hidden={!needs}>{String(needs)}</NativeTabs.Trigger.Badge>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="inventory">
+          <NativeTabs.Trigger.Label>{t('nav.inventory')}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/home.png')} renderingMode="template" />
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="alerts">
+          <NativeTabs.Trigger.Label>{t('nav.alerts')}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/bell.png')} renderingMode="template" />
+          <NativeTabs.Trigger.Badge hidden={!unread}>
+            {unread > 99 ? '99+' : String(unread)}
+          </NativeTabs.Trigger.Badge>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="more">
+          <NativeTabs.Trigger.Label>{t('mobile.more')}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/menu.png')} renderingMode="template" />
+        </NativeTabs.Trigger>
+      </NativeTabs>
+      <UrgentBanner />
+    </>
+  );
+}

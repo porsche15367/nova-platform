@@ -58,6 +58,17 @@ export interface ClientOptions {
   /** Bearer token for the mobile app. The web app uses the session cookie instead. */
   getToken?: () => string | null | Promise<string | null>;
   fetch?: typeof fetch;
+  /** 'mobile' makes sign-in return the token in the body (the app keeps it in secure storage) instead of a cookie. */
+  client?: 'web' | 'mobile';
+  /** Called on every 401, e.g. so the mobile app can drop a dead token and show sign in. */
+  onUnauthorized?: () => void;
+}
+
+/** A file on a phone, as React Native's FormData takes it. */
+export interface NativeFile {
+  uri: string;
+  name: string;
+  type: string;
 }
 
 type Query = Record<string, string | number | boolean | undefined | null>;
@@ -77,6 +88,7 @@ export function createApiClient(opts: ClientOptions) {
     const headers: Record<string, string> = {};
     const token = await opts.getToken?.();
     if (token) headers.Authorization = `Bearer ${token}`;
+    if (opts.client === 'mobile') headers['X-Client'] = 'mobile';
     const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
     if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
     const res = await f(opts.baseUrl + path + qs, {
@@ -88,7 +100,9 @@ export function createApiClient(opts: ClientOptions) {
     const text = await res.text();
     const data = text ? JSON.parse(text) : undefined;
     if (!res.ok) {
-      const msg = (data && (Array.isArray(data.message) ? data.message.join(', ') : data.message)) || res.statusText;
+      if (res.status === 401) opts.onUnauthorized?.();
+      const msg =
+        (data && (Array.isArray(data.message) ? data.message.join(', ') : data.message)) || res.statusText;
       throw new ApiError(res.status, msg, data);
     }
     return data as T;
@@ -96,11 +110,13 @@ export function createApiClient(opts: ClientOptions) {
 
   return {
     auth: {
-      login: (email: string, password: string) => call<{ ok: true; token?: string }>('POST', '/auth/login', { email, password }),
+      login: (email: string, password: string) =>
+        call<{ ok: true; token?: string }>('POST', '/auth/login', { email, password }),
       logout: () => call('POST', '/auth/logout'),
       me: () => call<Me>('GET', '/auth/me'),
       switchCompany: (companyId: string) => call('PUT', '/auth/company', { companyId }),
-      preferences: (p: { locale?: 'en' | 'ar'; theme?: 'light' | 'dark' | 'system' }) => call('PUT', '/auth/preferences', p),
+      preferences: (p: { locale?: 'en' | 'ar'; theme?: 'light' | 'dark' | 'system' }) =>
+        call('PUT', '/auth/preferences', p),
       changePassword: (b: ChangePasswordInput) => call<{ ok: true }>('POST', '/auth/password', b),
     },
     profile: {
@@ -109,113 +125,172 @@ export function createApiClient(opts: ClientOptions) {
       updateMe: (b: { phone?: string | null }) => call<{ ok: true }>('PATCH', '/profile/me', b),
     },
     leads: {
-      list: (q: {
-        view?: 'mine' | 'myLeads' | 'waiting' | 'all' | 'callbacks' | 'overdue';
-        kind?: LeadKind;
-        status?: LeadStatus;
-        stage?: LeadStage;
-        q?: string;
-        teamId?: string;
-        salesUnitId?: string;
-        limit?: number;
-        cursor?: string;
-        needsAction?: boolean;
-        closed?: boolean;
-        open?: boolean;
-      } & MyLeadFilters) => call<Page<LeadSummary>>('GET', '/leads', undefined, q),
+      list: (
+        q: {
+          view?: 'mine' | 'myLeads' | 'waiting' | 'all' | 'callbacks' | 'overdue';
+          kind?: LeadKind;
+          status?: LeadStatus;
+          stage?: LeadStage;
+          q?: string;
+          teamId?: string;
+          salesUnitId?: string;
+          limit?: number;
+          cursor?: string;
+          needsAction?: boolean;
+          closed?: boolean;
+          open?: boolean;
+        } & MyLeadFilters,
+      ) => call<Page<LeadSummary>>('GET', '/leads', undefined, q),
       counts: (f: MyLeadFilters = {}) => call<MyLeadCounts>('GET', '/leads/counts', undefined, f),
       waitingCount: () => call<{ total: number; nearLimit: number }>('GET', '/leads/waiting-count'),
       checkPhone: (phone: string) => call<DuplicateCheck>('GET', '/leads/check-phone', undefined, { phone }),
-      create: (input: CreateLeadInput) => call<{ id: string; existingClient: boolean }>('POST', '/leads', input),
+      create: (input: CreateLeadInput) =>
+        call<{ id: string; existingClient: boolean }>('POST', '/leads', input),
       bulk: (rows: CreateLeadInput[]) =>
         call<Array<{ row: number; id?: string; error?: string }>>('POST', '/leads/bulk', { rows }),
       get: (id: string) => call<LeadDetail>('GET', `/leads/${id}`),
       /** Older history: pass the lead's historyOlder, then each page's nextCursor. Each page is oldest to newest. */
-      history: (id: string, cursor: string) => call<Page<LeadEvent>>('GET', `/leads/${id}/history`, undefined, { cursor }),
+      history: (id: string, cursor: string) =>
+        call<Page<LeadEvent>>('GET', `/leads/${id}/history`, undefined, { cursor }),
       targets: (id: string) => call<AssignableTarget[]>('GET', `/leads/${id}/targets`),
       /** expectHolderId: who held it when the caller looked; the server answers 409 if it has moved since. */
       assign: (id: string, toUserId: string, reason?: string, expectHolderId?: string | null) =>
         call('POST', `/leads/${id}/assign`, { toUserId, reason, expectHolderId }),
       recycle: (id: string, toUserId: string, reason?: string, expectHolderId?: string | null) =>
         call('POST', `/leads/${id}/recycle`, { toUserId, reason, expectHolderId }),
-      action: (id: string, input: RecordActionInput) => call<{ ok: true; dealId: string | null }>('POST', `/leads/${id}/actions`, input),
+      action: (id: string, input: RecordActionInput) =>
+        call<{ ok: true; dealId: string | null }>('POST', `/leads/${id}/actions`, input),
     },
     attachments: {
-      upload: (file: Blob, name: string) => {
+      upload: (file: Blob | NativeFile, name: string) => {
         const fd = new FormData();
-        fd.append('file', file, name);
+        if (file instanceof Blob) fd.append('file', file, name);
+        // React Native's FormData reads { uri, name, type } and streams the file from disk.
+        else fd.append('file', { ...file, name } as unknown as Blob);
         return call<{ id: string; fileName: string }>('POST', '/attachments', fd);
       },
       url: (id: string) => call<{ url: string }>('GET', `/attachments/${id}/url`),
     },
     deals: {
       /** Numbered pages: keep asOf from the first page for the rest; ask for total once per filter change. */
-      list: (q: { mine?: boolean; status?: FinanceStatus; page?: number; limit?: number; asOf?: string; total?: boolean } = {}) =>
-        call<DealPage>('GET', '/deals', undefined, q),
+      list: (
+        q: {
+          mine?: boolean;
+          status?: FinanceStatus;
+          page?: number;
+          limit?: number;
+          asOf?: string;
+          total?: boolean;
+        } = {},
+      ) => call<DealPage>('GET', '/deals', undefined, q),
       setStatus: (id: string, status: FinanceStatus) => call('PUT', `/deals/${id}/status`, { status }),
     },
     performance: {
-      me: () => call<PerformanceRow & { teamRank: number | null; teamSize: number }>('GET', '/performance/me'),
+      me: () =>
+        call<PerformanceRow & { teamRank: number | null; teamSize: number }>('GET', '/performance/me'),
       dashboard: (scope: 'TEAM' | 'SALES_UNIT' | 'COMPANY', id?: string) =>
         call<Dashboard>('GET', '/performance/dashboard', undefined, { scope, id }),
       group: () =>
-        call<Array<PerformanceRow & { deals: Dashboard['deals']; leadsThisMonth: number }>>('GET', '/performance/group'),
+        call<Array<PerformanceRow & { deals: Dashboard['deals']; leadsThisMonth: number }>>(
+          'GET',
+          '/performance/group',
+        ),
     },
     notifications: {
-      list: (q: { unread?: boolean; urgent?: boolean; type?: string; limit?: number; cursor?: string } = {}) =>
-        call<Page<NotificationItem> & NotificationState>('GET', '/notifications', undefined, q),
-      read: (ids: string[] | 'all') => call<{ ok: true } & NotificationState>('POST', '/notifications/read', { ids }),
+      list: (
+        q: { unread?: boolean; urgent?: boolean; type?: string; limit?: number; cursor?: string } = {},
+      ) => call<Page<NotificationItem> & NotificationState>('GET', '/notifications', undefined, q),
+      read: (ids: string[] | 'all') =>
+        call<{ ok: true } & NotificationState>('POST', '/notifications/read', { ids }),
       /** The bell or the page was opened. */
       seen: () => call<{ ok: true } & NotificationState>('POST', '/notifications/seen'),
     },
     inventory: {
-      developers: (q: { q?: string; limit?: number; cursor?: string } = {}) => call<Page<DeveloperItem>>('GET', '/inventory/developers', undefined, q),
+      developers: (q: { q?: string; limit?: number; cursor?: string } = {}) =>
+        call<Page<DeveloperItem>>('GET', '/inventory/developers', undefined, q),
       createDeveloper: (b: DeveloperInput) => call<{ id: string }>('POST', '/inventory/developers', b),
-      updateDeveloper: (id: string, b: Partial<DeveloperInput>) => call('PATCH', `/inventory/developers/${id}`, b),
+      updateDeveloper: (id: string, b: Partial<DeveloperInput>) =>
+        call('PATCH', `/inventory/developers/${id}`, b),
       deleteDeveloper: (id: string) => call('DELETE', `/inventory/developers/${id}`),
       summary: () => call<InventorySummary>('GET', '/inventory/summary'),
-      projects: (q: { developerId?: string; id?: string; q?: string; limit?: number; cursor?: string } = {}) =>
-        call<Page<ProjectItem>>('GET', '/inventory/projects', undefined, q),
+      projects: (
+        q: { developerId?: string; id?: string; q?: string; limit?: number; cursor?: string } = {},
+      ) => call<Page<ProjectItem>>('GET', '/inventory/projects', undefined, q),
       createProject: (b: ProjectInput) => call<{ id: string }>('POST', '/inventory/projects', b),
       updateProject: (id: string, b: Partial<ProjectInput>) => call('PATCH', `/inventory/projects/${id}`, b),
       deleteProject: (id: string) => call('DELETE', `/inventory/projects/${id}`),
       properties: (
-        q: { developerId?: string; projectId?: string; status?: PropertyStatus; propertyType?: PropertyType; q?: string; forLead?: string; limit?: number; cursor?: string } = {},
+        q: {
+          developerId?: string;
+          projectId?: string;
+          status?: PropertyStatus;
+          propertyType?: PropertyType;
+          q?: string;
+          forLead?: string;
+          limit?: number;
+          cursor?: string;
+        } = {},
       ) => call<Page<PropertyItem>>('GET', '/inventory/properties', undefined, q),
-      propertiesCount: (q: { developerId?: string; projectId?: string; status?: PropertyStatus; propertyType?: PropertyType; q?: string; forLead?: string } = {}) =>
-        call<{ total: number }>('GET', '/inventory/properties/count', undefined, q),
+      propertiesCount: (
+        q: {
+          developerId?: string;
+          projectId?: string;
+          status?: PropertyStatus;
+          propertyType?: PropertyType;
+          q?: string;
+          forLead?: string;
+        } = {},
+      ) => call<{ total: number }>('GET', '/inventory/properties/count', undefined, q),
       holder: (id: string) => call<PropertyHolderResult>('GET', `/inventory/properties/${id}/holder`),
       createProperty: (b: PropertyInput) => call<{ id: string }>('POST', '/inventory/properties', b),
-      updateProperty: (id: string, b: Partial<PropertyInput> & { releaseLiveDeal?: boolean; releaseReason?: string }) => call('PATCH', `/inventory/properties/${id}`, b),
+      updateProperty: (
+        id: string,
+        b: Partial<PropertyInput> & { releaseLiveDeal?: boolean; releaseReason?: string },
+      ) => call('PATCH', `/inventory/properties/${id}`, b),
       deleteProperty: (id: string) => call('DELETE', `/inventory/properties/${id}`),
     },
     settings: {
       rules: () => call<CompanyRules>('GET', '/settings/rules'),
       updateRules: (r: CompanyRules) => call<CompanyRules>('PUT', '/settings/rules', r),
       targets: () =>
-        call<Array<{ id: string; userId: string; name: string; interestedPerDay: number; meetingsPerWeek: number; reason: string | null }>>(
-          'GET',
-          '/settings/targets',
-        ),
-      setTarget: (t: { userId: string; interestedPerDay: number; meetingsPerWeek: number; reason?: string | null }) =>
-        call('PUT', '/settings/targets', t),
+        call<
+          Array<{
+            id: string;
+            userId: string;
+            name: string;
+            interestedPerDay: number;
+            meetingsPerWeek: number;
+            reason: string | null;
+          }>
+        >('GET', '/settings/targets'),
+      setTarget: (t: {
+        userId: string;
+        interestedPerDay: number;
+        meetingsPerWeek: number;
+        reason?: string | null;
+      }) => call('PUT', '/settings/targets', t),
       removeTarget: (userId: string) => call('DELETE', `/settings/targets/${userId}`),
     },
     org: {
       companies: () => call<CompanyItem[]>('GET', '/org/companies'),
       createCompany: (b: { name: string; slug: string }) => call<CompanyItem>('POST', '/org/companies', b),
-      tree: (companyId?: string) =>
-        call<OrgTree>('GET', '/org/tree', undefined, { companyId }),
-      createUnit: (b: { parentId: string; kind: OrgUnitKind; name: string }) => call<OrgUnitItem>('POST', '/org/units', b),
+      tree: (companyId?: string) => call<OrgTree>('GET', '/org/tree', undefined, { companyId }),
+      createUnit: (b: { parentId: string; kind: OrgUnitKind; name: string }) =>
+        call<OrgUnitItem>('POST', '/org/units', b),
       renameUnit: (id: string, name: string) => call<OrgUnitItem>('PATCH', `/org/units/${id}`, { name }),
       deleteUnit: (id: string) => call('DELETE', `/org/units/${id}`),
-      people: (q: { q?: string; userId?: string; active?: boolean; limit?: number; cursor?: string } = {}) => call<Page<PersonItem>>('GET', '/org/people', undefined, q),
-      createUser: (b: NewPersonInput) => call<{ id: string; name: string; email: string }>('POST', '/org/users', b),
-      updateUser: (id: string, b: { name?: string; email?: string; phone?: string | null }) => call('PATCH', `/org/users/${id}`, b),
+      people: (q: { q?: string; userId?: string; active?: boolean; limit?: number; cursor?: string } = {}) =>
+        call<Page<PersonItem>>('GET', '/org/people', undefined, q),
+      createUser: (b: NewPersonInput) =>
+        call<{ id: string; name: string; email: string }>('POST', '/org/users', b),
+      updateUser: (id: string, b: { name?: string; email?: string; phone?: string | null }) =>
+        call('PATCH', `/org/users/${id}`, b),
       setPassword: (id: string, password: string) => call('POST', `/org/users/${id}/password`, { password }),
       setActive: (id: string, active: boolean) => call('POST', `/org/users/${id}/active`, { active }),
-      addMembership: (b: { userId: string; companyId: string; orgUnitId: string; role: Role }) => call('POST', '/org/memberships', b),
-      moveMembership: (id: string, b: { orgUnitId: string; role: Role }) => call('PATCH', `/org/memberships/${id}`, b),
+      addMembership: (b: { userId: string; companyId: string; orgUnitId: string; role: Role }) =>
+        call('POST', '/org/memberships', b),
+      moveMembership: (id: string, b: { orgUnitId: string; role: Role }) =>
+        call('PATCH', `/org/memberships/${id}`, b),
       removeMembership: (id: string) => call('DELETE', `/org/memberships/${id}`),
     },
   };
