@@ -354,7 +354,7 @@ export const ar: Dict = {
     title: { move: 'نقل العميل', recycle: 'إعادة توزيع العميل', assign: 'إرسال العميل' },
     desc: 'اختر من يستلم هذا العميل ولماذا.', search: 'ابحث عن شخص', nobody: 'لا يوجد من يمكنك نقل هذا العميل إليه.',
     open: '{n} مفتوح', optional: 'اختياري', with: 'مع', noHolder: 'بانتظار الإرسال',
-    reasons: { noAction: 'لا إجراء في الوقت', absent: 'المندوب غائب', clientAsked: 'العميل طلب شخصًا آخر', rebalance: 'موازنة الحمل' },
+    reasons: { noAction: 'لا إجراء في الوقت', absent: 'المندوب غائب', clientAsked: 'العميل طلب شخصًا آخر', rebalance: 'توزيع العملاء بالتساوي' },
     what: { getsClock: 'يستلمه {name} الآن بمؤقت جديد مدته {n} دقيقة.', gets: 'يستلمه {name} الآن.', told: 'سيُبلَّغ {name} بأنه نُقل.' },
     go: { move: 'نقل العميل', recycle: 'إعادة توزيع', assign: 'إرسال' },
     done: { move: 'نُقل إلى {name}', assign: 'أُرسل إلى {name}' },
