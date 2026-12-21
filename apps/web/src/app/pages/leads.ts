@@ -445,12 +445,26 @@ export class MyLeadsPage {
         /* nothing saved */
       }
     }
-    // Back on a phone: once the list is on screen again, put it where it was.
+    // Back on a phone (our button or the browser's): when a lead screen closes, put the list where it was.
+    // Only the change from "a lead is open" to "no lead" restores, so nothing on the way in can use it up.
+    let wasOpen = false;
     effect(() => {
-      if (this.selected() || !this.leads.data() || this.listScroll == null) return;
+      const open = !!this.selected();
+      if (open) {
+        wasOpen = true;
+        return;
+      }
+      if (!wasOpen || !this.leads.data() || this.listScroll == null) return;
+      wasOpen = false;
       const y = this.listScroll;
       this.listScroll = null;
-      requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y, behavior: 'instant' })));
+      // The rows can take a few frames to be back at full height: keep trying briefly until the page can reach y.
+      let tries = 0;
+      const put = () => {
+        window.scrollTo({ top: y, behavior: 'instant' });
+        if (Math.abs(window.scrollY - y) > 2 && ++tries < 30) requestAnimationFrame(put);
+      };
+      requestAnimationFrame(put);
     });
     effect(() => {
       const q = this.params();
