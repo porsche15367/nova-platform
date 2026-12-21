@@ -53,7 +53,7 @@ import { logEvent } from './events';
 type LeadRow = typeof leads.$inferSelect;
 
 export interface LeadListFilter {
-  view?: 'mine' | 'waiting' | 'all' | 'callbacks' | 'overdue';
+  view?: 'mine' | 'myLeads' | 'waiting' | 'all' | 'callbacks' | 'overdue';
   kind?: LeadKind;
   status?: LeadStatus;
   stage?: LeadStage;
@@ -251,6 +251,12 @@ export class LeadsService {
     let order: SQL[] = [desc(leads.createdAt)];
     switch (f.view) {
       case 'mine':
+        // Everything I hold at the stage the caller asks for (dashboards pass stage).
+        conds.push(eq(leads.holderUserId, a.userId));
+        order = [sql`${leads.clockDeadline} asc nulls last`, asc(leads.assignedAt)];
+        break;
+      case 'myLeads':
+        // The salesman's My leads screen: same base as myCounts().
         conds.push(this.myBase(a), ...this.myFilterConds(f));
         if (f.needsAction) conds.push(needsActionSql());
         if (f.closed) conds.push(inArray(leads.status, [...CLOSED_STATUSES]));
@@ -276,7 +282,7 @@ export class LeadsService {
     if (f.stage) conds.push(eq(leads.stage, f.stage));
     if (f.teamId) conds.push(eq(leads.teamId, f.teamId));
     if (f.salesUnitId) conds.push(eq(leads.salesUnitId, f.salesUnitId));
-    if (f.q?.trim() && f.view !== 'mine') conds.push(this.searchCond(f.q));
+    if (f.q?.trim() && f.view !== 'myLeads') conds.push(this.searchCond(f.q));
     return selectLeadSummaries(this.db, and(...conds), { orderBy: order, limit: f.limit, offset: f.offset });
   }
 

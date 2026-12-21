@@ -251,7 +251,7 @@ function narrowSignal() {
                           <span class="shrink-0 whitespace-nowrap">· <bdi dir="ltr">{{ txt.budget(l) }}</bdi></span>
                         }
                       </div>
-                      <div class="truncate text-xs leading-[18px] text-ink-muted">{{ when(l) }}</div>
+                      <div class="flex min-w-0 gap-1 text-xs leading-[18px] text-ink-muted"><span class="min-w-0 truncate">{{ txt.source(l) }}</span><span aria-hidden="true">·</span><span class="shrink-0 whitespace-nowrap">{{ when(l) }}</span></div>
                     </div>
                     @if (l.clockDeadline) {
                       <nv-clock [deadline]="l.clockDeadline" [assignedAt]="l.assignedAt" />
@@ -364,7 +364,7 @@ export class MyLeadsPage {
       const v = this.view();
       const st = v.status;
       return api.leads.list({
-        view: 'mine',
+        view: 'myLeads',
         kind: v.type === 'ALL' ? undefined : v.type,
         status: st === 'needs' || st === 'open' || st === 'closed' ? undefined : st,
         needsAction: st === 'needs' || undefined,
@@ -470,8 +470,8 @@ export class MyLeadsPage {
     return parts.join(' · ');
   }
   protected when(l: LeadSummary) {
-    if (l.status === 'CALL_BACK' && l.callbackAt) return `${this.txt.source(l)} · ${this.i.t('leads.callbackAt', { at: this.i.dt(l.callbackAt) })}`;
-    return `${this.txt.source(l)} · ${this.i.ago(l.assignedAt)}`;
+    if (l.status === 'CALL_BACK' && l.callbackAt) return this.i.t('leads.callbackAt', { at: this.i.dt(l.callbackAt) });
+    return this.i.ago(l.assignedAt);
   }
 
   /** Change the filters. Each change starts the list from the top. */
