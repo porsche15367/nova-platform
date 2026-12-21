@@ -52,7 +52,7 @@ the web.
 - The 7 outcomes come from `LEAD_ACTIONS`. Call back needs a date and time. Reservation and Done deal need the
   **first 5 contract pages** (`CONTRACT_PAGES_REQUIRED`) uploaded via `/attachments`, then go to Finance.
 - Fresh leads run on a response clock (15 min default, per company rules). Show the countdown from the server's
-  deadline, never a local guess. Cold calls are off the clock unless the rules say otherwise.
+  `clockDeadline`, never a local guess. Cold calls are off the clock unless the rules say otherwise.
 - Phone numbers: always through `normalizePhone`; display left to right even in Arabic. Call and WhatsApp
   are one tap (`tel:` and `https://wa.me/<number>`).
 
