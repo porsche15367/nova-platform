@@ -12,7 +12,6 @@ import {
   LEAD_STATUSES,
   PROPERTY_TYPES,
   RECYCLABLE_STATUSES,
-  normalizePhone,
   type AssignedWindow,
   type LeadKind,
   type LeadSource,
@@ -23,6 +22,7 @@ import {
 } from '@nova/shared';
 import { api, query } from '../core/api';
 import { I18n } from '../core/i18n';
+import { whatsappAnchor, whatsappLink } from '../core/whatsapp';
 import { Session } from '../core/session';
 import { MoveLeadDialog } from '../ui/move-lead-dialog';
 import { ActionForm } from '../ui/action-form';
@@ -88,7 +88,7 @@ function narrowSignal() {
       </div>
       <div class="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-line bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <a [href]="tel(c.client.phone)" class="btn btn-primary h-12 flex-1 px-2 whitespace-nowrap"><nv-icon name="phone" />{{ i.t('leads.call') }}</a>
-        <a [href]="wa(c.client.phone)" target="_blank" rel="noopener noreferrer" class="btn h-12 flex-1 bg-[#1f8a4c] px-2 whitespace-nowrap text-white hover:opacity-90"><nv-icon name="message" />{{ i.t('leads.whatsapp') }}</a>
+        <a [href]="wa(c.client.phone)" [target]="waA.target" [attr.rel]="waA.rel" [attr.title]="waA.desktop ? i.t('leads.waWebHint') : null" [attr.aria-description]="waA.desktop ? i.t('leads.waWebHint') : null" class="btn h-12 flex-1 bg-[#1f8a4c] px-2 whitespace-nowrap text-white hover:opacity-90"><nv-icon name="message" />{{ i.t('leads.whatsapp') }}</a>
         <button type="button" class="btn btn-secondary h-12 flex-[1.4] px-2 whitespace-nowrap" (click)="sheet.set(true)">{{ i.t('leads.record') }}</button>
       </div>
       @if (sheet()) {
@@ -443,7 +443,7 @@ function narrowSignal() {
                     <td class="whitespace-nowrap" (click)="$event.stopPropagation()">
                       <div class="flex items-center justify-end gap-1">
                         <a [href]="tel(l.client.phone)" class="grid h-9 w-9 place-items-center max-xl:hidden rounded-lg text-action hover:bg-sunken" [attr.aria-label]="i.t('leads.callName', { name: l.client.name })" [title]="i.t('leads.call')"><nv-icon name="phone" /></a>
-                        <a [href]="wa(l.client.phone)" target="_blank" rel="noopener noreferrer" class="grid h-9 w-9 place-items-center max-xl:hidden rounded-lg text-[#1f8a4c] hover:bg-sunken" [attr.aria-label]="i.t('leads.waName', { name: l.client.name })" [title]="i.t('leads.whatsapp')"><nv-icon name="message" /></a>
+                        <a [href]="wa(l.client.phone)" [target]="waA.target" [attr.rel]="waA.rel" class="grid h-9 w-9 place-items-center max-xl:hidden rounded-lg text-[#1f8a4c] hover:bg-sunken" [attr.aria-label]="i.t('leads.waName', { name: l.client.name })" [title]="waA.desktop ? i.t('leads.whatsapp') + ' · ' + i.t('leads.waWebHint') : i.t('leads.whatsapp')" [attr.aria-description]="waA.desktop ? i.t('leads.waWebHint') : null"><nv-icon name="message" /></a>
                         <button type="button" class="btn btn-primary btn-sm ms-1" (click)="record.set(l)">{{ i.t('leads.record') }}</button>
                       </div>
                     </td>
@@ -493,7 +493,7 @@ function narrowSignal() {
             </div>
             <div class="flex items-center gap-2">
               <a [href]="tel(c.client.phone)" class="btn btn-primary btn-sm whitespace-nowrap"><nv-icon name="phone" [size]="16" />{{ i.t('leads.call') }}</a>
-              <a [href]="wa(c.client.phone)" target="_blank" rel="noopener noreferrer" class="btn btn-sm whitespace-nowrap bg-[#1f8a4c] text-white hover:opacity-90"><nv-icon name="message" [size]="16" />{{ i.t('leads.whatsapp') }}</a>
+              <a [href]="wa(c.client.phone)" [target]="waA.target" [attr.rel]="waA.rel" [attr.title]="waA.desktop ? i.t('leads.waWebHint') : null" [attr.aria-description]="waA.desktop ? i.t('leads.waWebHint') : null" class="btn btn-sm whitespace-nowrap bg-[#1f8a4c] text-white hover:opacity-90"><nv-icon name="message" [size]="16" />{{ i.t('leads.whatsapp') }}</a>
               <button type="button" class="btn btn-secondary btn-sm whitespace-nowrap" (click)="record.set(c)">{{ i.t('leads.record') }}</button>
               @if (c.clockDeadline) {
                 <span class="ms-auto"><nv-clock [deadline]="c.clockDeadline" [assignedAt]="c.assignedAt" [bar]="false" /></span>
@@ -936,7 +936,9 @@ export class MyLeadsPage {
     this.confirmTimer = setTimeout(() => this.confirmation.set(null), 8000);
   }
   protected tel = (phone: string) => `tel:${phone.replace(/\s/g, '')}`;
-  protected wa = (phone: string) => `https://wa.me/${normalizePhone(phone)}`;
+  protected wa = (phone: string) => whatsappLink({ phone });
+  /** One reused WhatsApp Web tab and a sign-in hint on computers; a new tab (the app) on phones. */
+  protected readonly waA = whatsappAnchor();
 }
 
 @Component({

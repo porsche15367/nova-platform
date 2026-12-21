@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { api } from '../core/api';
 import { fmtAgo, fmtDateTime, fmtMoney, fmtNumber, I18n } from '../core/i18n';
 import { Session } from '../core/session';
+import { whatsappLink } from '../core/whatsapp';
 
 export const STATUS_TONE: Record<PropertyStatus, string> = {
   AVAILABLE: 'bg-positive-soft text-positive',
@@ -166,7 +167,7 @@ export class PropertyDetailsDialog {
       p?.deliveryYear ? `${t('inv.deliveryYear')}: ${p.deliveryYear}` : null,
       u.price > 0 ? t('inv.waPrice', { p: fmtNumber(u.price) }) : t('inv.priceOnRequest'),
     ];
-    return `https://wa.me/?text=${encodeURIComponent(lines.filter(Boolean).join('\n'))}`;
+    return whatsappLink({ text: lines.filter(Boolean).join('\n') });
   }
   protected readonly money = fmtMoney;
   protected readonly num = fmtNumber;
