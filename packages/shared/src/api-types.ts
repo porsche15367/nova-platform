@@ -67,6 +67,39 @@ export interface LeadSummary {
   createdAt: string;
 }
 
+/** When a salesman's lead reached them, for the My leads filter. Days are in the business time zone. */
+export const ASSIGNED_WINDOWS = ['TODAY', 'WEEK', 'OLDER'] as const;
+export type AssignedWindow = (typeof ASSIGNED_WINDOWS)[number];
+
+/** Search and Filters on My leads. The counts and the list both apply them. */
+export type MyLeadFilters = {
+  q?: string;
+  propertyType?: PropertyType;
+  source?: LeadSource;
+  assigned?: AssignedWindow;
+};
+
+export interface MyLeadCountBlock {
+  /** Everything but Not interested and Done deal. */
+  open: number;
+  /** Not interested and Done deal. */
+  closed: number;
+  /** On the clock (running or run out), or a callback that is due. */
+  needsAction: number;
+  byStatus: Record<LeadStatus, number>;
+}
+
+/** The salesman's own leads, counted. fresh, cold and callbacks ignore the filters, for the menu badges. */
+export interface MyLeadCounts {
+  fresh: number;
+  cold: number;
+  callbacks: number;
+  needsAction: number;
+  ALL: MyLeadCountBlock;
+  FRESH: MyLeadCountBlock;
+  COLD: MyLeadCountBlock;
+}
+
 export interface LeadEvent {
   id: string;
   type: LeadEventType;

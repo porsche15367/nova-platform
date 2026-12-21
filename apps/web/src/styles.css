@@ -120,6 +120,7 @@ body {
   .btn-primary { @apply bg-action text-action-ink hover:bg-action-hover; }
   .btn-secondary { @apply border-line-strong bg-surface text-ink hover:bg-sunken; }
   .btn-move { @apply border-urgent bg-surface text-urgent hover:bg-urgent-soft; }
+  .drawer-item { @apply flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-3 text-start text-base font-medium text-ink-muted hover:bg-sunken hover:text-ink; }
   .menu-item { @apply flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-3 text-start text-sm font-medium text-ink no-underline outline-none hover:bg-sunken focus-visible:bg-sunken; }
   .btn-danger { @apply bg-urgent text-urgent-ink hover:opacity-90; }
   .btn-ghost { @apply bg-transparent text-action hover:bg-action-soft; }
@@ -314,3 +315,17 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .nv-dialog, .nv-dialog-backdrop, .nv-menu, .nv-pulse { animation: none; }
 }
+
+/* The phone menu slides in from the start side: the left in English, the right in Arabic. */
+@keyframes nv-drawer-in { from { transform: translateX(-100%); } }
+@keyframes nv-drawer-in-rtl { from { transform: translateX(100%); } }
+@keyframes nv-fade-in { from { opacity: 0; } }
+.nv-drawer { animation: nv-drawer-in 200ms ease-out; }
+[dir='rtl'] .nv-drawer { animation-name: nv-drawer-in-rtl; }
+.nv-drawer-backdrop { animation: nv-fade-in 200ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .nv-drawer, .nv-drawer-backdrop { animation: none; } }
+@keyframes nv-sheet-in { from { transform: translateY(100%); } }
+.nv-sheet { animation: nv-sheet-in 220ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .nv-sheet { animation: none; } }
+.nv-chips { scrollbar-width: none; }
+.nv-chips::-webkit-scrollbar { display: none; }

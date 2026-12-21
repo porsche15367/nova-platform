@@ -27,6 +27,8 @@ import type {
   ProjectInput,
   ProjectItem,
   PropertyInput,
+  MyLeadCounts,
+  MyLeadFilters,
   PropertyItem,
   PropertyStatus,
   PropertyType,
@@ -111,8 +113,11 @@ export function createApiClient(opts: ClientOptions) {
         salesUnitId?: string;
         limit?: number;
         offset?: number;
-      }) => call<LeadSummary[]>('GET', '/leads', undefined, q),
-      counts: () => call<{ fresh: number; cold: number; callbacks: number }>('GET', '/leads/counts'),
+        needsAction?: boolean;
+        closed?: boolean;
+        open?: boolean;
+      } & MyLeadFilters) => call<LeadSummary[]>('GET', '/leads', undefined, q),
+      counts: (f: MyLeadFilters = {}) => call<MyLeadCounts>('GET', '/leads/counts', undefined, f),
       checkPhone: (phone: string) => call<DuplicateCheck>('GET', '/leads/check-phone', undefined, { phone }),
       create: (input: CreateLeadInput) => call<{ id: string; existingClient: boolean }>('POST', '/leads', input),
       bulk: (rows: CreateLeadInput[]) =>

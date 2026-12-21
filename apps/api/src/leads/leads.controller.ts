@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { LEAD_ACTIONS, LEAD_KINDS, LEAD_SOURCES, LEAD_STAGES, LEAD_STATUSES, PROPERTY_TYPES } from '@nova/shared';
+import { ASSIGNED_WINDOWS, LEAD_ACTIONS, LEAD_KINDS, LEAD_SOURCES, LEAD_STAGES, LEAD_STATUSES, PROPERTY_TYPES } from '@nova/shared';
 import { ZodPipe } from '../common/zod.pipe';
 import { CurrentActor, type CompanyActor } from '../auth/decorators';
 import { LeadsService } from './leads.service';
@@ -20,6 +20,11 @@ const createSchema = z.object({
   note: z.string().max(2000).nullish(),
   sendToSalesmanId: z.string().uuid().nullish(),
 });
+/** Query flags: only "true" turns one on. */
+const flag = z
+  .enum(['true', 'false'])
+  .optional()
+  .transform((v) => v === 'true');
 const listSchema = z.object({
   view: z.enum(['mine', 'waiting', 'all', 'callbacks', 'overdue']).optional(),
   kind: z.enum(LEAD_KINDS).optional(),
@@ -30,7 +35,14 @@ const listSchema = z.object({
   salesUnitId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
   offset: z.coerce.number().int().min(0).optional(),
+  needsAction: flag,
+  closed: flag,
+  open: flag,
+  propertyType: z.enum(PROPERTY_TYPES).optional(),
+  source: z.enum(LEAD_SOURCES).optional(),
+  assigned: z.enum(ASSIGNED_WINDOWS).optional(),
 });
+const myFiltersSchema = listSchema.pick({ q: true, propertyType: true, source: true, assigned: true });
 const assignSchema = z.object({ toUserId: z.string().uuid(), reason: z.string().max(500).nullish() });
 const actionSchema = z.object({
   action: z.enum(LEAD_ACTIONS),
@@ -67,8 +79,8 @@ export class LeadsController {
   }
 
   @Get('counts')
-  counts(@CurrentActor() a: CompanyActor) {
-    return this.leads.myCounts(a);
+  counts(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(myFiltersSchema)) f: z.infer<typeof myFiltersSchema>) {
+    return this.leads.myCounts(a, f);
   }
 
   @Get('check-phone')
