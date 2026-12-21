@@ -54,7 +54,7 @@ import { Empty, Notice, OutcomeBadge } from './ui';
                     <span class="block text-xs text-ink-muted">{{ d.project }}</span>
                   }
                   @if (d.unitReleased; as r) {
-                    <span class="chip mt-1 bg-urgent-soft text-urgent-ink" [title]="r.reason">{{ i.t('deals.released', { by: r.by, at: i.dt(r.at) }) }}</span>
+                    <span class="chip mt-1 bg-urgent-soft text-urgent" [title]="r.reason">{{ i.t('deals.released', { by: r.by, at: i.dt(r.at) }) }}</span>
                     <span class="block max-w-56 text-xs text-ink-muted [unicode-bidi:plaintext]">{{ r.reason }}</span>
                   }
                 </td>
