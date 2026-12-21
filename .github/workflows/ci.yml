@@ -29,3 +29,63 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
+
+  # The same as a Railway deploy: build the Docker images Railway builds, run the API's pre-deploy and start
+  # commands read from railway.json (the single source of truth, so CI and Railway can't drift) with
+  # NODE_ENV=production and staging's variable names, then wait for the health checks.
+  # A PR that would fail on Railway fails here first. Staging stores files in S3; this job uses local storage.
+  deploy-check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: nova, POSTGRES_PASSWORD: nova, POSTGRES_DB: nova_deploy }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U nova" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      RUN_ENV: >-
+        -e NODE_ENV=production
+        -e DATABASE_URL=postgres://nova:nova@localhost:5432/nova_deploy
+        -e REDIS_URL=redis://localhost:6379/14
+        -e APP_SECRET=ci-deploy-check-secret-0123456789
+        -e RUN_WORKER=false
+        -e ALLOW_DEMO_SEED=true
+        -e SEED_PASSWORD=ci-deploy-check-pw-1
+        -e SEED_ACTIVITY=false
+        -e STORAGE_DRIVER=local
+        -e STORAGE_DIR=/tmp/storage
+        -e PORT=4000
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the API image (apps/api/Dockerfile, as on Railway)
+        run: docker build -f apps/api/Dockerfile -t nova-api .
+      - name: Build the web image (apps/web/Dockerfile, as on Railway)
+        run: docker build -f apps/web/Dockerfile -t nova-web .
+      - name: Pre-deploy command from apps/api/railway.json, twice (a redeploy must also pass)
+        run: |
+          PRE=$(jq -r '.deploy.preDeployCommand | join(" && ")' apps/api/railway.json)
+          echo "Pre-deploy: $PRE"
+          for i in 1 2; do docker run --rm --network host $RUN_ENV nova-api sh -c "$PRE"; done
+      - name: Start the API and the worker with their railway.json start commands, and wait for health
+        run: |
+          docker run -d --name api --network host $RUN_ENV nova-api sh -c "$(jq -r '.deploy.startCommand' apps/api/railway.json)"
+          docker run -d --name worker --network host $RUN_ENV nova-api sh -c "$(jq -r '.deploy.startCommand' apps/api/railway.worker.json)"
+          for i in $(seq 1 30); do curl -fsS http://localhost:4000/api/health && break; sleep 2; done
+          curl -fsS http://localhost:4000/api/health
+          sleep 5
+          test "$(docker inspect -f '{{.State.Running}}' worker)" = true
+      - name: Start the web app and load the login page
+        run: |
+          docker run -d --name web -e PORT=8080 -e API_URL=http://localhost:4000 --network host nova-web
+          for i in $(seq 1 20); do curl -fsS http://localhost:8080/login > /dev/null && break; sleep 2; done
+          curl -fsS http://localhost:8080/login > /dev/null
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker logs api || true
+          docker logs worker || true
+          docker logs web || true

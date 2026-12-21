@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt } from 'drizzle-orm';
 import type { CompanyRules, LeadStage, Role } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db, Tx } from '../database/db';
-import { leadAssignments, leadActions, leads, orgUnits, users } from '../database/schema';
+import { leadAssignments, leadActions, leadEvents, leads, orgUnits, users } from '../database/schema';
 import { OrgService } from '../org/org.service';
 import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -76,18 +76,9 @@ export class EscalationService {
         },
         tx,
       );
-      // The next level, or the same level again while it still has tries left (e.g. the next teammate).
-      const used = await this.switchesThisRun(tx, leadId);
-      const open = STEPS.filter((s) => rules.autoSwitch[s.key].enabled && s.from.includes(lead.stage));
-      const next = open.find((s) => {
-        if (s.level > lead.autoSwitchLevel) return true;
-        // Only the team step repeats: the next teammate, up to maxSalesmen (or the whole team if nothing comes after).
-        if (s.level !== lead.autoSwitchLevel || s.key !== 'sameTeam') return false;
-        const max = Math.max(1, rules.autoSwitch.sameTeam.maxSalesmen ?? 1);
-        const nothingAfter = !open.some((o) => o.level > s.level);
-        return nothingAfter || (used.get(s.level) ?? 0) < max;
-      });
-      return { next: next ? { level: next.level, after: rules.autoSwitch[next.key].afterMinutes } : null };
+      const next = await this.nextStep(tx, lead, rules);
+      if (next) await tx.update(leads).set({ autoSwitchDueAt: new Date(now.getTime() + next.after * 60_000) }).where(eq(leads.id, leadId));
+      return { next };
     });
     if (!res) return 'stale';
     if (res.next) await this.clock.scheduleAutoSwitch(leadId, seq, res.next.level, res.next.after);
@@ -118,6 +109,7 @@ export class EscalationService {
         return { r, previousHolder: lead.holderUserId, chain: await this.alertRecipients(tx, lead, rules) };
       }
       // Nobody left to try: say so in the history and tell the managers, so someone moves it by hand.
+      await tx.update(leads).set({ autoSwitchDueAt: null }).where(eq(leads.id, leadId));
       const chain = (await this.alertRecipients(tx, lead, rules)).filter((r) => r.role !== 'HOLDER');
       const context = await this.context(tx, lead);
       await logEvent(tx, {
@@ -156,6 +148,8 @@ export class EscalationService {
       .orderBy(desc(leadActions.createdAt))
       .limit(1);
     if (!lead || lead.status !== 'CALL_BACK' || !lead.holderUserId || latest?.id !== actionId) return 'stale';
+    // Once per callback: the queued job and the sweeper may both get here.
+    if (await this.hasEventSince(leadId, 'CALLBACK_DUE', await this.actionTime(actionId))) return 'stale';
     const label = await this.assignment.leadLabel(this.db, lead);
     const info = await this.assignment.leadInfo(this.db, lead);
     await this.notify.send([lead.holderUserId], {
@@ -175,6 +169,10 @@ export class EscalationService {
     });
     // The salesman has the usual clock to act on the callback; after that it counts as missed.
     const rules = await this.settings.rules(lead.companyId);
+    await this.db
+      .update(leads)
+      .set({ callbackRemindAt: null, callbackMissAt: new Date(Date.now() + rules.clockMinutes * 60_000) })
+      .where(eq(leads.id, leadId));
     await this.clock.scheduleCallbackMissed(leadId, actionId, rules.clockMinutes);
     return 'sent';
   }
@@ -189,6 +187,7 @@ export class EscalationService {
       .orderBy(desc(leadActions.createdAt))
       .limit(1);
     if (!lead || lead.status !== 'CALL_BACK' || !lead.holderUserId || latest?.id !== actionId) return 'stale';
+    if (await this.hasEventSince(leadId, 'CALLBACK_MISSED', await this.actionTime(actionId))) return 'stale';
     const rules = await this.settings.rules(lead.companyId);
     const to = new Set<string>([lead.holderUserId]);
     if (lead.teamLeaderId) to.add(lead.teamLeaderId);
@@ -211,6 +210,7 @@ export class EscalationService {
       actorUserId: null,
       data: { holderUserId: lead.holderUserId, minutes: rules.clockMinutes },
     });
+    await this.db.update(leads).set({ callbackMissAt: null }).where(eq(leads.id, leadId));
     return 'sent';
   }
 
@@ -224,7 +224,115 @@ export class EscalationService {
     if (running.length) this.log.log(`Re-armed ${running.length} running clocks`);
   }
 
+  /**
+   * The safety net for lost jobs (P0-4). Jobs go onto Redis after the database commits, so a Redis outage or a
+   * crash in between loses them. Every minute the worker looks for work that is overdue and does it directly.
+   * Each step re-checks under its own rules and is idempotent, so a job that also fires later does nothing.
+   */
+  async sweep(now = new Date()): Promise<{ expired: number; switched: number; callbacksDue: number; callbacksMissed: number }> {
+    const out = { expired: 0, switched: 0, callbacksDue: 0, callbacksMissed: 0 };
+    const cutoff = new Date(now.getTime() - SWEEP_GRACE_MS);
+
+    // 1. Clocks that ran out but never expired. Expiring takes the lead out of this set.
+    const overdue = await this.db
+      .select({ id: leads.id, seq: leads.clockSeq })
+      .from(leads)
+      .where(and(isNull(leads.clockExpiredAt), isNotNull(leads.clockDeadline), lt(leads.clockDeadline, cutoff)))
+      .orderBy(asc(leads.clockDeadline))
+      .limit(SWEEP_BATCH);
+    for (const l of overdue) if ((await this.expire(l.id, l.seq)) === 'expired') out.expired++;
+
+    // 2. Auto-switches that are due. Each lead leaves the set whatever happens: moved, nobody left, or no longer due.
+    const switches = await this.db
+      .select({ id: leads.id, seq: leads.clockSeq, level: leads.autoSwitchLevel, due: leads.autoSwitchDueAt, companyId: leads.companyId })
+      .from(leads)
+      .where(lt(leads.autoSwitchDueAt, cutoff))
+      .orderBy(asc(leads.autoSwitchDueAt))
+      .limit(SWEEP_BATCH);
+    for (const l of switches) {
+      const [lead] = await this.db.select().from(leads).where(eq(leads.id, l.id));
+      const rules = await this.settings.rules(l.companyId);
+      const next = lead ? await this.db.transaction((tx) => this.nextStep(tx, lead, rules)) : null;
+      if (next && (await this.autoSwitch(l.id, l.seq, next.level)) === 'switched') out.switched++;
+      await this.clearIfUnchanged(l.id, 'autoSwitchDueAt', l.due!);
+    }
+
+    // 3. Callback reminders, then missed-callback alerts, that are due. Sending moves the lead on; a stale one is cleared.
+    const reminders = await this.db
+      .select({ id: leads.id, due: leads.callbackRemindAt })
+      .from(leads)
+      .where(lt(leads.callbackRemindAt, cutoff))
+      .orderBy(asc(leads.callbackRemindAt))
+      .limit(SWEEP_BATCH);
+    for (const l of reminders) {
+      const action = await this.latestAction(l.id);
+      if (action && (await this.callbackDue(l.id, action)) === 'sent') out.callbacksDue++;
+      else await this.clearIfUnchanged(l.id, 'callbackRemindAt', l.due!);
+    }
+    const missed = await this.db
+      .select({ id: leads.id, due: leads.callbackMissAt })
+      .from(leads)
+      .where(lt(leads.callbackMissAt, cutoff))
+      .orderBy(asc(leads.callbackMissAt))
+      .limit(SWEEP_BATCH);
+    for (const l of missed) {
+      const action = await this.latestAction(l.id);
+      if (action && (await this.callbackMissed(l.id, action)) === 'sent') out.callbacksMissed++;
+      else await this.clearIfUnchanged(l.id, 'callbackMissAt', l.due!);
+    }
+    if (out.expired || out.switched || out.callbacksDue || out.callbacksMissed) this.log.warn(`Sweeper caught lost jobs: ${JSON.stringify(out)}`);
+    return out;
+  }
+
+  private async latestAction(leadId: string) {
+    const [a] = await this.db
+      .select({ id: leadActions.id })
+      .from(leadActions)
+      .where(eq(leadActions.leadId, leadId))
+      .orderBy(desc(leadActions.createdAt))
+      .limit(1);
+    return a?.id ?? null;
+  }
+
+  /** Clears a due time the sweeper handled, unless something set a new one meanwhile. */
+  private async clearIfUnchanged(leadId: string, field: 'autoSwitchDueAt' | 'callbackRemindAt' | 'callbackMissAt', was: Date) {
+    await this.db
+      .update(leads)
+      .set({ [field]: null })
+      .where(and(eq(leads.id, leadId), eq(leads[field], was)));
+  }
+
   // ---------- helpers ----------
+
+  /** The next auto-switch level, or the same level again while it still has tries left (e.g. the next teammate). */
+  private async nextStep(tx: Tx, lead: LeadRow, rules: CompanyRules) {
+    const used = await this.switchesThisRun(tx, lead.id);
+    const open = STEPS.filter((s) => rules.autoSwitch[s.key].enabled && s.from.includes(lead.stage));
+    const next = open.find((s) => {
+      if (s.level > lead.autoSwitchLevel) return true;
+      // Only the team step repeats: the next teammate, up to maxSalesmen (or the whole team if nothing comes after).
+      if (s.level !== lead.autoSwitchLevel || s.key !== 'sameTeam') return false;
+      const max = Math.max(1, rules.autoSwitch.sameTeam.maxSalesmen ?? 1);
+      const nothingAfter = !open.some((o) => o.level > s.level);
+      return nothingAfter || (used.get(s.level) ?? 0) < max;
+    });
+    return next ? { level: next.level, after: rules.autoSwitch[next.key].afterMinutes } : null;
+  }
+
+  private async actionTime(actionId: string) {
+    const [a] = await this.db.select({ at: leadActions.createdAt }).from(leadActions).where(eq(leadActions.id, actionId));
+    return a?.at ?? new Date(0);
+  }
+
+  /** Whether this lead already logged an event of this type at or after a moment. Makes reminders send once. */
+  private async hasEventSince(leadId: string, type: (typeof leadEvents.$inferSelect)['type'], since: Date) {
+    const [e] = await this.db
+      .select({ id: leadEvents.id })
+      .from(leadEvents)
+      .where(and(eq(leadEvents.leadId, leadId), eq(leadEvents.type, type), gte(leadEvents.createdAt, since)))
+      .limit(1);
+    return !!e;
+  }
 
   private async afterSwitch(r: AssignResult, chain: string[]) {
     await this.leadsService.afterAssign(r, null);
@@ -309,6 +417,10 @@ export class EscalationService {
     return out;
   }
 }
+
+/** How late something must be before the sweeper steps in, so it doesn't race a job that is about to run. */
+const SWEEP_GRACE_MS = 60_000;
+const SWEEP_BATCH = 200;
 
 const REASONS: Record<number, string> = {
   1: 'No action in time. Moved to another salesman in the same team.',

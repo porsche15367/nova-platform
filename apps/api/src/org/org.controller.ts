@@ -161,7 +161,7 @@ export class OrgController {
   @Roles('CEO', 'GM', 'ADMIN')
   @Delete('memberships/:id')
   async removeMembership(@CurrentActor() actor: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
-    await this.org.deactivateMembership(actor.companyId, id);
+    await this.org.deactivateMembership(actor, actor.companyId, id);
     return { ok: true };
   }
 }

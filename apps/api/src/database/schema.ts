@@ -235,6 +235,12 @@ export const leads = pgTable(
     firstActionAt: timestamp('first_action_at', { withTimezone: true }),
     lastActionAt: timestamp('last_action_at', { withTimezone: true }),
     callbackAt: timestamp('callback_at', { withTimezone: true }),
+    /** When the planned auto-switch is due after the clock ran out. Null when none is planned (P0-4 sweeper). */
+    autoSwitchDueAt: timestamp('auto_switch_due_at', { withTimezone: true }),
+    /** When the callback reminder is due and not sent yet. */
+    callbackRemindAt: timestamp('callback_remind_at', { withTimezone: true }),
+    /** When the missed-callback alert is due and not sent yet. */
+    callbackMissAt: timestamp('callback_miss_at', { withTimezone: true }),
     createdBy: uuid('created_by').references(() => users.id),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -246,6 +252,11 @@ export const leads = pgTable(
     index('leads_team_idx').on(t.teamId),
     index('leads_unit_idx').on(t.salesUnitId),
     index('leads_callback_idx').on(t.salesmanId, t.callbackAt),
+    // For the sweeper (P0-4): running clocks, and work that is due (auto-switch, callback reminder, missed alert).
+    index('leads_clock_running_idx').on(t.clockDeadline).where(sql`${t.clockExpiredAt} is null and ${t.clockDeadline} is not null`),
+    index('leads_auto_switch_due_idx').on(t.autoSwitchDueAt).where(sql`${t.autoSwitchDueAt} is not null`),
+    index('leads_callback_remind_idx').on(t.callbackRemindAt).where(sql`${t.callbackRemindAt} is not null`),
+    index('leads_callback_miss_idx').on(t.callbackMissAt).where(sql`${t.callbackMissAt} is not null`),
   ],
 );
 

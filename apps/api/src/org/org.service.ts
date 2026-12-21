@@ -285,6 +285,13 @@ export class OrgService {
       if (other.some((o) => o.c !== input.companyId)) {
         throw new ForbiddenException('Only the CEO can make someone work in two companies');
       }
+      // P0-1: you can only place people below you, in roles below yours, and never yourself.
+      if (input.userId === actor.userId) throw new ForbiddenException('You can’t change your own roles');
+      const mine = actorRank(actor);
+      if (ROLE_RANK[input.role] >= mine) throw new ForbiddenException('You can only give roles below your own');
+      if ((await this.rankIn(input.companyId, input.userId)) >= mine) {
+        throw new ForbiddenException('You can only manage people below you');
+      }
     }
     if (input.role === 'TEAM_LEADER' || input.role === 'SALES_MANAGER') {
       const head = await this.headOf(input.companyId, input.orgUnitId, input.role);
@@ -303,7 +310,19 @@ export class OrgService {
     return m;
   }
 
-  async deactivateMembership(companyId: string, membershipId: string) {
+  async deactivateMembership(actor: Actor, companyId: string, membershipId: string) {
+    if (actor.groupRole !== 'CEO') {
+      const [m] = await this.db
+        .select({ userId: memberships.userId, role: memberships.role })
+        .from(memberships)
+        .where(and(eq(memberships.id, membershipId), eq(memberships.companyId, companyId)));
+      if (!m) throw new NotFoundException('Placement not found');
+      if (m.userId === actor.userId) throw new ForbiddenException('You can’t change your own roles');
+      const mine = actorRank(actor);
+      if (ROLE_RANK[m.role] >= mine || (await this.rankIn(companyId, m.userId)) >= mine) {
+        throw new ForbiddenException('You can only manage people below you');
+      }
+    }
     await this.db
       .update(memberships)
       .set({ isActive: false })
@@ -378,18 +397,42 @@ export class OrgService {
     return [...byUser.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  /** The GM or an admin can only manage people placed in their company; the CEO can manage anyone but another CEO's login stays theirs. */
+  /**
+   * Who may change someone's login (name, email, password, on/off):
+   * - the CEO: anyone but another CEO;
+   * - yourself: your own;
+   * - a GM or admin: only people actively placed in their company, strictly below them (P0-1),
+   *   and only if that login works in no other company, since a login is shared across companies (P0-2).
+   */
   private async assertCanManage(actor: Actor, userId: string) {
     const [u] = await this.db.select().from(users).where(eq(users.id, userId));
     if (!u) throw new NotFoundException('User not found');
     if (u.groupRole === 'CEO' && actor.userId !== u.id) throw new ForbiddenException('The CEO login can only be changed by the CEO');
-    if (actor.groupRole === 'CEO') return u;
-    const [m] = await this.db
-      .select({ id: memberships.id })
+    if (actor.groupRole === 'CEO' || actor.userId === u.id) return u;
+    const active = await this.db
+      .select({ companyId: memberships.companyId, role: memberships.role })
       .from(memberships)
-      .where(and(eq(memberships.userId, userId), eq(memberships.companyId, actor.companyId!)));
-    if (!m) throw new NotFoundException('User not found');
+      .where(and(eq(memberships.userId, userId), eq(memberships.isActive, true)));
+    const here = active.filter((m) => m.companyId === actor.companyId);
+    if (!here.length) throw new NotFoundException('User not found');
+    if (active.some((m) => m.companyId !== actor.companyId)) {
+      throw new ForbiddenException('This person also works in another company, so only the CEO can change their login');
+    }
+    if (Math.max(...here.map((m) => ROLE_RANK[m.role])) >= actorRank(actor)) {
+      throw new ForbiddenException('You can only manage people below you');
+    }
     return u;
+  }
+
+  /** Someone's highest people-admin rank among their active roles in a company. */
+  private async rankIn(companyId: string, userId: string) {
+    const rows = await this.db
+      .select({ role: memberships.role })
+      .from(memberships)
+      .where(and(eq(memberships.companyId, companyId), eq(memberships.userId, userId), eq(memberships.isActive, true)));
+    const [u] = await this.db.select({ g: users.groupRole }).from(users).where(eq(users.id, userId));
+    if (u?.g === 'CEO') return CEO_RANK;
+    return Math.max(0, ...rows.map((r) => ROLE_RANK[r.role]));
   }
 
   async updateUser(actor: Actor, userId: string, input: { name?: string; email?: string; phone?: string | null }) {
@@ -410,6 +453,8 @@ export class OrgService {
 
   /** Sets a new password, clears any lockout and signs the person out everywhere. */
   async setPassword(actor: Actor, userId: string, password: string) {
+    // Your own password changes only with the current one, on the profile page (/auth/password).
+    if (userId === actor.userId) throw new BadRequestException('Change your own password from your profile');
     await this.assertCanManage(actor, userId);
     await this.db.transaction(async (tx) => {
       await tx
@@ -444,7 +489,7 @@ export class OrgService {
     if (!m) throw new NotFoundException('Placement not found');
     if (m.orgUnitId === input.orgUnitId && m.role === input.role) return m;
     const next = await this.addMembership(actor, { userId: m.userId, companyId, orgUnitId: input.orgUnitId, role: input.role });
-    await this.deactivateMembership(companyId, membershipId);
+    await this.deactivateMembership(actor, companyId, membershipId);
     return next;
   }
 
@@ -491,4 +536,22 @@ export interface PersonRow {
   openLeads: number;
   otherCompanies: string[];
   roles: Array<{ membershipId: string; role: Role; orgUnitId: string }>;
+}
+
+/** People-admin rank: you can only grant, edit, reset or turn off someone strictly below you. */
+const ROLE_RANK: Record<Role, number> = {
+  GM: 3,
+  ADMIN: 2,
+  DIRECTOR: 1,
+  SALES_MANAGER: 1,
+  TEAM_LEADER: 1,
+  SALESMAN: 1,
+  OPERATIONS: 1,
+  FINANCE: 1,
+};
+const CEO_RANK = 4;
+
+function actorRank(a: Actor): number {
+  if (a.groupRole === 'CEO') return CEO_RANK;
+  return Math.max(0, ...a.memberships.map((m) => ROLE_RANK[m.role]));
 }

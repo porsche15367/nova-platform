@@ -17,6 +17,30 @@ export const ROLE_UNIT: Partial<Record<Role, OrgUnitKind[]>> = {
 
 export const ADMIN_ROLES: Role[] = ['GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'SALESMAN', 'OPERATIONS', 'FINANCE', 'ADMIN'];
 
+/**
+ * People-admin rank, the same as the server's: you can only give roles below your own,
+ * and only change people below you. CEO > GM > Admin > everyone else.
+ */
+export const ROLE_RANK: Record<Role, number> = {
+  GM: 3,
+  ADMIN: 2,
+  DIRECTOR: 1,
+  SALES_MANAGER: 1,
+  TEAM_LEADER: 1,
+  SALESMAN: 1,
+  OPERATIONS: 1,
+  FINANCE: 1,
+};
+export const CEO_RANK = 4;
+
+/** The highest rank among some roles, or the CEO's. */
+export function rankOf(roles: Iterable<string>, isCeo = false): number {
+  if (isCeo) return CEO_RANK;
+  let best = 0;
+  for (const r of roles) best = Math.max(best, ROLE_RANK[r as Role] ?? 0);
+  return best;
+}
+
 export function unitsForRole(units: OrgUnitItem[], role: Role | ''): OrgUnitItem[] {
   const kinds = role ? ROLE_UNIT[role] : undefined;
   return kinds ? units.filter((u) => kinds.includes(u.kind)) : units;
