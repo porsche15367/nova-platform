@@ -429,8 +429,10 @@ export class InventoryPage {
     let r: PropertyHolderResult;
     try {
       r = await api.inventory.holder(u.id);
-    } catch {
-      return true;
+    } catch (e) {
+      // Can't tell whether a deal holds it, so don't free it blind.
+      this.msg.set({ tone: 'error', text: errorMessage(e) });
+      return false;
     }
     // Editors see the whole company, so a live deal always comes back with its holder.
     const h = r.holder;
