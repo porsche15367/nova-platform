@@ -190,7 +190,7 @@ export class MoveLeadDialogView {
     return q ? list.filter((t) => `${t.name} ${t.teamName ?? ''}`.toLowerCase().includes(q)) : list;
   });
   private readonly target = computed(() => this.targets()?.find((t) => t.id === this.to()) ?? null);
-  protected readonly ready = computed(() => !!this.target() && (this.c.mode !== 'move' || this.reason().trim().length > 0));
+  protected readonly ready = computed(() => !!this.lead() && !!this.target() && (this.c.mode !== 'move' || this.reason().trim().length > 0));
   /** "Rania gets it now with a fresh 15-minute clock. Youssef is told it was moved." */
   protected readonly what = computed(() => {
     const t = this.target();
@@ -225,8 +225,17 @@ export class MoveLeadDialogView {
     }
   }
 
+  /** A quick pick fills an empty box, or is added to what the manager already typed. */
   protected pickReason(r: (typeof REASONS)[number]) {
-    this.reason.set(this.i.t('moveDlg.reasons.' + r));
+    const chip = this.i.t('moveDlg.reasons.' + r);
+    const cur = this.reason().trim();
+    if (cur.includes(chip)) return;
+    this.reason.set(cur ? `${cur}${this.txt.sep}${chip}` : chip);
+  }
+
+  private movedText(body: unknown) {
+    const holder = (body as { holder?: string | null } | null)?.holder;
+    return holder ? this.i.t('moveDlg.movedTo', { name: holder }) : this.i.t('moveDlg.gone');
   }
 
   private radios() {
@@ -258,8 +267,10 @@ export class MoveLeadDialogView {
     this.error.set(null);
     try {
       const reason = this.reason().trim() || undefined;
-      if (this.c.mode === 'recycle') await api.leads.recycle(this.c.leadId, t.id, reason);
-      else await api.leads.assign(this.c.leadId, t.id, reason);
+      // Tell the server who held it when this popup showed it, so a move by someone else meanwhile is refused.
+      const seen = this.lead()?.holder?.id ?? null;
+      if (this.c.mode === 'recycle') await api.leads.recycle(this.c.leadId, t.id, reason, seen);
+      else await api.leads.assign(this.c.leadId, t.id, reason, seen);
       this.registry.invalidate('leads', 'lead', 'dashboard', 'targets', 'notifications', 'counts');
       this.flash.show(this.i.t(this.c.mode === 'assign' ? 'moveDlg.done.assign' : 'moveDlg.done.move', { name: t.name }));
       this.c.close('moved');
@@ -268,8 +279,14 @@ export class MoveLeadDialogView {
       // A 404 means the lead left this manager's reach in the meantime, usually moved by someone else.
       // A 403 is a permission answer (e.g. that person can't take it): show it as the server says.
       const gone = e instanceof ApiError && e.status === 404;
-      this.error.set(gone ? this.i.t('moveDlg.gone') : errorMessage(e));
+      const moved = e instanceof ApiError && e.status === 409 && (e.body as { code?: string } | null)?.code === 'HOLDER_CHANGED';
+      this.error.set(gone ? this.i.t('moveDlg.gone') : moved ? this.movedText(e.body) : errorMessage(e));
       this.registry.invalidate('leads', 'lead', 'dashboard', 'notifications');
+      if (moved) {
+        // Show who has it now, so the manager can decide again from the real state.
+        api.leads.get(this.c.leadId).then((l) => this.lead.set(l), () => undefined);
+        this.to.set('');
+      }
       if (!gone) void this.loadTargets();
     } finally {
       this.busy.set(false);

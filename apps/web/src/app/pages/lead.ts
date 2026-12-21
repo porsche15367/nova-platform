@@ -20,9 +20,11 @@ const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'
       <nv-page-header [title]="i.t('history.title')" [subtitle]="i.t('common.error')" />
     } @else if (q.data(); as l) {
       <nv-page-header [title]="l.client.name" [subtitle]="l.client.phone + ' · ' + i.t('history.title')">
-        @if (l.history) {
+        @if (l.history && (canMove() || canRecycle())) {
           <div class="flex gap-2">
-            <button type="button" class="btn btn-move" (click)="toggle('move')">{{ i.t('common.moveLead') }}</button>
+            @if (canMove()) {
+              <button type="button" class="btn btn-move" (click)="toggle('move')">{{ i.t('common.moveLead') }}</button>
+            }
             @if (canRecycle()) {
               <button type="button" class="btn btn-secondary" (click)="toggle('recycle')">{{ i.t('common.recycle') }}</button>
             }
@@ -122,6 +124,8 @@ export class LeadPage {
   protected readonly q = query(() => ['lead', this.id()], () => api.leads.get(this.id()));
   private readonly rules = query(() => ['rules'], () => api.settings.rules());
   private readonly mover = inject(MoveLeadDialog);
+  /** Moving is a manager's job; Operations and Admin can read the history but have nobody to move it to. */
+  protected readonly canMove = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
   protected readonly canRecycle = computed(() => {
     const l = this.q.data();
     return !!l && RECYCLABLE_STATUSES.includes(l.status) && this.s.has('CEO', ...(this.rules.data()?.recycleRoles ?? []));

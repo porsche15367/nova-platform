@@ -126,8 +126,11 @@ export function createApiClient(opts: ClientOptions) {
         call<Array<{ row: number; id?: string; error?: string }>>('POST', '/leads/bulk', { rows }),
       get: (id: string) => call<LeadDetail>('GET', `/leads/${id}`),
       targets: (id: string) => call<AssignableTarget[]>('GET', `/leads/${id}/targets`),
-      assign: (id: string, toUserId: string, reason?: string) => call('POST', `/leads/${id}/assign`, { toUserId, reason }),
-      recycle: (id: string, toUserId: string, reason?: string) => call('POST', `/leads/${id}/recycle`, { toUserId, reason }),
+      /** expectHolderId: who held it when the caller looked; the server answers 409 if it has moved since. */
+      assign: (id: string, toUserId: string, reason?: string, expectHolderId?: string | null) =>
+        call('POST', `/leads/${id}/assign`, { toUserId, reason, expectHolderId }),
+      recycle: (id: string, toUserId: string, reason?: string, expectHolderId?: string | null) =>
+        call('POST', `/leads/${id}/recycle`, { toUserId, reason, expectHolderId }),
       action: (id: string, input: RecordActionInput) => call<{ ok: true; dealId: string | null }>('POST', `/leads/${id}/actions`, input),
     },
     attachments: {

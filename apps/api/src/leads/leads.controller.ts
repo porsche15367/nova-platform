@@ -43,7 +43,12 @@ const listSchema = z.object({
   assigned: z.enum(ASSIGNED_WINDOWS).optional(),
 });
 const myFiltersSchema = listSchema.pick({ q: true, propertyType: true, source: true, assigned: true });
-const assignSchema = z.object({ toUserId: z.string().uuid(), reason: z.string().max(500).nullish() });
+const assignSchema = z.object({
+  toUserId: z.string().uuid(),
+  reason: z.string().max(500).nullish(),
+  /** Who held the lead when the caller looked; a different holder now means 409 (someone moved it first). */
+  expectHolderId: z.string().uuid().nullable().optional(),
+});
 const actionSchema = z.object({
   action: z.enum(LEAD_ACTIONS),
   note: z.string().max(2000).nullish(),
@@ -123,7 +128,7 @@ export class LeadsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodPipe(assignSchema)) b: z.infer<typeof assignSchema>,
   ) {
-    return this.leads.assign(a, id, b.toUserId, b.reason);
+    return this.leads.assign(a, id, b.toUserId, b.reason, b.expectHolderId);
   }
 
   @Post(':id/recycle')
@@ -132,7 +137,7 @@ export class LeadsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodPipe(assignSchema)) b: z.infer<typeof assignSchema>,
   ) {
-    return this.leads.recycle(a, id, b.toUserId, b.reason);
+    return this.leads.recycle(a, id, b.toUserId, b.reason, b.expectHolderId);
   }
 
   @Post(':id/actions')

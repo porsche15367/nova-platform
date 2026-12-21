@@ -116,6 +116,7 @@ export const en = {
     what: { getsClock: '{name} gets it now with a fresh {n}-minute clock.', gets: '{name} gets it now.', told: '{name} is told it was moved.' },
     go: { move: 'Move lead', recycle: 'Recycle', assign: 'Send' },
     done: { move: 'Moved to {name}', assign: 'Sent to {name}' },
+    movedTo: 'Someone else moved this lead first. It’s now with {name}. Check it and choose again.',
     gone: 'Someone else moved this lead first, so it’s no longer yours to move. The list has been refreshed.',
   },
   notif: {
@@ -358,6 +359,7 @@ export const ar: Dict = {
     what: { getsClock: 'يستلمه {name} الآن بمؤقت جديد مدته {n} دقيقة.', gets: 'يستلمه {name} الآن.', told: 'سيُبلَّغ {name} بأنه نُقل.' },
     go: { move: 'نقل العميل', recycle: 'إعادة توزيع', assign: 'إرسال' },
     done: { move: 'نُقل إلى {name}', assign: 'أُرسل إلى {name}' },
+    movedTo: 'نقل شخص آخر هذا العميل أولًا، وهو الآن مع {name}. راجعه واختر من جديد.',
     gone: 'نقل شخص آخر هذا العميل أولًا، فلم يعد بإمكانك نقله. تم تحديث القائمة.',
   },
   notif: {
