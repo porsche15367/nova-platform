@@ -66,7 +66,7 @@ const UNIT_PICKER_MAX = 100;
           </div>
           <label class="field flex-[1_1_160px]">
             {{ i.t('leads.dealValue') }}
-            <input class="input tabular" inputmode="numeric" dir="ltr" [ngModel]="value()" (ngModelChange)="typeValue($event)" required />
+            <input class="input tabular" inputmode="numeric" dir="ltr" [value]="value()" (input)="typeValue($event)" required />
             @if (picked(); as u) {
               <span class="text-[13px] font-normal text-ink-muted">{{ i.t('leads.listed', { p: grouped(u.price) }) }}</span>
             }
@@ -210,10 +210,24 @@ export class ActionForm {
     }
   }
 
-  /** Digits only, grouped as they are typed: 3,650,000. */
-  protected typeValue(v: string) {
-    const digits = (v ?? '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '').replace(/^0+(?=\d)/, '');
-    this.value.set(digits ? this.grouped(Number(digits)) : '');
+  /**
+   * Digits only, grouped as they are typed: 3,650,000. The input is rewritten here every time (a bound value that
+   * comes out the same would leave a typed letter on screen), and the caret is put back after the same number of
+   * digits, so editing the middle of 1,000,000 doesn't jump to the end.
+   */
+  protected typeValue(ev: Event) {
+    const el = ev.target as HTMLInputElement;
+    const toLatin = (x: string) => x.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    const raw = toLatin(el.value);
+    const digitsBeforeCaret = toLatin(el.value.slice(0, el.selectionStart ?? el.value.length)).replace(/\D/g, '').length;
+    const digits = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    const shown = digits ? this.grouped(Number(digits)) : '';
+    this.value.set(shown);
+    el.value = shown;
+    // Caret after the same count of digits (leading zeros dropped can shorten it).
+    let pos = 0;
+    for (let seen = 0; pos < shown.length && seen < Math.min(digitsBeforeCaret, digits.length); pos++) if (/\d/.test(shown[pos])) seen++;
+    el.setSelectionRange(pos, pos);
   }
   protected grouped = (n: number) => n.toLocaleString('en-US');
 
