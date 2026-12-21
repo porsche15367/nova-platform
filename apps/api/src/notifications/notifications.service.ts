@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { NotificationItem } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx } from '../database/db';
-import { leads, memberships, notifications } from '../database/schema';
+import { leads, memberships, notifications, notificationSeen } from '../database/schema';
 import { createRedis } from '../redis/redis.module';
 
 /** Alerts that need someone to act on a lead now. These ring and pop up for the people working the lead. */
@@ -112,19 +112,49 @@ export class NotificationsService implements OnModuleDestroy {
       )
       .orderBy(desc(notifications.createdAt))
       .limit(Math.min(opts.limit ?? 50, 200));
-    const [{ unread }] = await this.db
-      .select({ unread: sql<number>`count(*)::int` })
-      .from(notifications)
-      .where(and(eq(notifications.userId, userId), eq(notifications.companyId, companyId), isNull(notifications.readAt)));
-    return { items: rows.map((r) => toItem(r.n, r.stillWorks)), unread };
+    return { items: rows.map((r) => toItem(r.n, r.stillWorks)), ...(await this.state(userId, companyId)) };
   }
 
-  async markRead(userId: string, ids: string[] | 'all') {
-    const where =
-      ids === 'all'
-        ? and(eq(notifications.userId, userId), isNull(notifications.readAt))
-        : and(eq(notifications.userId, userId), inArray(notifications.id, ids));
-    await this.db.update(notifications).set({ readAt: new Date() }).where(where);
+  /**
+   * The two counts, for the active company only. Unread: not opened yet (the menu item, the tints).
+   * Unseen: arrived since the bell or the page was last opened (the red count on the bell).
+   */
+  async state(userId: string, companyId: string): Promise<{ unread: number; unseen: number }> {
+    const [r] = await this.db
+      .select({
+        unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null))::int`,
+        unseen: sql<number>`(count(*) filter (where ${notifications.createdAt} > coalesce(${notificationSeen.seenAt}, '-infinity'::timestamptz)))::int`,
+      })
+      .from(notifications)
+      .leftJoin(notificationSeen, and(eq(notificationSeen.userId, notifications.userId), eq(notificationSeen.companyId, notifications.companyId)))
+      .where(and(eq(notifications.userId, userId), eq(notifications.companyId, companyId)));
+    return { unread: r?.unread ?? 0, unseen: r?.unseen ?? 0 };
+  }
+
+  /** Opening the bell or the page: everything up to now counts as seen. One timestamp, not a row per notification. */
+  async markSeen(userId: string, companyId: string) {
+    const now = new Date();
+    await this.db
+      .insert(notificationSeen)
+      .values({ userId, companyId, seenAt: now })
+      .onConflictDoUpdate({ target: [notificationSeen.userId, notificationSeen.companyId], set: { seenAt: now } });
+    return this.pushState(userId, companyId);
+  }
+
+  async markRead(userId: string, companyId: string, ids: string[] | 'all') {
+    const mine = and(eq(notifications.userId, userId), eq(notifications.companyId, companyId), isNull(notifications.readAt));
+    await this.db
+      .update(notifications)
+      .set({ readAt: new Date() })
+      .where(ids === 'all' ? mine : and(mine, inArray(notifications.id, ids)));
+    return this.pushState(userId, companyId);
+  }
+
+  /** Every open tab and device of this person catches up with the new counts. */
+  private async pushState(userId: string, companyId: string) {
+    const st = await this.state(userId, companyId);
+    this.emitter.to(`user:${userId}`).emit('notifications:state', { companyId, ...st });
+    return st;
   }
 }
 
