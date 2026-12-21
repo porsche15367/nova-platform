@@ -64,7 +64,13 @@ const UNIT_PICKER_MAX = 100;
               <span class="text-[13px] text-ink-muted" aria-live="polite">{{ i.t('leads.unitsCapped', { n: units()!.length, total: unitTotal() }) }}</span>
             }
           </div>
-          <label class="field flex-[1_1_160px]">{{ i.t('leads.dealValue') }}<input class="input" inputmode="numeric" dir="ltr" [(ngModel)]="value" required /></label>
+          <label class="field flex-[1_1_160px]">
+            {{ i.t('leads.dealValue') }}
+            <input class="input tabular" inputmode="numeric" dir="ltr" [ngModel]="value()" (ngModelChange)="typeValue($event)" required />
+            @if (picked(); as u) {
+              <span class="text-[13px] font-normal text-ink-muted">{{ i.t('leads.listed', { p: grouped(u.price) }) }}</span>
+            }
+          </label>
         </div>
         <div class="text-[13px] font-medium">{{ i.t('leads.contract') }}</div>
         <div class="flex flex-wrap gap-2">
@@ -87,7 +93,11 @@ const UNIT_PICKER_MAX = 100;
     @if (msg(); as m) {
       <nv-notice [tone]="m.tone">{{ m.text }}</nv-notice>
     }
-    <div>
+    <!-- In a dialog the actions stay pinned to its bottom edge while the form scrolls. -->
+    <div [class]="dialog() ? 'sticky -bottom-6 z-10 -mx-6 -mb-6 flex justify-end gap-3 border-t border-line bg-surface px-6 py-3' : ''">
+      @if (dialog()) {
+        <button type="button" class="btn btn-secondary" (click)="cancel.emit()">{{ i.t('common.cancel') }}</button>
+      }
       <button type="button" class="btn btn-primary" (click)="save()" [disabled]="!ready() || busy()">{{ i.t('leads.saveAction') }}</button>
     </div>
   `,
@@ -99,6 +109,9 @@ export class ActionForm {
   readonly lead = input.required<LeadSummary>();
   /** Fires with a confirmation the page shows, since this form goes away when the lead leaves the list. */
   readonly saved = output<string>();
+  /** Shown in the Record outcome dialog: a pinned footer with Cancel beside Save. */
+  readonly dialog = input(false);
+  readonly cancel = output<void>();
   protected readonly actions = LEAD_ACTIONS;
   protected readonly action = signal<LeadAction | null>(null);
   protected readonly date = signal('');
@@ -142,7 +155,7 @@ export class ActionForm {
     return true;
   });
   private amount() {
-    return Number(this.value().replace(/[^\d.]/g, ''));
+    return Number(this.value().replace(/[^\d]/g, ''));
   }
 
   protected pick(a: LeadAction) {
@@ -156,7 +169,7 @@ export class ActionForm {
   protected readonly unitQ = signal('');
   protected readonly unitQd = debounced(this.unitQ);
   protected readonly unitTotal = signal(0);
-  private readonly picked = signal<PropertyItem | null>(null);
+  protected readonly picked = signal<PropertyItem | null>(null);
   private unitRun = 0;
   private readonly unitLoader = effect(() => {
     if (!this.isDeal()) return;
@@ -183,12 +196,19 @@ export class ActionForm {
     }
   }
 
+  /** Digits only, grouped as they are typed: 3,650,000. */
+  protected typeValue(v: string) {
+    const digits = (v ?? '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    this.value.set(digits ? this.grouped(Number(digits)) : '');
+  }
+  protected grouped = (n: number) => n.toLocaleString('en-US');
+
   protected pickUnit(id: string) {
     this.propertyId.set(id);
     const u = this.units()?.find((x) => x.id === id);
     this.picked.set(u ?? null);
     // The unit's list price is the starting point; the salesman changes it if the deal differs.
-    if (u) this.value.set(String(u.price));
+    if (u) this.value.set(this.grouped(u.price));
   }
 
   async upload(idx: number, ev: Event) {

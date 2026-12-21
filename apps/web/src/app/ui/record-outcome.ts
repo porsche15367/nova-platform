@@ -57,7 +57,7 @@ import { BidiText } from './ltr';
             <p class="m-0 mt-1 text-sm text-ink-muted">{{ i.t('leads.noOwnAction') }}</p>
           }
         </div>
-        <nv-action-form [lead]="l" (saved)="saved.emit($event)" />
+        <nv-action-form [lead]="l" [dialog]="true" (saved)="saved.emit($event)" (cancel)="closed.emit()" />
       </section>
     </div>
   `,
