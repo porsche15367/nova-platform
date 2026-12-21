@@ -139,6 +139,9 @@ body {
   .tree-row { @apply flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-3 py-2 text-start text-sm text-ink transition-colors duration-150 hover:bg-sunken; }
   .tree-on { @apply bg-action-soft text-action hover:bg-action-soft; }
   .table-std tbody tr:last-child td { @apply border-b-0; }
+  /* Underline tabs (My leads status on a laptop): text, a count pill, the selected one underlined. */
+  .nv-tab { @apply -mb-px flex h-11 shrink-0 cursor-pointer items-center gap-1.5 border-0 border-b-2 border-solid bg-transparent px-3 text-sm font-semibold whitespace-nowrap; }
+  .table-std tbody tr.nv-row-on td { @apply bg-action-soft; }
 }
 
 /* Org chart: a top-down tree with connector lines. Logical properties keep it right in Arabic. */
