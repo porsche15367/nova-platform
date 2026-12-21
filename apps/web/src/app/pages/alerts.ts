@@ -8,14 +8,14 @@ import { NotificationsStore } from '../core/notifications';
 import { Icon } from '../ui/icons';
 import { ltrParts, notificationLook } from '../ui/notifications-menu';
 import { Session } from '../core/session';
-import { MoveLead } from '../ui/move-lead';
+import { MoveLeadDialog, movable } from '../ui/move-lead-dialog';
 import { Empty, PageHeader } from '../ui/ui';
 
 const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALLBACK_DUE', 'DEAL_CREATED'] as const;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, Icon, MoveLead, PageHeader],
+  imports: [RouterLink, Empty, Icon, PageHeader],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('alerts.title')" [subtitle]="i.t('alerts.subtitle')">
@@ -74,7 +74,7 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
                     <a [routerLink]="link" (click)="markRead(n)" class="text-[13px] font-semibold text-action">
                       {{ canMove() ? i.t('common.seeHistory') : i.t('common.open') }}
                     </a>
-                    @if (canMove() && n.type === 'CLOCK_EXPIRED') {
+                    @if (canMove() && movable(n)) {
                       <button type="button" class="btn btn-move" (click)="toggle(n)">{{ i.t('common.moveLead') }}</button>
                     }
                   </div>
@@ -83,11 +83,6 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
                   <span aria-hidden="true" class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-action"></span>
                 }
               </div>
-              @if (open() === n.id && n.leadId) {
-                <div class="border-t border-line bg-surface px-5 py-4">
-                  <nv-move-lead [leadId]="n.leadId" mode="move" (done)="open.set(null)" />
-                </div>
-              }
             </li>
           }
         </ul>
@@ -100,7 +95,8 @@ export class AlertsPage implements OnInit {
   protected readonly s = inject(Session);
   protected readonly filters = FILTERS;
   protected readonly filter = signal<(typeof FILTERS)[number]>('ALL');
-  protected readonly open = signal<string | null>(null);
+  private readonly mover = inject(MoveLeadDialog);
+  protected readonly movable = movable;
   protected readonly store = inject(NotificationsStore);
   protected readonly unreadOnly = signal(false);
   protected readonly q = query(() => ['notifications', 'list', this.unreadOnly()], () => api.notifications.list({ limit: 100, unread: this.unreadOnly() || undefined }));
@@ -125,8 +121,10 @@ export class AlertsPage implements OnInit {
     await this.store.markRead('all');
     await this.q.reload();
   }
+  /** Move straight from the alert; it turns read, and the page stays. */
   toggle(n: NotificationItem) {
-    this.open.update((cur) => (cur === n.id ? null : n.id));
+    if (!n.leadId) return;
     void this.markRead(n);
+    void this.mover.open(n.leadId);
   }
 }

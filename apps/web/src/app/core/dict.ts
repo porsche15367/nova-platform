@@ -108,6 +108,16 @@ export const en = {
     moveTitle: 'Move this lead', moveTo: 'Move to', moved: 'Lead moved. The new owner’s clock started, and the move is in the history.',
     recycleTitle: 'Recycle to another salesman',
   },
+  moveDlg: {
+    title: { move: 'Move lead', recycle: 'Recycle lead', assign: 'Send lead' },
+    desc: 'Pick who gets this lead and why.', search: 'Search people', nobody: 'There is no one you can move this lead to.',
+    open: '{n} open', optional: 'optional', with: 'With', noHolder: 'Waiting to be sent',
+    reasons: { noAction: 'No action in time', absent: 'Salesman absent', clientAsked: 'Client asked for someone else', rebalance: 'Rebalancing load' },
+    what: { getsClock: '{name} gets it now with a fresh {n}-minute clock.', gets: '{name} gets it now.', told: '{name} is told it was moved.' },
+    go: { move: 'Move lead', recycle: 'Recycle', assign: 'Send' },
+    done: { move: 'Moved to {name}', assign: 'Sent to {name}' },
+    gone: 'Someone else moved this lead first, so it’s no longer yours to move. The list has been refreshed.',
+  },
   notif: {
     title: 'Notifications', bellNew: 'Notifications, {n} new', markAll: 'Mark all as read', seeAll: 'See all notifications',
     caughtUp: 'You’re all caught up', unread: 'Unread', arrived: 'New notification: {title}',
@@ -339,6 +349,16 @@ export const ar: Dict = {
     hidden: 'المندوبون لا يرون هذا السجل. يرون بيانات العميل وآخر إجراء لهم فقط.',
     moveTitle: 'نقل هذا العميل', moveTo: 'انقل إلى', moved: 'تم النقل. بدأ مؤقت صاحب العميل الجديد، والنقل مسجل في السجل.',
     recycleTitle: 'إعادة التوزيع على مندوب آخر',
+  },
+  moveDlg: {
+    title: { move: 'نقل العميل', recycle: 'إعادة توزيع العميل', assign: 'إرسال العميل' },
+    desc: 'اختر من يستلم هذا العميل ولماذا.', search: 'ابحث عن شخص', nobody: 'لا يوجد من يمكنك نقل هذا العميل إليه.',
+    open: '{n} مفتوح', optional: 'اختياري', with: 'مع', noHolder: 'بانتظار الإرسال',
+    reasons: { noAction: 'لا إجراء في الوقت', absent: 'المندوب غائب', clientAsked: 'العميل طلب شخصًا آخر', rebalance: 'موازنة الحمل' },
+    what: { getsClock: 'يستلمه {name} الآن بمؤقت جديد مدته {n} دقيقة.', gets: 'يستلمه {name} الآن.', told: 'سيُبلَّغ {name} بأنه نُقل.' },
+    go: { move: 'نقل العميل', recycle: 'إعادة توزيع', assign: 'إرسال' },
+    done: { move: 'نُقل إلى {name}', assign: 'أُرسل إلى {name}' },
+    gone: 'نقل شخص آخر هذا العميل أولًا، فلم يعد بإمكانك نقله. تم تحديث القائمة.',
   },
   notif: {
     title: 'الإشعارات', bellNew: 'الإشعارات، {n} جديدة', markAll: 'تعليم الكل كمقروء', seeAll: 'عرض كل الإشعارات',

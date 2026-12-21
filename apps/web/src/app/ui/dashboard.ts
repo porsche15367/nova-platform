@@ -6,6 +6,7 @@ import { fmtMoney, fmtNumber, I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { BarList, LeadText, ResponseClock } from './lead-bits';
 import { MoveLead } from './move-lead';
+import { MoveLeadDialog } from './move-lead-dialog';
 import { Empty, PageHeader, PanelTitle, Progress, Stat } from './ui';
 
 type Scope = 'TEAM' | 'SALES_UNIT' | 'COMPANY';
@@ -121,7 +122,7 @@ export class ToAssign {
                 @for (l of d.overdueLeads; track l.id) {
                   <tr>
                     <td>
-                      <span class="font-semibold">{{ l.client.name }}</span>
+                      <a [routerLink]="['/lead', l.id]" class="font-semibold text-ink">{{ l.client.name }}</a>
                       <span class="block text-[13px] text-ink-muted">{{ txt.want(l) }}</span>
                     </td>
                     <td>
@@ -129,7 +130,7 @@ export class ToAssign {
                       <span class="block text-xs text-ink-muted">{{ joinNames(l.team?.name, l.salesManager?.name) }}</span>
                     </td>
                     <td><nv-clock [deadline]="l.clockDeadline" [assignedAt]="l.assignedAt" /></td>
-                    <td><a [routerLink]="['/lead', l.id]" class="font-semibold text-urgent">{{ i.t('common.moveLead') }}</a></td>
+                    <td><button type="button" class="btn btn-move" [attr.aria-label]="i.t('common.moveLead') + ': ' + l.client.name" (click)="mover.open(l)">{{ i.t('common.moveLead') }}</button></td>
                   </tr>
                 }
               </tbody>
@@ -233,6 +234,7 @@ export class DashboardView {
   protected readonly i = inject(I18n);
   protected readonly txt = inject(LeadText);
   private readonly s = inject(Session);
+  protected readonly mover = inject(MoveLeadDialog);
   readonly scope = input.required<Scope>();
   readonly id = input<string | undefined>();
   readonly title = input.required<string>();

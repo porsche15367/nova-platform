@@ -1,11 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { RECYCLABLE_STATUSES, type LeadEvent } from '@nova/shared';
 import { api, query } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { LeadText, ResponseClock } from '../ui/lead-bits';
-import { MoveLead } from '../ui/move-lead';
+import { MoveLeadDialog } from '../ui/move-lead-dialog';
 import { Empty, Notice, OutcomeBadge, PageHeader, PanelTitle } from '../ui/ui';
 
 const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'];
@@ -13,7 +13,7 @@ const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'
 /** One lead with its whole lifecycle. Salesmen get the details only: the API leaves history out for them. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, MoveLead, Notice, OutcomeBadge, PageHeader, PanelTitle, ResponseClock],
+  imports: [RouterLink, Empty, Notice, OutcomeBadge, PageHeader, PanelTitle, ResponseClock],
   host: { class: 'contents' },
   template: `
     @if (q.error() && !q.data()) {
@@ -29,13 +29,6 @@ const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'
           </div>
         }
       </nv-page-header>
-
-      @if (panel(); as p) {
-        <section class="panel flex flex-col gap-3 p-5">
-          <h2 class="m-0 text-lg font-semibold">{{ p === 'move' ? i.t('history.moveTitle') : i.t('history.recycleTitle') }}</h2>
-          <nv-move-lead [leadId]="l.id" [mode]="p" (done)="panel.set(null)" />
-        </section>
-      }
 
       <div class="flex flex-wrap items-start gap-6">
         <section class="panel flex min-w-0 flex-[1_1_360px] flex-col gap-4 p-5">
@@ -128,7 +121,7 @@ export class LeadPage {
   readonly id = input.required<string>();
   protected readonly q = query(() => ['lead', this.id()], () => api.leads.get(this.id()));
   private readonly rules = query(() => ['rules'], () => api.settings.rules());
-  protected readonly panel = signal<'move' | 'recycle' | null>(null);
+  private readonly mover = inject(MoveLeadDialog);
   protected readonly canRecycle = computed(() => {
     const l = this.q.data();
     return !!l && RECYCLABLE_STATUSES.includes(l.status) && this.s.has('CEO', ...(this.rules.data()?.recycleRoles ?? []));
@@ -150,8 +143,10 @@ export class LeadPage {
     ];
   });
 
+  /** Move or Recycle open the same popup used everywhere; the page stays and refreshes. */
   protected toggle(p: 'move' | 'recycle') {
-    this.panel.update((cur) => (cur === p ? null : p));
+    const l = this.q.data();
+    if (l) void this.mover.open(l, p);
   }
   protected str = (v: unknown) => String(v ?? '');
 

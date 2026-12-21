@@ -329,3 +329,11 @@ body {
 @media (prefers-reduced-motion: reduce) { .nv-sheet { animation: none; } }
 .nv-chips { scrollbar-width: none; }
 .nv-chips::-webkit-scrollbar { display: none; }
+
+/* Move lead: a sheet from the bottom on a phone. */
+@media (max-width: 639.98px) {
+  nv-move-lead-dialog.nv-dialog { animation: nv-sheet-in 220ms ease-out; }
+}
+@media (max-width: 639.98px) and (prefers-reduced-motion: reduce) {
+  nv-move-lead-dialog.nv-dialog { animation: none; }
+}
