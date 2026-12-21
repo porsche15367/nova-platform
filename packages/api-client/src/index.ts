@@ -104,7 +104,7 @@ export function createApiClient(opts: ClientOptions) {
     },
     leads: {
       list: (q: {
-        view?: 'mine' | 'waiting' | 'all' | 'callbacks' | 'overdue';
+        view?: 'mine' | 'myLeads' | 'waiting' | 'all' | 'callbacks' | 'overdue';
         kind?: LeadKind;
         status?: LeadStatus;
         stage?: LeadStage;

@@ -67,8 +67,9 @@ function narrowSignal() {
   template: `
     @if (narrow() && current(); as c) {
       <!-- Phone: the lead on its own screen, with Call, WhatsApp and Record outcome in reach of the thumb. -->
-      <div class="-mx-4 -mt-10 flex flex-col pb-24">
-        <div class="sticky top-14 z-20 flex items-center gap-2 border-b border-line bg-surface px-2 py-2">
+      <div class="-mx-4 -mt-[96px] flex flex-col pb-24">
+        <!-- Covers the app's top bar: on this screen the back arrow, the name and the clock are the header. -->
+        <div class="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-line bg-surface px-2">
           <button type="button" class="grid h-11 w-11 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ink hover:bg-sunken" [attr.aria-label]="i.t('leads.back')" (click)="back()">
             <nv-icon name="arrow-left" />
           </button>
@@ -112,7 +113,24 @@ function narrowSignal() {
       @if (confirmation(); as text) {
         <nv-notice tone="success">{{ text }}</nv-notice>
       }
-      <section class="grid grid-cols-4 gap-4 max-lg:-mx-4 max-lg:flex max-lg:snap-x max-lg:scroll-px-4 max-lg:gap-3 max-lg:overflow-x-auto max-lg:px-4 max-lg:pb-1 [&>*]:max-lg:min-w-44 [&>*]:max-lg:snap-start" aria-label="Today">
+      @if (narrow()) {
+        <!-- Phone: one compact strip, so the first lead shows without scrolling. -->
+        <section class="nv-chips -mx-4 -mt-10 -mb-6 flex snap-x scroll-px-4 gap-2 overflow-x-auto border-b border-line bg-surface px-4 py-2.5" aria-label="Today">
+          <div class="flex shrink-0 snap-start flex-col justify-center rounded-[10px] border border-line px-3 py-1.5">
+            <span class="text-xs text-ink-muted">{{ i.t('leads.interestedToday') }}</span>
+            <span class="tabular font-semibold" [class.text-positive]="p && p.today.interested >= p.target.interestedPerDay">{{ p?.today?.interested ?? '—' }} <span class="text-xs font-normal text-ink-muted">/ {{ p?.target?.interestedPerDay ?? '—' }}</span></span>
+          </div>
+          <div class="flex shrink-0 snap-start flex-col justify-center rounded-[10px] border border-line px-3 py-1.5">
+            <span class="text-xs text-ink-muted">{{ i.t('leads.meetingsWeek') }}</span>
+            <span class="tabular font-semibold" [class.text-positive]="p && p.week.meeting >= p.target.meetingsPerWeek">{{ p?.week?.meeting ?? '—' }} <span class="text-xs font-normal text-ink-muted">/ {{ p?.target?.meetingsPerWeek ?? '—' }}</span></span>
+          </div>
+          <div class="flex shrink-0 snap-start flex-col justify-center rounded-[10px] border border-line px-3 py-1.5">
+            <span class="text-xs text-ink-muted">{{ i.t('leads.callbacksToday') }}</span>
+            <span class="tabular font-semibold text-clock-ink">{{ counts.data()?.callbacks ?? '—' }}</span>
+          </div>
+        </section>
+      } @else {
+      <section class="grid grid-cols-4 gap-4" aria-label="Today">
         <nv-stat
           [label]="i.t('leads.interestedToday')"
           [value]="p?.today?.interested ?? '—'"
@@ -130,10 +148,9 @@ function narrowSignal() {
           [hint]="p && p.week.meeting >= p.target.meetingsPerWeek ? i.t('common.targetMet') : null"
         />
         <nv-stat [label]="i.t('leads.callbacksToday')" [value]="counts.data()?.callbacks ?? '—'" tone="clock" [hint]="nextCallback()" />
-        @if (!narrow()) {
-          <nv-stat [label]="i.t('leads.avgFirst')" [value]="p?.avgResponseMinutes != null ? p!.avgResponseMinutes + ' ' + i.t('common.min') : '—'" />
-        }
+        <nv-stat [label]="i.t('leads.avgFirst')" [value]="p?.avgResponseMinutes != null ? p!.avgResponseMinutes + ' ' + i.t('common.min') : '—'" />
       </section>
+      }
 
       <div class="flex flex-wrap items-start gap-6">
         <section class="panel min-w-0 flex-[1_1_420px] max-lg:-mx-4 max-lg:rounded-none max-lg:border-x-0" aria-label="Lead list">
@@ -196,7 +213,10 @@ function narrowSignal() {
                   (keydown.escape)="filtersOpen.set(false)"
                   class="z-50 flex flex-col gap-3 bg-surface p-4 shadow-xl max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:rounded-t-[18px] max-lg:pb-[max(1.5rem,env(safe-area-inset-bottom))] lg:absolute lg:end-0 lg:top-12 lg:w-80 lg:rounded-[14px] lg:border lg:border-line"
                 >
-                  <h3 class="m-0 text-base font-semibold">{{ i.t('leads.filters') }}</h3>
+                  <div class="flex items-center justify-between">
+                    <h3 class="m-0 text-base font-semibold">{{ i.t('leads.filters') }}</h3>
+                    <button type="button" class="-me-2 grid h-11 w-11 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ink hover:bg-sunken" [attr.aria-label]="i.t('common.close')" (click)="filtersOpen.set(false)"><nv-icon name="x" /></button>
+                  </div>
                   <label class="field">{{ i.t('leads.lookingFor') }}<nv-select [options]="typeOptions" [ngModel]="view().propertyType" (ngModelChange)="set({ propertyType: $event })" /></label>
                   <label class="field">{{ i.t('common.source') }}<nv-select [options]="sourceOptions" [ngModel]="view().source" (ngModelChange)="set({ source: $event })" /></label>
                   <label class="field">{{ i.t('leads.assignedWhen') }}<nv-select [options]="assignedOptions" [ngModel]="view().assigned" (ngModelChange)="set({ assigned: $event })" /></label>
@@ -225,8 +245,13 @@ function narrowSignal() {
                   >
                     <div class="min-w-0 flex-1">
                       <div class="truncate font-semibold">{{ l.client.name }}</div>
-                      <div class="truncate text-[13px] leading-5 text-ink-muted">{{ txt.want(l) }}{{ l.budgetMin || l.budgetMax ? ' · ' + txt.budget(l) : '' }}</div>
-                      <div class="truncate text-xs leading-[18px] text-ink-muted">{{ when(l) }}</div>
+                      <div class="flex min-w-0 gap-1 text-[13px] leading-5 text-ink-muted">
+                        <span class="truncate">{{ want(l) }}</span>
+                        @if (l.budgetMin || l.budgetMax) {
+                          <span class="shrink-0 whitespace-nowrap">· <bdi dir="ltr">{{ txt.budget(l) }}</bdi></span>
+                        }
+                      </div>
+                      <div class="flex min-w-0 gap-1 text-xs leading-[18px] text-ink-muted"><span class="min-w-0 truncate">{{ txt.source(l) }}</span><span aria-hidden="true">·</span><span class="shrink-0 whitespace-nowrap">{{ when(l) }}</span></div>
                     </div>
                     @if (l.clockDeadline) {
                       <nv-clock [deadline]="l.clockDeadline" [assignedAt]="l.assignedAt" />
@@ -255,8 +280,10 @@ function narrowSignal() {
                 <div class="text-ink-muted"><span dir="ltr">{{ c.client.phone }}</span> · {{ i.t('leads.assignedBy', { ago: i.ago(c.assignedAt) }) }}</div>
               </div>
               <nv-clock [deadline]="c.clockDeadline" [assignedAt]="c.assignedAt" [bar]="false" />
-              <a [href]="tel(c.client.phone)" class="btn btn-primary"><nv-icon name="phone" />{{ i.t('leads.callClient') }}</a>
-              <a [href]="wa(c.client.phone)" target="_blank" rel="noopener noreferrer" class="btn bg-[#1f8a4c] text-white hover:opacity-90"><nv-icon name="message" />{{ i.t('leads.whatsapp') }}</a>
+              <div class="flex shrink-0 gap-2">
+                <a [href]="tel(c.client.phone)" class="btn btn-primary"><nv-icon name="phone" />{{ i.t('leads.callClient') }}</a>
+                <a [href]="wa(c.client.phone)" target="_blank" rel="noopener noreferrer" class="btn bg-[#1f8a4c] text-white hover:opacity-90"><nv-icon name="message" />{{ i.t('leads.whatsapp') }}</a>
+              </div>
             </div>
             <ng-container [ngTemplateOutlet]="leadBody" [ngTemplateOutletContext]="{ $implicit: c, desktop: true }" />
             @for (id of [c.id]; track id) {
@@ -337,7 +364,7 @@ export class MyLeadsPage {
       const v = this.view();
       const st = v.status;
       return api.leads.list({
-        view: 'mine',
+        view: 'myLeads',
         kind: v.type === 'ALL' ? undefined : v.type,
         status: st === 'needs' || st === 'open' || st === 'closed' ? undefined : st,
         needsAction: st === 'needs' || undefined,
@@ -435,9 +462,16 @@ export class MyLeadsPage {
     if (!n || st === 'closed') return 'border-line bg-surface text-ink-muted';
     return 'border-line-strong bg-surface text-ink hover:bg-sunken';
   }
+  /** Type · rooms, and the project too on a laptop. The budget sits beside it and is never cut off. */
+  protected want(l: LeadSummary) {
+    const parts = [l.propertyType ? this.i.t(`types.${l.propertyType}`) : this.i.t('common.request')];
+    if (l.rooms) parts.push(`${l.rooms} ${this.i.t('intake.rooms').toLowerCase()}`);
+    if (l.project && !this.narrow()) parts.push(l.project);
+    return parts.join(' · ');
+  }
   protected when(l: LeadSummary) {
-    if (l.status === 'CALL_BACK' && l.callbackAt) return `${this.txt.source(l)} · ${this.i.t('leads.callbackAt', { at: this.i.dt(l.callbackAt) })}`;
-    return `${this.txt.source(l)} · ${this.i.ago(l.assignedAt)}`;
+    if (l.status === 'CALL_BACK' && l.callbackAt) return this.i.t('leads.callbackAt', { at: this.i.dt(l.callbackAt) });
+    return this.i.ago(l.assignedAt);
   }
 
   /** Change the filters. Each change starts the list from the top. */

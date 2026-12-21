@@ -53,7 +53,7 @@ import { logEvent } from './events';
 type LeadRow = typeof leads.$inferSelect;
 
 export interface LeadListFilter {
-  view?: 'mine' | 'waiting' | 'all' | 'callbacks' | 'overdue';
+  view?: 'mine' | 'myLeads' | 'waiting' | 'all' | 'callbacks' | 'overdue';
   kind?: LeadKind;
   status?: LeadStatus;
   stage?: LeadStage;
@@ -251,7 +251,13 @@ export class LeadsService {
     let order: SQL[] = [desc(leads.createdAt)];
     switch (f.view) {
       case 'mine':
-        conds.push(eq(leads.holderUserId, a.userId), ...this.myFilterConds(f));
+        // Everything I hold at the stage the caller asks for (dashboards pass stage).
+        conds.push(eq(leads.holderUserId, a.userId));
+        order = [sql`${leads.clockDeadline} asc nulls last`, asc(leads.assignedAt)];
+        break;
+      case 'myLeads':
+        // The salesman's My leads screen: same base as myCounts().
+        conds.push(this.myBase(a), ...this.myFilterConds(f));
         if (f.needsAction) conds.push(needsActionSql());
         if (f.closed) conds.push(inArray(leads.status, [...CLOSED_STATUSES]));
         if (f.open) conds.push(notInArray(leads.status, [...CLOSED_STATUSES]));
@@ -276,7 +282,7 @@ export class LeadsService {
     if (f.stage) conds.push(eq(leads.stage, f.stage));
     if (f.teamId) conds.push(eq(leads.teamId, f.teamId));
     if (f.salesUnitId) conds.push(eq(leads.salesUnitId, f.salesUnitId));
-    if (f.q?.trim() && f.view !== 'mine') conds.push(this.searchCond(f.q));
+    if (f.q?.trim() && f.view !== 'myLeads') conds.push(this.searchCond(f.q));
     return selectLeadSummaries(this.db, and(...conds), { orderBy: order, limit: f.limit, offset: f.offset });
   }
 
@@ -672,6 +678,11 @@ export class LeadsService {
   }
 
   /** Counts for the tabs on the salesman's screen. */
+  /** The leads a salesman holds right now in this company: the same set for the My leads list and its counts. */
+  private myBase(a: CompanyActor): SQL {
+    return and(eq(leads.companyId, a.companyId), eq(leads.holderUserId, a.userId), eq(leads.stage, 'SALESMAN'))!;
+  }
+
   /** Name, or 4+ digits of the phone. */
   private searchCond(raw: string): SQL | undefined {
     const q = `%${raw.trim().replace(/[%_]/g, '')}%`;
@@ -699,7 +710,7 @@ export class LeadsService {
    * list. fresh, cold, callbacks and needsAction at the top ignore the filters: they feed the menu badges.
    */
   async myCounts(a: CompanyActor, f: MyLeadFilters = {}): Promise<MyLeadCounts> {
-    const mine = and(eq(leads.companyId, a.companyId), eq(leads.holderUserId, a.userId), eq(leads.stage, 'SALESMAN'));
+    const mine = this.myBase(a);
     const grouped = (where: SQL | undefined) =>
       this.db
         .select({

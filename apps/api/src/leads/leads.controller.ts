@@ -26,7 +26,7 @@ const flag = z
   .optional()
   .transform((v) => v === 'true');
 const listSchema = z.object({
-  view: z.enum(['mine', 'waiting', 'all', 'callbacks', 'overdue']).optional(),
+  view: z.enum(['mine', 'myLeads', 'waiting', 'all', 'callbacks', 'overdue']).optional(),
   kind: z.enum(LEAD_KINDS).optional(),
   status: z.enum(LEAD_STATUSES).optional(),
   stage: z.enum(LEAD_STAGES).optional(),
