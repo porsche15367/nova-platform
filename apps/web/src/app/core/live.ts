@@ -55,7 +55,7 @@ export class Live {
     this.sock.on('notifications:state', (st: { companyId: string; unread: number; unseen: number }) => this.store.synced(st));
     this.sock.on('notification', (n: NotificationItem) => {
       this.store.arrived(n);
-      this.registry.invalidate('notifications', 'leads', 'counts', 'lead', 'dashboard', 'perf');
+      this.registry.invalidate('notifications', 'leads', 'counts', 'lead', 'dashboard', 'perf', 'deals');
       // The lead went to someone else: its waiting alerts are no longer this person's to act on.
       if (n.type === 'LEAD_MOVED' && n.leadId) this.dropLead(n.leadId);
       if (n.urgent) {
