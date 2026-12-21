@@ -263,6 +263,18 @@ export class LeadsService {
 
   // ---------- reading ----------
 
+  /** The Leads intake header: how many leads wait in Operations, and how many of those have under 5 minutes left. */
+  async waitingCount(a: CompanyActor): Promise<{ total: number; nearLimit: number }> {
+    const [r] = await this.db
+      .select({
+        total: sql<number>`count(*)::int`,
+        nearLimit: sql<number>`(count(*) filter (where ${leads.clockDeadline} is not null and ${leads.clockDeadline} < now() + interval '5 minutes'))::int`,
+      })
+      .from(leads)
+      .where(and(this.access.leadScope(a), eq(leads.stage, 'OPERATIONS')));
+    return { total: r?.total ?? 0, nearLimit: r?.nearLimit ?? 0 };
+  }
+
   /** One page of leads. Access scope and filters first; the keyset cursor is ANDed after them. */
   async list(a: CompanyActor, f: LeadListFilter): Promise<Page<LeadSummary>> {
     const conds: (SQL | undefined)[] = [this.access.leadScope(a)];

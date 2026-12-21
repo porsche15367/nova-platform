@@ -93,6 +93,11 @@ export class LeadsController {
     return this.leads.historyPage(a, id, q);
   }
 
+  @Get('waiting-count')
+  waitingCount(@CurrentActor() a: CompanyActor) {
+    return this.leads.waitingCount(a);
+  }
+
   @Get('counts')
   counts(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(myFiltersSchema)) f: z.infer<typeof myFiltersSchema>) {
     return this.leads.myCounts(a, f);

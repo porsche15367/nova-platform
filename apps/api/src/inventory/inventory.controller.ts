@@ -42,6 +42,11 @@ type PropertyBody = z.infer<typeof propertySchema>;
 export class InventoryController {
   constructor(private readonly inv: InventoryService) {}
 
+  @Get('summary')
+  summary(@CurrentActor() a: CompanyActor) {
+    return this.inv.summary(a);
+  }
+
   @Get('developers')
   developers(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(z.object({ q: z.string().max(80).optional(), ...pageQuery }))) q: { q?: string; limit?: number; cursor?: string }) {
     return this.inv.developers(a, q);
@@ -69,8 +74,8 @@ export class InventoryController {
   @Get('projects')
   projects(
     @CurrentActor() a: CompanyActor,
-    @Query(new ZodPipe(z.object({ developerId: z.string().uuid().optional(), q: z.string().max(80).optional(), ...pageQuery })))
-    q: { developerId?: string; q?: string; limit?: number; cursor?: string },
+    @Query(new ZodPipe(z.object({ developerId: z.string().uuid().optional(), id: z.string().uuid().optional(), q: z.string().max(80).optional(), ...pageQuery })))
+    q: { developerId?: string; id?: string; q?: string; limit?: number; cursor?: string },
   ) {
     return this.inv.projects(a, q);
   }

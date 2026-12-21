@@ -1,6 +1,12 @@
 /** English is the default; Arabic mirrors every key. Digits stay 0-9 in both. */
 export const en = {
   app: { name: 'Nova', tagline: 'Brokerage' },
+  paging: {
+    loadMore: 'Load more', showing: 'Showing {n} of {total}', showingN: 'Showing {n}', allShown: 'All {n} shown',
+    page: 'Page {n} of {total}', pageN: 'Page {n}', prev: 'Previous page', next: 'Next page', newer: '{n} new, refresh',
+    tooFar: 'Narrow the list with a filter to go further.', typeToSearch: 'Type to search', showOlder: 'Show older',
+    seeAll: 'See all', topN: 'Top {n}',
+  },
   common: {
     save: 'Save', edit: 'Edit', delete: 'Delete', cancel: 'Cancel', loading: 'Loading…', none: 'None', search: 'Search', all: 'All', close: 'Close',
     reason: 'Reason', send: 'Send', today: 'Today', week: 'This week', month: 'This month', of: 'of', min: 'min',
@@ -246,6 +252,12 @@ export type Dict = Shape<typeof en>;
 
 export const ar: Dict = {
   app: { name: 'نوفا', tagline: 'الوساطة' },
+  paging: {
+    loadMore: 'عرض المزيد', showing: 'عرض {n} من {total}', showingN: 'عرض {n}', allShown: 'تم عرض الكل ({n})',
+    page: 'صفحة {n} من {total}', pageN: 'صفحة {n}', prev: 'الصفحة السابقة', next: 'الصفحة التالية', newer: '{n} جديد، تحديث',
+    tooFar: 'ضيّق القائمة بفلتر للوصول لأبعد من ذلك.', typeToSearch: 'اكتب للبحث', showOlder: 'عرض الأقدم',
+    seeAll: 'عرض الكل', topN: 'أعلى {n}',
+  },
   common: {
     save: 'حفظ', edit: 'تعديل', delete: 'حذف', cancel: 'إلغاء', loading: 'جارٍ التحميل…', none: 'لا يوجد', search: 'بحث', all: 'الكل', close: 'إغلاق',
     reason: 'السبب', send: 'إرسال', today: 'اليوم', week: 'هذا الأسبوع', month: 'هذا الشهر', of: 'من', min: 'دقيقة',

@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { RECYCLABLE_STATUSES, type LeadEvent } from '@nova/shared';
-import { api, query } from '../core/api';
+import { api, errorMessage, query } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { LeadText, ResponseClock } from '../ui/lead-bits';
@@ -84,12 +84,24 @@ const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'
           }
         </section>
 
-        @if (l.history; as history) {
+        @if (l.history) {
+          @let history = allHistory();
           <section class="panel min-w-0 flex-[1.4_1_480px] overflow-hidden">
             <nv-panel-title>{{ i.t('history.full') }}<span aside class="text-[13px] text-ink-muted">{{ i.t('history.fullHint') }}</span></nv-panel-title>
             @if (!history.length) {
               <nv-empty>{{ i.t('common.noData') }}</nv-empty>
             } @else {
+              @if (olderCursor()) {
+                <div class="flex justify-center border-b border-line p-2">
+                  <button type="button" class="btn btn-secondary btn-sm inline-flex items-center gap-2" [attr.aria-busy]="loadingOlder()" (click)="showOlder()">
+                    <span aria-hidden="true" class="h-4 w-4 rounded-full border-2 border-current border-t-transparent" [class.animate-spin]="loadingOlder()" [class.invisible]="!loadingOlder()"></span>
+                    {{ i.t('paging.showOlder') }}
+                  </button>
+                </div>
+              }
+              @if (olderError(); as err) {
+                <div class="px-5 pt-2"><nv-notice tone="error">{{ err }}</nv-notice></div>
+              }
               <ol class="m-0 list-none p-0">
                 @for (e of history; track e.id) {
                   @let ev = describe(e);
@@ -130,7 +142,44 @@ export class LeadPage {
     const l = this.q.data();
     return !!l && RECYCLABLE_STATUSES.includes(l.status) && this.s.has('CEO', ...(this.rules.data()?.recycleRoles ?? []));
   });
-  protected readonly path = computed(() => (this.q.data()?.history ?? []).filter((e) => PATH_EVENTS.includes(e.type)));
+  /** The lead carries its newest 50 events; "Show older" adds earlier pages on top, oldest first. */
+  private readonly older = signal<LeadEvent[]>([]);
+  private readonly moreCursor = signal<string | null | undefined>(undefined);
+  protected readonly loadingOlder = signal(false);
+  protected readonly olderError = signal<string | null>(null);
+  protected readonly olderCursor = computed(() => (this.moreCursor() === undefined ? (this.q.data()?.historyOlder ?? null) : this.moreCursor()));
+  protected readonly allHistory = computed(() => {
+    const newest = this.q.data()?.history ?? [];
+    const ids = new Set(newest.map((e) => e.id));
+    return [...this.older().filter((e) => !ids.has(e.id)), ...newest];
+  });
+  constructor() {
+    // Another lead: start again from its newest page.
+    effect(() => {
+      this.id();
+      this.older.set([]);
+      this.moreCursor.set(undefined);
+      this.olderError.set(null);
+    });
+  }
+  protected async showOlder() {
+    const cursor = this.olderCursor();
+    if (!cursor || this.loadingOlder()) return;
+    const id = this.id();
+    this.loadingOlder.set(true);
+    this.olderError.set(null);
+    try {
+      const page = await api.leads.history(id, cursor);
+      if (id !== this.id()) return;
+      this.older.update((xs) => [...page.items, ...xs]);
+      this.moreCursor.set(page.nextCursor);
+    } catch (e) {
+      this.olderError.set(errorMessage(e));
+    } finally {
+      this.loadingOlder.set(false);
+    }
+  }
+  protected readonly path = computed(() => this.allHistory().filter((e) => PATH_EVENTS.includes(e.type)));
   protected readonly info = computed<Array<[string, string]>>(() => {
     const l = this.q.data();
     if (!l) return [];

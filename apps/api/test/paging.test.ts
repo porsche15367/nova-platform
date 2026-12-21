@@ -156,3 +156,32 @@ describe('Deals: numbered pages frozen at asOf', () => {
     await (await as('finance')).get('/api/deals').query({ page: '100', limit: '100' }).expect(200);
   });
 });
+
+describe('server counts and lookups that replace client-side totals', () => {
+  it('counts the Operations queue and those near the 5 minute limit', async () => {
+    const r = (await (await as('ops')).get('/api/leads/waiting-count').expect(200)).body;
+    const all = await walk('ops', '/api/leads', { view: 'waiting', limit: '100' });
+    expect(r.total).toBe(all.length);
+    expect(r.nearLimit).toBeLessThanOrEqual(r.total);
+  });
+
+  it('sums the inventory header on the server', async () => {
+    const r = (await (await as('ops')).get('/api/inventory/summary').expect(200)).body;
+    expect(r).toEqual({ developers: expect.any(Number), projects: expect.any(Number), properties: expect.any(Number), available: expect.any(Number), reserved: expect.any(Number), sold: expect.any(Number) });
+    expect(r.available + r.reserved + r.sold).toBeLessThanOrEqual(r.properties);
+  });
+
+  it('filters people to active logins on the server and finds one by id', async () => {
+    const gm = await as('gm');
+    // Turn one login off so the filter has something to leave out.
+    await gm.post(`/api/org/users/${U('hana')}/active`).send({ active: false }).expect(201);
+    expect((await gm.get('/api/org/people').query({ userId: U('hana') }).expect(200)).body.items[0].isActive).toBe(false);
+    const active = (await gm.get('/api/org/people').query({ active: 'true', limit: '100' }).expect(200)).body.items as Array<{ userId: string; isActive: boolean }>;
+    const everyone = (await gm.get('/api/org/people').query({ limit: '100' }).expect(200)).body.items as Array<{ userId: string; isActive: boolean }>;
+    expect(active.every((p) => p.isActive)).toBe(true);
+    expect(active.map((p) => p.userId)).toEqual(everyone.filter((p) => p.isActive).map((p) => p.userId));
+    const one = (await gm.get('/api/org/people').query({ userId: U('youssef') }).expect(200)).body.items;
+    expect(one).toHaveLength(1);
+    expect(one[0].userId).toBe(U('youssef'));
+  });
+});

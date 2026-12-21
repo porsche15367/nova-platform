@@ -5,6 +5,7 @@ import {
   LIVE_DEAL_CONFLICT,
   type DeveloperInput,
   type DeveloperItem,
+  type InventorySummary,
   type ProjectInput,
   type ProjectItem,
   type PropertyInput,
@@ -85,6 +86,25 @@ export class InventoryService {
     }
   }
 
+  // ---------- summary ----------
+
+  /** The Inventory header: how many developers, projects and units the company has, by status. */
+  async summary(a: CompanyActor): Promise<InventorySummary> {
+    const [d] = await this.db.select({ n: count() }).from(developers).where(eq(developers.companyId, a.companyId));
+    const [p] = await this.db.select({ n: count() }).from(projects).where(eq(projects.companyId, a.companyId));
+    const [u] = await this.db
+      .select({
+        properties: sql<number>`count(*)::int`,
+        available: sql<number>`(count(*) filter (where ${properties.status} = 'AVAILABLE'))::int`,
+        reserved: sql<number>`(count(*) filter (where ${properties.status} = 'RESERVED'))::int`,
+        sold: sql<number>`(count(*) filter (where ${properties.status} = 'SOLD'))::int`,
+      })
+      .from(properties)
+      .innerJoin(projects, eq(projects.id, properties.projectId))
+      .where(eq(projects.companyId, a.companyId));
+    return { developers: d?.n ?? 0, projects: p?.n ?? 0, properties: u?.properties ?? 0, available: u?.available ?? 0, reserved: u?.reserved ?? 0, sold: u?.sold ?? 0 };
+  }
+
   // ---------- developers ----------
 
   /** Developers by name, a page at a time; q matches the name. */
@@ -158,10 +178,14 @@ export class InventoryService {
   // ---------- projects ----------
 
   /** Projects by developer then name, a page at a time; q matches the project or developer name. */
-  async projects(a: CompanyActor, f: { developerId?: string; q?: string; limit?: number; cursor?: string } = {}): Promise<Page<ProjectItem>> {
-    const ks = keyset(PROJECT_KEYS, f, { c: a.companyId, d: f.developerId, q: f.q?.trim() });
+  async projects(
+    a: CompanyActor,
+    f: { developerId?: string; id?: string; q?: string; limit?: number; cursor?: string } = {},
+  ): Promise<Page<ProjectItem>> {
+    const ks = keyset(PROJECT_KEYS, f, { c: a.companyId, d: f.developerId, id: f.id, q: f.q?.trim() });
     const where: (SQL | undefined)[] = [eq(projects.companyId, a.companyId)];
     if (f.developerId) where.push(eq(projects.developerId, f.developerId));
+    if (f.id) where.push(eq(projects.id, f.id));
     if (f.q?.trim()) where.push(or(ilike(projects.name, likeOf(f.q)), ilike(developers.name, likeOf(f.q))));
     where.push(ks.where);
     const rows = await this.db

@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { OrgTree, PersonItem, Role } from '@nova/shared';
-import { api, errorMessage, query, QueryRegistry } from '../../core/api';
+import { api, debounced, errorMessage, pagedQuery, query, QueryRegistry } from '../../core/api';
+import { LoadMore } from '../../ui/paging';
 import { RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n';
 import { Confirm } from '../../ui/confirm';
@@ -395,6 +396,7 @@ export class LoginSwitch {
     AdminTabs,
     Empty,
     HlmCheckbox,
+    LoadMore,
     LoginSwitch,
     NewPerson,
     PageHeader,
@@ -471,6 +473,7 @@ export class LoginSwitch {
               </tbody>
             </table>
           </div>
+          <nv-load-more class="border-t border-line" [shown]="list().length" [hasMore]="people.hasMore()" [loading]="people.loadingMore()" (more)="people.loadMore()" />
         }
       </section>
 
@@ -513,20 +516,30 @@ export class PeoplePage {
   protected readonly i = inject(I18n);
   protected readonly s = inject(Session);
   private readonly registry = inject(QueryRegistry);
-  protected readonly people = query(() => ['people'], () => api.org.people());
-  protected readonly tree = query(() => ['tree'], () => api.org.tree());
   protected readonly q = signal('');
   protected readonly showOff = signal(false);
+  private readonly qd = debounced(this.q);
+  /** Search and the "show turned off" switch run on the server, a page at a time. */
+  protected readonly people = pagedQuery(
+    () => ['people', this.qd().trim(), this.showOff()],
+    (_k, cursor) => api.org.people({ q: this.qd().trim() || undefined, active: this.showOff() ? undefined : true, cursor }),
+    { idOf: (p) => p.userId },
+  );
+  protected readonly tree = query(() => ['tree'], () => api.org.tree());
   protected readonly openId = signal<string | 'new' | null>(null);
-  protected readonly list = computed(() => {
-    const needle = this.q().trim().toLowerCase();
-    return (this.people.data() ?? []).filter(
-      (p) => (this.showOff() || p.isActive) && (!needle || p.name.toLowerCase().includes(needle) || p.email.includes(needle)),
-    );
-  });
+  protected readonly list = computed(() => this.people.data() ?? []);
+  /** The open person: from the page, or fetched on its own (just created, or off the loaded pages). */
+  private readonly one = query(
+    () => {
+      const id = this.openId();
+      return id && id !== 'new' && !this.list().some((p) => p.userId === id) ? ['people', 'one', id] : null;
+    },
+    async (k) => (await api.org.people({ userId: String(k[2]) })).items[0] ?? null,
+  );
   protected readonly selected = computed(() => {
     const id = this.openId();
-    return id && id !== 'new' ? this.people.data()?.find((p) => p.userId === id) : undefined;
+    if (!id || id === 'new') return undefined;
+    return this.list().find((p) => p.userId === id) ?? (this.one.data()?.userId === id ? this.one.data()! : undefined);
   });
   protected readonly myRank = computed(() => rankOf(this.s.roles(), this.s.has('CEO')));
   protected rankOf(p: PersonItem) {
@@ -548,7 +561,7 @@ export class PeoplePage {
     return unitPath(this.tree.data()?.units ?? [], id);
   }
   async refresh() {
-    await this.people.reload();
+    await Promise.all([this.people.reload(), this.one.reload()]);
     this.registry.invalidate('tree', 'targets');
   }
   async created(id: string) {

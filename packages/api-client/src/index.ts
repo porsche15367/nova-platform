@@ -123,6 +123,7 @@ export function createApiClient(opts: ClientOptions) {
         open?: boolean;
       } & MyLeadFilters) => call<Page<LeadSummary>>('GET', '/leads', undefined, q),
       counts: (f: MyLeadFilters = {}) => call<MyLeadCounts>('GET', '/leads/counts', undefined, f),
+      waitingCount: () => call<{ total: number; nearLimit: number }>('GET', '/leads/waiting-count'),
       checkPhone: (phone: string) => call<DuplicateCheck>('GET', '/leads/check-phone', undefined, { phone }),
       create: (input: CreateLeadInput) => call<{ id: string; existingClient: boolean }>('POST', '/leads', input),
       bulk: (rows: CreateLeadInput[]) =>
@@ -171,7 +172,8 @@ export function createApiClient(opts: ClientOptions) {
       createDeveloper: (b: DeveloperInput) => call<{ id: string }>('POST', '/inventory/developers', b),
       updateDeveloper: (id: string, b: Partial<DeveloperInput>) => call('PATCH', `/inventory/developers/${id}`, b),
       deleteDeveloper: (id: string) => call('DELETE', `/inventory/developers/${id}`),
-      projects: (q: { developerId?: string; q?: string; limit?: number; cursor?: string } = {}) =>
+      summary: () => call<InventorySummary>('GET', '/inventory/summary'),
+      projects: (q: { developerId?: string; id?: string; q?: string; limit?: number; cursor?: string } = {}) =>
         call<Page<ProjectItem>>('GET', '/inventory/projects', undefined, q),
       createProject: (b: ProjectInput) => call<{ id: string }>('POST', '/inventory/projects', b),
       updateProject: (id: string, b: Partial<ProjectInput>) => call('PATCH', `/inventory/projects/${id}`, b),
@@ -204,7 +206,7 @@ export function createApiClient(opts: ClientOptions) {
       createUnit: (b: { parentId: string; kind: OrgUnitKind; name: string }) => call<OrgUnitItem>('POST', '/org/units', b),
       renameUnit: (id: string, name: string) => call<OrgUnitItem>('PATCH', `/org/units/${id}`, { name }),
       deleteUnit: (id: string) => call('DELETE', `/org/units/${id}`),
-      people: (q: { q?: string; userId?: string; limit?: number; cursor?: string } = {}) => call<Page<PersonItem>>('GET', '/org/people', undefined, q),
+      people: (q: { q?: string; userId?: string; active?: boolean; limit?: number; cursor?: string } = {}) => call<Page<PersonItem>>('GET', '/org/people', undefined, q),
       createUser: (b: NewPersonInput) => call<{ id: string; name: string; email: string }>('POST', '/org/users', b),
       updateUser: (id: string, b: { name?: string; email?: string; phone?: string | null }) => call('PATCH', `/org/users/${id}`, b),
       setPassword: (id: string, password: string) => call('POST', `/org/users/${id}/password`, { password }),

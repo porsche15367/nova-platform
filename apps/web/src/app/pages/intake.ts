@@ -1,13 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { LEAD_KINDS, LEAD_SOURCES, PROPERTY_TYPES, type CreateLeadInput, type DuplicateCheck, type LeadKind, type LeadSource, type PropertyType } from '@nova/shared';
-import { api, errorMessage, query } from '../core/api';
+import { api, debounced, errorMessage, query } from '../core/api';
+import { RouterLink } from '@angular/router';
 import { readLeadFile, templateCsv } from '../core/csv';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { Select, type SelectOption } from '../ui/select';
 import { LeadText, ResponseClock } from '../ui/lead-bits';
 import { Empty, Notice, OutcomeBadge, PageHeader, PanelTitle, Stat, type Msg } from '../ui/ui';
+
+/** The intake table shows the oldest waiting leads; the rest are one click away in All leads. */
+const WAITING_TOP = 10;
 
 function blankLead() {
   return {
@@ -74,8 +78,8 @@ function blankLead() {
           <label class="field">{{ i.t('intake.baths') }}<input class="input" name="bathrooms" type="number" min="0" max="50" [(ngModel)]="f.bathrooms" /></label>
         </div>
         <!-- Suggestions come from the inventory; anything else can still be typed. -->
-        <label class="field">{{ i.t('intake.projectIf') }}<input class="input" name="project" list="nv-inv-projects" [(ngModel)]="f.project" (ngModelChange)="fillDeveloper($event)" /></label>
-        <label class="field">{{ i.t('intake.developerIf') }}<input class="input" name="developer" list="nv-inv-developers" [(ngModel)]="f.developer" /></label>
+        <label class="field">{{ i.t('intake.projectIf') }}<input class="input" name="project" list="nv-inv-projects" [(ngModel)]="f.project" (ngModelChange)="projectQ.set($event); fillDeveloper($event)" /></label>
+        <label class="field">{{ i.t('intake.developerIf') }}<input class="input" name="developer" list="nv-inv-developers" [(ngModel)]="f.developer" (ngModelChange)="developerQ.set($event)" /></label>
         <datalist id="nv-inv-projects">
           @for (p of invProjects.data() ?? []; track p.id) {
             <option [value]="p.name">{{ p.developerName }}</option>
@@ -111,8 +115,20 @@ export class AddLead {
   ];
   protected phone = '';
   protected f = blankLead();
-  protected readonly invProjects = query(() => ['inv-projects'], () => api.inventory.projects());
-  protected readonly invDevelopers = computed(() => [...new Set((this.invProjects.data() ?? []).map((p) => p.developerName))]);
+  // Suggestions search the server as you type: the 20 closest names, never the whole inventory.
+  protected readonly projectQ = signal('');
+  protected readonly developerQ = signal('');
+  private readonly projectQd = debounced(this.projectQ);
+  private readonly developerQd = debounced(this.developerQ);
+  protected readonly invProjects = query(
+    () => ['inv-projects', 'pick', this.projectQd()],
+    async () => (await api.inventory.projects({ q: this.projectQd() || undefined, limit: 20 })).items,
+  );
+  private readonly invDevs = query(
+    () => ['inv-devs', 'pick', this.developerQd()],
+    async () => (await api.inventory.developers({ q: this.developerQd() || undefined, limit: 20 })).items,
+  );
+  protected readonly invDevelopers = computed(() => (this.invDevs.data() ?? []).map((d) => d.name));
 
   /** Picking a known project fills in its developer, if that is still empty. */
   protected fillDeveloper(project: string) {
@@ -171,7 +187,7 @@ export class AddLead {
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, AddLead, Empty, Notice, PageHeader, PanelTitle, ResponseClock, Select, Stat],
+  imports: [FormsModule, RouterLink, AddLead, Empty, Notice, PageHeader, PanelTitle, ResponseClock, Select, Stat],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('intake.title')" [subtitle]="i.t('intake.subtitle')">
@@ -194,14 +210,19 @@ export class AddLead {
       }
     </nv-page-header>
     <section class="grid grid-cols-3 gap-4 max-lg:grid-cols-1">
-      <nv-stat [label]="i.t('intake.waiting')" [value]="waiting.data()?.length ?? '—'" [tone]="nearLimit() ? 'clock' : undefined" [hint]="nearLimit() ? nearLimit() + ' ≤ 5 ' + i.t('common.min') : null" />
+      <nv-stat [label]="i.t('intake.waiting')" [value]="waitingCount.data()?.total ?? '—'" [tone]="nearLimit() ? 'clock' : undefined" [hint]="nearLimit() ? nearLimit() + ' ≤ 5 ' + i.t('common.min') : null" />
     </section>
     <div class="flex flex-wrap items-start gap-6">
       @if (canAdd()) {
         <nv-add-lead (added)="waiting.reload()" />
       }
       <section class="panel min-w-0 flex-[1.3_1_520px] overflow-hidden">
-        <nv-panel-title>{{ i.t('intake.waiting') }}</nv-panel-title>
+        <nv-panel-title>
+          {{ i.t('intake.waiting') }}
+          @if ((waitingCount.data()?.total ?? 0) > WAITING_TOP) {
+            <a aside routerLink="/all-leads" [queryParams]="{ stage: 'OPERATIONS' }" class="text-[13px] font-medium text-action">{{ i.t('paging.seeAll') }} ({{ waitingCount.data()!.total }})</a>
+          }
+        </nv-panel-title>
         @if (routeMsg(); as m) {
           <div class="px-5 pt-3"><nv-notice [tone]="m.tone">{{ m.text }}</nv-notice></div>
         }
@@ -253,20 +274,23 @@ export class AddLead {
   `,
 })
 export class IntakePage {
+  protected readonly WAITING_TOP = WAITING_TOP;
   protected readonly i = inject(I18n);
   protected readonly txt = inject(LeadText);
   /** Adding and importing leads is Operations' job; managers only watch the queue. */
   private readonly session = inject(Session);
   protected readonly canAdd = computed(() => this.session.has('OPERATIONS'));
-  protected readonly waiting = query(() => ['leads', 'waiting'], () => api.leads.list({ view: 'waiting' }), { refreshMs: 30_000 });
+  /** The oldest 10 waiting leads; "See all" opens the rest in All leads. The header counts all of them. */
+  protected readonly waiting = query(() => ['leads', 'waiting'], async () => (await api.leads.list({ view: 'waiting', limit: WAITING_TOP })).items, {
+    refreshMs: 30_000,
+  });
+  protected readonly waitingCount = query(() => ['leads', 'waiting-count'], () => api.leads.waitingCount(), { refreshMs: 30_000 });
   private readonly tree = query(() => ['tree'], () => api.org.tree());
   protected readonly sms = computed(() => (this.tree.data()?.people ?? []).filter((p) => p.role === 'SALES_MANAGER' && p.isActive));
   protected readonly smOptions = computed<SelectOption[]>(() => this.sms().map((p) => ({ value: p.userId, label: p.name })));
   protected readonly routeMsg = signal<Msg>(null);
   protected readonly csvMsg = signal<string | null>(null);
-  protected readonly nearLimit = computed(
-    () => (this.waiting.data() ?? []).filter((l) => l.clockDeadline && new Date(l.clockDeadline).getTime() - Date.now() < 5 * 60_000).length,
-  );
+  protected readonly nearLimit = computed(() => this.waitingCount.data()?.nearLimit ?? 0);
 
   async route(leadId: string, to: string) {
     if (!to) return;

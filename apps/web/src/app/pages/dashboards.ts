@@ -1,6 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { LEAD_ACTIONS, type Dashboard, type PerformanceRow } from '@nova/shared';
-import { api, query } from '../core/api';
+import { api, ApiError, query } from '../core/api';
+import { Pager } from '../ui/paging';
 import { fmtMoney, fmtNumber, I18n } from '../core/i18n';
 import { ACTION_KEY } from '../core/keys';
 import { DashboardView } from '../ui/dashboard';
@@ -160,33 +163,112 @@ export class PerformancePage {
   protected max1 = (n: number) => Math.max(1, n);
 }
 
-@Component({
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DealsTable, PageHeader],
-  host: { class: 'contents' },
-  template: `
-    <nv-page-header [title]="i.t('myDeals.title')" [subtitle]="i.t('myDeals.subtitle')" />
-    <section class="panel overflow-hidden"><nv-deals-table [deals]="q.data()" /></section>
-  `,
-})
-export class MyDealsPage {
-  protected readonly i = inject(I18n);
-  protected readonly q = query(() => ['deals', 'mine'], () => api.deals.list({ mine: true }));
+/**
+ * Deals and Finance use numbered pages (the one offset list): the page is in the URL, the set is frozen at the
+ * first page's asOf so page 3 stays page 3, the total is counted once per refresh, and deals added since show as
+ * "N new, refresh". Call in an injection context.
+ */
+function dealPages(scope: 'mine' | 'all') {
+  const router = inject(Router);
+  const route = inject(ActivatedRoute);
+  const params = toSignal(route.queryParamMap, { initialValue: route.snapshot.queryParamMap });
+  const page = computed(() => Math.max(1, Math.floor(Number(params().get('page'))) || 1));
+  const epoch = signal(0);
+  let asOf: string | undefined;
+  let total: number | null = null;
+  const q = query(
+    () => ['deals', scope, page(), epoch()],
+    async () => {
+      const r = await api.deals.list({ mine: scope === 'mine' || undefined, page: page(), asOf, total: total === null || undefined });
+      asOf = r.asOf;
+      if (r.total !== null) total = r.total;
+      return { ...r, total };
+    },
+  );
+  const pages = computed(() => {
+    const d = q.data();
+    return d?.total != null ? Math.max(1, Math.ceil(d.total / d.limit)) : null;
+  });
+  const go = (n: number) =>
+    void router.navigate([], { relativeTo: route, queryParams: { page: n > 1 ? n : null }, queryParamsHandling: 'merge' });
+  return {
+    q,
+    page,
+    pages,
+    hasNext: computed(() => {
+      const d = q.data();
+      return !!d && (pages() != null ? page() < pages()! : d.items.length === d.limit);
+    }),
+    tooFar: computed(() => {
+      const e = q.error();
+      return e instanceof ApiError && e.status === 400 && /narrow|PAGE_TOO_FAR/i.test(`${e.message} ${JSON.stringify(e.body ?? '')}`);
+    }),
+    go,
+    /** Show what came in since asOf: a fresh count from the first page. */
+    refresh() {
+      asOf = undefined;
+      total = null;
+      epoch.update((n) => n + 1);
+      go(1);
+    },
+  };
 }
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DealsTable, PageHeader],
+  imports: [DealsTable, Empty, PageHeader, Pager],
+  host: { class: 'contents' },
+  template: `
+    <nv-page-header [title]="i.t('myDeals.title')" [subtitle]="i.t('myDeals.subtitle')" />
+    <section class="panel overflow-hidden">  @let d = p.q.data();
+  @if (d?.newer) {
+    <div class="flex justify-center border-b border-line p-2">
+      <button type="button" class="btn btn-secondary btn-sm" (click)="p.refresh()">{{ i.t('paging.newer', { n: d!.newer }) }}</button>
+    </div>
+  }
+  @if (p.tooFar()) {
+    <nv-empty>{{ i.t('paging.tooFar') }}</nv-empty>
+  } @else {
+    <nv-deals-table [deals]="d?.items" />
+  }
+  @if (p.page() > 1 || p.hasNext()) {
+    <nv-pager class="border-t border-line" [page]="p.page()" [pages]="p.pages()" [hasNext]="p.hasNext()" [loading]="p.q.loading()" (go)="p.go($event)" />
+  }
+</section>
+  `,
+})
+export class MyDealsPage {
+  protected readonly i = inject(I18n);
+  protected readonly p = dealPages('mine');
+}
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DealsTable, Empty, PageHeader, Pager],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('deals.title')" [subtitle]="i.t('deals.subtitle')" />
     <section class="panel overflow-hidden">
-      <nv-deals-table [deals]="q.data()" [showSalesman]="true" [canSetStatus]="s.has('FINANCE', 'GM', 'CEO')" (changed)="q.reload()" />
+        @let d = p.q.data();
+  @if (d?.newer) {
+    <div class="flex justify-center border-b border-line p-2">
+      <button type="button" class="btn btn-secondary btn-sm" (click)="p.refresh()">{{ i.t('paging.newer', { n: d!.newer }) }}</button>
+    </div>
+  }
+  @if (p.tooFar()) {
+    <nv-empty>{{ i.t('paging.tooFar') }}</nv-empty>
+  } @else {
+    <nv-deals-table [deals]="d?.items" [showSalesman]="true" [canSetStatus]="s.has('FINANCE', 'GM', 'CEO')" (changed)="p.q.reload()" />
+  }
+  @if (p.page() > 1 || p.hasNext()) {
+    <nv-pager class="border-t border-line" [page]="p.page()" [pages]="p.pages()" [hasNext]="p.hasNext()" [loading]="p.q.loading()" (go)="p.go($event)" />
+  }
+
     </section>
   `,
 })
 export class DealsPage {
   protected readonly i = inject(I18n);
   protected readonly s = inject(Session);
-  protected readonly q = query(() => ['deals', 'all'], () => api.deals.list());
+  protected readonly p = dealPages('all');
 }

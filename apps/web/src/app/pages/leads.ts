@@ -1,4 +1,4 @@
-import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, type ElementRef, inject, signal, viewChild } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, type ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
@@ -21,7 +21,8 @@ import {
   type LeadSummary,
   type PropertyType,
 } from '@nova/shared';
-import { api, query } from '../core/api';
+import { api, debounced, pagedQuery, query } from '../core/api';
+import { LoadMore } from '../ui/paging';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { MoveLeadDialog } from '../ui/move-lead-dialog';
@@ -68,7 +69,7 @@ function narrowSignal() {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgTemplateOutlet, CdkTrapFocus, ActionForm, BidiText, Empty, Icon, Notice, OutcomeBadge, PageHeader, RecordOutcome, ResponseClock, Select],
+  imports: [FormsModule, NgTemplateOutlet, CdkTrapFocus, ActionForm, BidiText, Empty, Icon, LoadMore, Notice, OutcomeBadge, PageHeader, RecordOutcome, ResponseClock, Select],
   host: { class: 'contents' },
   template: `
     @if (narrow() && current(); as c) {
@@ -244,11 +245,7 @@ function narrowSignal() {
                 </li>
               }
             </ul>
-            @if (rows().length < listTotal()) {
-              <div class="p-3 text-center">
-                <button type="button" class="btn btn-secondary" [disabled]="leads.loading()" (click)="page.set(page() + 1)">{{ i.t('leads.loadMore') }}</button>
-              </div>
-            }
+            <nv-load-more [shown]="rows().length" [total]="listTotal()" [hasMore]="leads.hasMore()" [loading]="leads.loadingMore()" (more)="leads.loadMore()" />
           }
         </section>
 
@@ -452,11 +449,7 @@ function narrowSignal() {
               </tbody>
             </table>
           </div>
-          @if (rows().length < listTotal()) {
-            <div class="border-t border-line p-3 text-center">
-              <button type="button" class="btn btn-secondary" [disabled]="leads.loading()" (click)="page.set(page() + 1)">{{ i.t('leads.loadMore') }}</button>
-            </div>
-          }
+          <nv-load-more class="border-t border-line" [shown]="rows().length" [total]="listTotal()" [hasMore]="leads.hasMore()" [loading]="leads.loadingMore()" (more)="leads.loadMore()" />
         }
       </section>
 
@@ -576,7 +569,6 @@ export class MyLeadsPage {
   protected readonly filtersOpen = signal(false);
   protected readonly showHint = signal(false);
   protected readonly sheet = signal(false);
-  protected readonly page = signal(1);
   /** Laptop: the lead whose Record outcome dialog is open, and the More menu of status tabs. */
   protected readonly record = signal<LeadSummary | null>(null);
   protected readonly moreOpen = signal(false);
@@ -615,9 +607,9 @@ export class MyLeadsPage {
   protected readonly filtered = computed(() => !!this.activeFilters() || !!this.view().q);
 
   protected readonly counts = query(() => ['counts', this.filters()], () => api.leads.counts(this.filters()), { refreshMs: 30_000 });
-  protected readonly leads = query(
-    () => ['leads', 'mine', this.view().type, this.view().status, this.filters(), this.page()],
-    () => {
+  protected readonly leads = pagedQuery(
+    () => ['leads', 'mine', this.view().type, this.view().status, this.filters()],
+    (_k, cursor) => {
       const v = this.view();
       const st = v.status;
       return api.leads.list({
@@ -627,7 +619,8 @@ export class MyLeadsPage {
         needsAction: st === 'needs' || undefined,
         open: st === 'open' || undefined,
         closed: st === 'closed' || undefined,
-        limit: PAGE * this.page(),
+        limit: PAGE,
+        cursor,
         ...this.filters(),
       });
     },
@@ -636,7 +629,8 @@ export class MyLeadsPage {
   protected readonly detail = query(() => (this.selected() ? ['lead', this.selected()!] : null), (k) => api.leads.get(String(k[1])));
   protected readonly perf = query(() => ['perf', 'me'], () => api.performance.me());
   protected readonly rules = query(() => ['rules'], () => api.settings.rules());
-  protected readonly callbacks = query(() => ['leads', 'callbacks'], () => api.leads.list({ view: 'callbacks' }));
+  /** Only the next callback is shown here. */
+  protected readonly callbacks = query(() => ['leads', 'callbacks'], async () => (await api.leads.list({ view: 'callbacks', limit: 1 })).items);
 
   protected readonly rows = computed(() => this.leads.data() ?? []);
   /** The open lead: from the list, or loaded on its own when a link points to one outside the current list. */
@@ -827,7 +821,6 @@ export class MyLeadsPage {
   /** Change the filters. Each change starts the list from the top. */
   protected set(patch: Partial<View>) {
     const v = { ...this.view(), ...patch };
-    this.page.set(1);
     void this.router.navigate([], {
       relativeTo: this.route,
       replaceUrl: true,
@@ -941,7 +934,7 @@ export class MyLeadsPage {
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, Empty, HlmCheckbox, OutcomeBadge, PageHeader, ResponseClock, Select],
+  imports: [FormsModule, RouterLink, Empty, HlmCheckbox, LoadMore, OutcomeBadge, PageHeader, ResponseClock, Select],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('allLeads.title')" [subtitle]="i.t('allLeads.subtitle')" />
@@ -1006,6 +999,7 @@ export class MyLeadsPage {
             </tbody>
           </table>
         </div>
+        <nv-load-more class="border-t border-line" [shown]="list.data()!.length" [hasMore]="list.hasMore()" [loading]="list.loadingMore()" (more)="list.loadMore()" />
       }
     </section>
   `,
@@ -1032,28 +1026,51 @@ export class AllLeadsPage {
     { value: '', label: `${this.i.t('intake.kind')}: ${this.i.t('common.all')}` },
     ...LEAD_KINDS.map((k) => ({ value: k, label: k === 'FRESH' ? this.i.t('leads.fresh') : this.i.t('leads.cold') })),
   ];
-  protected readonly q = signal('');
-  protected readonly status = signal<LeadStatus | ''>('');
-  protected readonly stage = signal<LeadStage | ''>('');
-  protected readonly kind = signal<LeadKind | ''>('');
-  protected readonly overdue = signal(false);
-  protected readonly list = query(
-    () => ['leads', 'all', this.q(), this.status(), this.stage(), this.kind(), this.overdue()],
-    () =>
+  // Filters live in the URL (so "See all" on a dashboard can link here filtered); a change starts from the top.
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly init = this.route.snapshot.queryParamMap;
+  protected readonly q = signal(this.init.get('q') ?? '');
+  protected readonly status = signal<LeadStatus | ''>(pickOf(this.init.get('status'), LEAD_STATUSES));
+  protected readonly stage = signal<LeadStage | ''>(pickOf(this.init.get('stage'), LEAD_STAGES));
+  protected readonly kind = signal<LeadKind | ''>(pickOf(this.init.get('kind'), LEAD_KINDS));
+  protected readonly overdue = signal(this.init.get('overdue') === '1');
+  /** The search box waits for a pause in typing before it asks the server. */
+  private readonly qDebounced = debounced(this.q, 300);
+  protected readonly list = pagedQuery(
+    () => ['leads', 'all', this.qDebounced(), this.status(), this.stage(), this.kind(), this.overdue()],
+    (_k, cursor) =>
       api.leads.list({
         view: this.overdue() ? 'overdue' : 'all',
-        q: this.q() || undefined,
+        q: this.qDebounced() || undefined,
         status: this.status() || undefined,
         stage: this.stage() || undefined,
         kind: this.kind() || undefined,
-        limit: 200,
+        cursor,
       }),
   );
+  constructor() {
+    effect(() => {
+      const queryParams = {
+        q: this.qDebounced() || null,
+        status: this.status() || null,
+        stage: this.stage() || null,
+        kind: this.kind() || null,
+        overdue: this.overdue() ? '1' : null,
+      };
+      untracked(() => void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true }));
+    });
+  }
 }
+
+function pickOf<T extends string>(v: string | null, list: readonly T[]): T | '' {
+  return v && (list as readonly string[]).includes(v) ? (v as T) : '';
+}
+
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, PageHeader],
+  imports: [RouterLink, Empty, LoadMore, PageHeader],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('callbacks.title')" [subtitle]="i.t('callbacks.subtitle')" />
@@ -1090,6 +1107,7 @@ export class AllLeadsPage {
             </tbody>
           </table>
         </div>
+        <nv-load-more class="border-t border-line" [shown]="q.data()!.length" [hasMore]="q.hasMore()" [loading]="q.loadingMore()" (more)="q.loadMore()" />
       }
     </section>
   `,
@@ -1098,7 +1116,7 @@ export class CallbacksPage {
   protected readonly i = inject(I18n);
   protected readonly txt = inject(LeadText);
   private readonly now = nowSignal();
-  protected readonly q = query(() => ['leads', 'callbacks'], () => api.leads.list({ view: 'callbacks' }));
+  protected readonly q = pagedQuery(() => ['leads', 'callbacks'], (_k, cursor) => api.leads.list({ view: 'callbacks', cursor }));
   protected isLate(at: string | null) {
     return !!at && new Date(at).getTime() < this.now();
   }

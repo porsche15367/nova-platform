@@ -344,8 +344,11 @@ export class OrgService {
    * People placed in a company, by name, a page at a time (q matches name or email; userId fetches one).
    * The page is over people, then their placements are loaded for just those people.
    */
-  async people(companyId: string, f: { q?: string; userId?: string; limit?: number; cursor?: string } = {}): Promise<Page<PersonRow>> {
-    const ks = keyset(PEOPLE_KEYS, f, { c: companyId, q: f.q?.trim(), u: f.userId });
+  async people(
+    companyId: string,
+    f: { q?: string; userId?: string; active?: boolean; limit?: number; cursor?: string } = {},
+  ): Promise<Page<PersonRow>> {
+    const ks = keyset(PEOPLE_KEYS, f, { c: companyId, q: f.q?.trim(), u: f.userId, active: f.active });
     const like = f.q?.trim() ? `%${f.q.trim().replace(/[%_]/g, '')}%` : null;
     const pageRows = await this.db
       .select({ ...ks.select, id: users.id })
@@ -354,6 +357,7 @@ export class OrgService {
         and(
           sql`exists (select 1 from ${memberships} where ${memberships.userId} = ${users.id} and ${memberships.companyId} = ${companyId})`,
           f.userId ? eq(users.id, f.userId) : undefined,
+          f.active ? eq(users.isActive, true) : undefined,
           like ? or(ilike(users.name, like), ilike(users.email, like)) : undefined,
           ks.where,
         ),

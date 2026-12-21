@@ -139,7 +139,8 @@ export class ActionForm {
 
   private async loadUnits() {
     try {
-      this.units.set(await api.inventory.properties({ forLead: this.lead().id }));
+      // Units this lead can take, up to 100 (the picker is a short list; the server pages the rest).
+      this.units.set((await api.inventory.properties({ forLead: this.lead().id, limit: 100 })).items);
     } catch (e) {
       this.units.set([]);
       this.msg.set({ tone: 'error', text: errorMessage(e) });
