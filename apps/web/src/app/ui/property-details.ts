@@ -38,7 +38,7 @@ interface Ctx {
 
     <div class="flex-1 overflow-y-auto px-6 py-5">
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span class="tabular text-2xl font-semibold">{{ num(u.price) }} {{ i.t('common.egp') }}</span>
+        <span class="tabular text-2xl font-semibold">{{ u.price > 0 ? num(u.price) + ' ' + i.t('common.egp') : i.t('inv.priceOnRequest') }}</span>
         @if (perSqm(); as m) {
           <span class="tabular text-sm text-ink-muted">{{ i.t('inv.perSqm', { n: m }) }}</span>
         }
@@ -49,14 +49,14 @@ interface Ctx {
         <div><dt class="text-ink-muted">{{ i.t('inv.unitCode') }}</dt><dd class="m-0 font-medium"><span dir="ltr">{{ u.code }}</span></dd></div>
         <div><dt class="text-ink-muted">{{ i.t('inv.type') }}</dt><dd class="m-0 font-medium">{{ i.t('types.' + u.propertyType) }}</dd></div>
         <div><dt class="text-ink-muted">{{ i.t('inv.building') }}</dt><dd class="m-0 font-medium">{{ u.building || '—' }}</dd></div>
-        <div><dt class="text-ink-muted">{{ i.t('inv.floor') }}</dt><dd class="tabular m-0 font-medium">{{ u.floor ?? '—' }}</dd></div>
+        <div><dt class="text-ink-muted">{{ i.t('inv.floor') }}</dt><dd class="tabular m-0 font-medium">{{ u.floor === 0 ? i.t('inv.ground') : (u.floor ?? '—') }}</dd></div>
         <div><dt class="text-ink-muted">{{ i.t('inv.area') }}</dt><dd class="tabular m-0 font-medium">{{ u.areaSqm ? num(u.areaSqm) + ' ' + i.t('inv.sqm') : '—' }}</dd></div>
         <div><dt class="text-ink-muted">{{ i.t('inv.roomsBaths') }}</dt><dd class="tabular m-0 font-medium">{{ u.rooms ?? '—' }} / {{ u.bathrooms ?? '—' }}</dd></div>
         <div><dt class="text-ink-muted">{{ i.t('inv.finishing') }}</dt><dd class="m-0 font-medium">{{ u.finishing ? i.t('finishing.' + u.finishing) : '—' }}</dd></div>
         <div><dt class="text-ink-muted">{{ i.t('inv.updated') }}</dt><dd class="m-0 font-medium">{{ ago(u.updatedAt) }}</dd></div>
       </dl>
       @if (u.notes) {
-        <div class="mt-3 text-sm"><div class="text-ink-muted">{{ i.t('inv.notes') }}</div><p class="m-0 whitespace-pre-line" dir="auto">{{ u.notes }}</p></div>
+        <div class="mt-3 text-sm"><div class="text-ink-muted">{{ i.t('inv.notes') }}</div><p class="m-0 text-start whitespace-pre-line [unicode-bidi:plaintext]">{{ u.notes }}</p></div>
       }
 
       <h3 class="mt-6 mb-2 text-[13px] font-semibold tracking-wide text-ink-muted uppercase">{{ i.t('inv.theProject') }}</h3>
@@ -70,7 +70,7 @@ interface Ctx {
         }
       </dl>
       @if (p?.notes) {
-        <div class="mt-3 text-sm"><div class="text-ink-muted">{{ i.t('inv.notes') }}</div><p class="m-0 whitespace-pre-line" dir="auto">{{ p!.notes }}</p></div>
+        <div class="mt-3 text-sm"><div class="text-ink-muted">{{ i.t('inv.notes') }}</div><p class="m-0 text-start whitespace-pre-line [unicode-bidi:plaintext]">{{ p!.notes }}</p></div>
       }
     </div>
 

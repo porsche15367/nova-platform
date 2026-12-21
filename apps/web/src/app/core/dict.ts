@@ -165,7 +165,7 @@ export const en = {
     unitCode: 'Unit code', building: 'Building', floor: 'Floor', areaSqm: 'Area (m²)', priceEgp: 'Price (EGP)',
     saved: 'Saved.', deleted: 'Deleted.', propertyAdded: 'Added {code}. Add the next one or close.', confirmDelete: 'Yes, delete',
     theUnit: 'The unit', theProject: 'The project', perSqm: '{n} EGP per m²', updated: 'Last updated', inProject: 'In this project',
-    from: 'from {p}', detailsOf: 'Details of unit {code}',
+    from: 'from {p}', detailsOf: 'Details of unit {code}', priceOnRequest: 'Price on request', ground: 'Ground',
   },
   urgent: {
     titleOne: 'A lead needs you now', titleTwo: '2 leads need you now', titleMany: '{n} leads need you now', titleLots: '{n} leads need you now',
@@ -376,8 +376,8 @@ export const ar: Dict = {
     developerName: 'اسم المطور', projectName: 'اسم المشروع', location: 'الموقع', deliveryYear: 'سنة الاستلام', notes: 'ملاحظات',
     unitCode: 'كود الوحدة', building: 'المبنى', floor: 'الدور', areaSqm: 'المساحة (م²)', priceEgp: 'السعر (ج.م)',
     saved: 'تم الحفظ.', deleted: 'تم الحذف.', propertyAdded: 'أُضيفت {code}. أضف التالية أو أغلق.', confirmDelete: 'نعم، احذف',
-    theUnit: 'الوحدة', theProject: 'المشروع', perSqm: '{n} ج.م للمتر²', updated: 'آخر تحديث', inProject: 'في هذا المشروع',
-    from: 'من {p}', detailsOf: 'تفاصيل الوحدة {code}',
+    theUnit: 'عن الوحدة', theProject: 'عن المشروع', perSqm: '{n} ج.م للمتر²', updated: 'آخر تحديث', inProject: 'في هذا المشروع',
+    from: 'من {p}', detailsOf: 'تفاصيل الوحدة {code}', priceOnRequest: 'السعر عند الطلب', ground: 'الأرضي',
   },
   urgent: {
     titleOne: 'عميل يحتاجك الآن', titleTwo: 'عميلان يحتاجانك الآن', titleMany: '{n} عملاء يحتاجونك الآن', titleLots: '{n} عميلًا يحتاجونك الآن',
