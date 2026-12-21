@@ -12,7 +12,6 @@ import {
   LEAD_STATUSES,
   PROPERTY_TYPES,
   RECYCLABLE_STATUSES,
-  normalizePhone,
   type AssignedWindow,
   type LeadKind,
   type LeadSource,
@@ -23,6 +22,7 @@ import {
 } from '@nova/shared';
 import { api, query } from '../core/api';
 import { I18n } from '../core/i18n';
+import { whatsappLink } from '../core/whatsapp';
 import { Session } from '../core/session';
 import { MoveLeadDialog } from '../ui/move-lead-dialog';
 import { ActionForm } from '../ui/action-form';
@@ -936,7 +936,7 @@ export class MyLeadsPage {
     this.confirmTimer = setTimeout(() => this.confirmation.set(null), 8000);
   }
   protected tel = (phone: string) => `tel:${phone.replace(/\s/g, '')}`;
-  protected wa = (phone: string) => `https://wa.me/${normalizePhone(phone)}`;
+  protected wa = (phone: string) => whatsappLink({ phone });
 }
 
 @Component({

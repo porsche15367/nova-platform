@@ -1,3 +1,4 @@
+import { whatsappLink } from '../core/whatsapp';
 import { ChangeDetectionStrategy, Component, computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { BrnDialogDescription, BrnDialogService, BrnDialogTitle, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
@@ -166,7 +167,7 @@ export class PropertyDetailsDialog {
       p?.deliveryYear ? `${t('inv.deliveryYear')}: ${p.deliveryYear}` : null,
       u.price > 0 ? t('inv.waPrice', { p: fmtNumber(u.price) }) : t('inv.priceOnRequest'),
     ];
-    return `https://wa.me/?text=${encodeURIComponent(lines.filter(Boolean).join('\n'))}`;
+    return whatsappLink({ text: lines.filter(Boolean).join('\n') });
   }
   protected readonly money = fmtMoney;
   protected readonly num = fmtNumber;
