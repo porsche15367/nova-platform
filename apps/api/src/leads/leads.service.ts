@@ -462,7 +462,6 @@ export class LeadsService {
     return { ok: true };
   }
 
-  /** After a hand-off commits: stop the old clock, start the new one, tell the people involved. */
   /**
    * The caller saw the lead with this holder. If it has moved since (another manager got there first),
    * refuse with 409 and say who has it now, instead of silently moving it again. Undefined skips the check.
@@ -477,6 +476,7 @@ export class LeadsService {
     });
   }
 
+  /** After a hand-off commits: stop the old clock, start the new one, tell the people involved. */
   async afterAssign(res: AssignResult, byUserId: string | null, extraRecipients: string[] = []) {
     const l = res.lead;
     await this.clock.cancelExpiry(l.id, res.clock.previousSeq);
