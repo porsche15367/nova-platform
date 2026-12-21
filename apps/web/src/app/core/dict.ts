@@ -112,12 +112,13 @@ export const en = {
       DEAL_CREATED: ['{kind} by {by}', '{client}, {request}. Contract pages attached and sent to Finance.'],
       AUTO_SWITCH_FAILED: ['Couldn’t move automatically: {client}', '{request} is still with {holder} and there is no one else to send it to. Move it by hand.'],
       CALLBACK_MISSED: ['Callback missed: {client}', '{holder} hasn’t acted on the callback {n} min after its time.'],
+      UNIT_RELEASED: ['Unit {code} released by {by}', '{reason}. The deal for {client} is still live: cancel it or move it to another unit.'],
     }, under: ', under {name}', types: {
       LEAD_ASSIGNED: 'New lead', CLOCK_EXPIRED: 'No action in time', AUTO_SWITCHED: 'Moved automatically', CALLBACK_DUE: 'Callback due',
-      DEAL_CREATED: 'Deal', LEAD_MOVED: 'Lead moved', AUTO_SWITCH_FAILED: 'Couldn’t move automatically', CALLBACK_MISSED: 'Callback missed',
+      DEAL_CREATED: 'Deal', LEAD_MOVED: 'Lead moved', AUTO_SWITCH_FAILED: 'Couldn’t move automatically', CALLBACK_MISSED: 'Callback missed', UNIT_RELEASED: 'Unit released',
     },
   },
-  deals: { title: 'Deals and Finance', subtitle: 'Reservations and done deals with their contract pages.', pages: 'Contract pages', setStatus: 'Update' },
+  deals: { title: 'Deals and Finance', subtitle: 'Reservations and done deals with their contract pages.', pages: 'Contract pages', setStatus: 'Update', released: 'Unit released by {by} on {at}' },
   rules: {
     title: 'Rules and targets', subtitle: 'How the response clock, alerts, auto-switch and targets work in this company.',
     clock: 'Response clock', clockMinutes: 'First action within (minutes)', coldClock: 'Cold calls use the clock',
@@ -170,8 +171,8 @@ export const en = {
     theDeal: 'Deal', since: 'Since', openLead: 'Open lead', heldElsewhere: 'Held through a deal in another team.', soldThrough: 'Sold through a deal for {client}', reservedThrough: 'Reserved through a deal for {client}',
     byHand: 'Marked {status} by hand, not through one of our deals.', shareWa: 'Share on WhatsApp',
     waUnit: 'Unit {code}', waPrice: 'Price: {p} EGP', waIntro: 'Available now:',
-    liveDealTitle: 'This unit has a live deal', liveDealOk: 'Change anyway',
-    liveDealBody: '{who} has a {kind} on {code} for {client}. Marking it {status} leaves that deal in place, and another salesman could take the unit. The change goes into the lead history. To free it properly, ask Finance to cancel the deal.',
+    liveDealTitle: 'This unit has a live deal', liveDealOk: 'Release the unit', releaseReason: 'Why is it being released?',
+    liveDealBody: '{who} has a {kind} on {code} for {client}. Marking it {status} puts the unit back while that deal stays live, so another salesman could take it. Finance, {who} and their team leader will be told, and the deal will be marked for Finance to cancel or move.',
   },
   urgent: {
     titleOne: 'A lead needs you now', titleTwo: '2 leads need you now', titleMany: '{n} leads need you now', titleLots: '{n} leads need you now',
@@ -330,12 +331,13 @@ export const ar: Dict = {
       DEAL_CREATED: ['{kind} بواسطة {by}', '{client}، {request}. أُرفقت صفحات العقد وأُرسلت للمالية.'],
       AUTO_SWITCH_FAILED: ['تعذّر النقل التلقائي: {client}', '{request} ما زال مع {holder} ولا يوجد من يُنقل إليه. انقله يدويًا.'],
       CALLBACK_MISSED: ['فات موعد المعاودة: {client}', 'لم يسجّل {holder} إجراءً بعد {n} دقيقة من موعد المعاودة.'],
+      UNIT_RELEASED: ['حرّر {by} الوحدة {code}', '{reason}. صفقة {client} ما زالت قائمة: ألغها أو انقلها إلى وحدة أخرى.'],
     }, under: '، تحت {name}', types: {
       LEAD_ASSIGNED: 'عميل جديد', CLOCK_EXPIRED: 'لا إجراء في الوقت', AUTO_SWITCHED: 'نُقل تلقائيًا', CALLBACK_DUE: 'موعد معاودة',
-      DEAL_CREATED: 'صفقة', LEAD_MOVED: 'نُقل العميل', AUTO_SWITCH_FAILED: 'تعذّر النقل التلقائي', CALLBACK_MISSED: 'فات موعد المعاودة',
+      DEAL_CREATED: 'صفقة', LEAD_MOVED: 'نُقل العميل', AUTO_SWITCH_FAILED: 'تعذّر النقل التلقائي', CALLBACK_MISSED: 'فات موعد المعاودة', UNIT_RELEASED: 'تحرير وحدة',
     },
   },
-  deals: { title: 'الصفقات والمالية', subtitle: 'الحجوزات والصفقات المكتملة مع صفحات العقد.', pages: 'صفحات العقد', setStatus: 'تحديث' },
+  deals: { title: 'الصفقات والمالية', subtitle: 'الحجوزات والصفقات المكتملة مع صفحات العقد.', pages: 'صفحات العقد', setStatus: 'تحديث', released: 'حرّر {by} الوحدة في {at}' },
   rules: {
     title: 'القواعد والأهداف', subtitle: 'كيف يعمل مؤقت الاستجابة والتنبيهات والنقل التلقائي والأهداف في هذه الشركة.',
     clock: 'مؤقت الاستجابة', clockMinutes: 'أول إجراء خلال (دقائق)', coldClock: 'المكالمات الباردة تستخدم المؤقت',
@@ -388,8 +390,8 @@ export const ar: Dict = {
     theDeal: 'الصفقة', since: 'منذ', openLead: 'فتح العميل', heldElsewhere: 'محجوزة عبر صفقة في فريق آخر.', soldThrough: 'بيعت عبر صفقة للعميل {client}', reservedThrough: 'محجوزة عبر صفقة للعميل {client}',
     byHand: 'حالتها "{status}" مضبوطة يدويًا، وليست عبر صفقة لدينا.', shareWa: 'مشاركة على واتساب',
     waUnit: 'وحدة {code}', waPrice: 'السعر: {p} ج.م', waIntro: 'متاحة الآن:',
-    liveDealTitle: 'على هذه الوحدة صفقة قائمة', liveDealOk: 'غيّر على أي حال',
-    liveDealBody: 'لدى {who} {kind} على {code} للعميل {client}. تغييرها إلى {status} يُبقي الصفقة كما هي، وقد يأخذ مندوب آخر الوحدة. يُسجَّل التغيير في سجل العميل. لتحريرها بشكل صحيح، اطلب من المالية إلغاء الصفقة.',
+    liveDealTitle: 'على هذه الوحدة صفقة قائمة', liveDealOk: 'تحرير الوحدة', releaseReason: 'لماذا تُحرَّر الوحدة؟',
+    liveDealBody: 'لدى {who} {kind} على {code} للعميل {client}. تغييرها إلى {status} يعيد الوحدة بينما الصفقة ما زالت قائمة، وقد يأخذها مندوب آخر. سيتم إبلاغ المالية و{who} وقائد فريقه، وتُعلَّم الصفقة لتلغيها المالية أو تنقلها.',
   },
   urgent: {
     titleOne: 'عميل يحتاجك الآن', titleTwo: 'عميلان يحتاجانك الآن', titleMany: '{n} عملاء يحتاجونك الآن', titleLots: '{n} عميلًا يحتاجونك الآن',

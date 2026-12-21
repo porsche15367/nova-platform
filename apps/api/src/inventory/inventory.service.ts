@@ -20,6 +20,8 @@ import { hasRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
 import { AccessService } from '../leads/access.service';
 import { logEvent } from '../leads/events';
+import { OrgService } from '../org/org.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 export interface PropertyFilter {
   developerId?: string;
@@ -46,6 +48,8 @@ export class InventoryService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly access: AccessService,
+    private readonly org: OrgService,
+    private readonly notify: NotificationsService,
   ) {}
 
   private assertEditor(a: CompanyActor) {
@@ -310,10 +314,17 @@ export class InventoryService {
    * A unit a live deal holds keeps its status unless the editor says to release it (releaseLiveDeal). Otherwise
    * it could go back on sale while the deal still stands and be sold twice. A release is written to the lead's history.
    */
-  async updateProperty(a: CompanyActor, id: string, input: Partial<PropertyInput>, opts: { releaseLiveDeal?: boolean } = {}) {
+  async updateProperty(
+    a: CompanyActor,
+    id: string,
+    input: Partial<PropertyInput>,
+    opts: { releaseLiveDeal?: boolean; releaseReason?: string } = {},
+  ) {
     this.assertEditor(a);
     if (input.projectId) await this.ownProject(a, input.projectId);
-    return this.guard(
+    const released: Array<{ dealId: string; leadId: string; kind: string; client: string; salesmanId: string; teamLeaderId: string | null }> = [];
+    let code = '';
+    const p = await this.guard(
       () =>
         this.db.transaction(async (tx) => {
           // Lock the unit: a reservation in flight waits for this to finish, and sees the new status.
@@ -323,10 +334,13 @@ export class InventoryService {
             .where(and(eq(properties.id, id), eq(properties.companyId, a.companyId)))
             .for('update');
           if (!cur) throw new NotFoundException('Property not found');
+          code = cur.code;
           if (input.status && input.status !== cur.status) {
             const live = await tx
-              .select({ id: deals.id, leadId: deals.leadId, kind: deals.kind })
+              .select({ dealId: deals.id, leadId: deals.leadId, kind: deals.kind, client: clients.name, salesmanId: deals.salesmanId, teamLeaderId: leads.teamLeaderId })
               .from(deals)
+              .innerJoin(clients, eq(clients.id, deals.clientId))
+              .innerJoin(leads, eq(leads.id, deals.leadId))
               .where(and(eq(deals.propertyId, id), eq(deals.companyId, a.companyId), ne(deals.financeStatus, 'CANCELLED')));
             if (live.length && !opts.releaseLiveDeal) {
               throw new ConflictException({
@@ -334,25 +348,43 @@ export class InventoryService {
                 message: `A live deal holds ${cur.code}. Ask Finance to cancel the deal, or confirm that you are releasing the unit`,
               });
             }
+            if (live.length && !opts.releaseReason?.trim()) throw new BadRequestException('Say why the unit is being released');
             for (const d of live) {
               await logEvent(tx, {
                 companyId: a.companyId,
                 leadId: d.leadId,
                 type: 'UNIT_RELEASED',
                 actorUserId: a.userId,
-                data: { dealId: d.id, kind: d.kind, propertyId: id, code: cur.code, from: cur.status, to: input.status },
+                data: { dealId: d.dealId, kind: d.kind, propertyId: id, code: cur.code, from: cur.status, to: input.status, reason: opts.releaseReason!.trim() },
               });
             }
+            released.push(...live);
           }
-          const [p] = await tx
+          const [row] = await tx
             .update(properties)
             .set({ ...this.values(input), updatedAt: new Date() })
             .where(eq(properties.id, id))
             .returning();
-          return p;
+          return row;
         }),
       'A property with this code in this project',
     );
+    // After the commit: Finance, the deal's salesman and their team leader learn the deal now points at a unit back on sale.
+    if (released.length) {
+      const finance = (await this.org.membersByRole(a.companyId, ['FINANCE'])).map((f) => f.userId);
+      const reason = opts.releaseReason!.trim();
+      for (const d of released) {
+        await this.notify.send([...finance, d.salesmanId, d.teamLeaderId].filter((x): x is string => !!x), {
+          companyId: a.companyId,
+          type: 'UNIT_RELEASED',
+          title: `Unit ${code} released by ${a.name}`,
+          body: `${reason}. The deal for ${d.client} is still live: cancel it or move it to another unit.`,
+          leadId: d.leadId,
+          data: { client: d.client, code, by: a.name, reason, dealId: d.dealId, kind: d.kind },
+        });
+      }
+    }
+    return p;
   }
 
   /**

@@ -184,12 +184,36 @@ describe('inventory: who holds a unit', () => {
     const st = async () => (await ops.get(`/api/inventory/properties?projectId=${proj}&q=H-3`)).body[0].status;
     expect(await st()).toBe('RESERVED');
 
-    // Releasing it on purpose works and goes into the lead's history with the editor's name.
-    await ops.patch(`/api/inventory/properties/${u}`).send({ status: 'AVAILABLE', releaseLiveDeal: true }).expect(200);
+    // A release needs a reason.
+    await ops.patch(`/api/inventory/properties/${u}`).send({ status: 'AVAILABLE', releaseLiveDeal: true }).expect(400);
+    await ops.patch(`/api/inventory/properties/${u}`).send({ status: 'AVAILABLE', releaseLiveDeal: true, releaseReason: '  ' }).expect(400);
+    expect(await st()).toBe('RESERVED');
+
+    // Releasing it on purpose works and goes into the lead's history with the editor's name and reason.
+    const reason = 'Developer pulled the unit';
+    await ops.patch(`/api/inventory/properties/${u}`).send({ status: 'AVAILABLE', releaseLiveDeal: true, releaseReason: reason }).expect(200);
     expect(await st()).toBe('AVAILABLE');
     const lead = (await (await as('gm')).get(`/api/leads/${l}`).expect(200)).body;
     const ev = lead.history.find((e: { type: string }) => e.type === 'UNIT_RELEASED');
-    expect(ev).toMatchObject({ actor: { name: 'Sara Farid' }, data: { code: 'H-3', from: 'RESERVED', to: 'AVAILABLE', kind: 'RESERVATION' } });
+    expect(ev).toMatchObject({ actor: { name: 'Sara Farid' }, data: { code: 'H-3', from: 'RESERVED', to: 'AVAILABLE', kind: 'RESERVATION', reason } });
+
+    // Finance, the deal's salesman and their team leader are told; others aren't.
+    const told = async (who: string) =>
+      ((await (await as(who)).get('/api/notifications').expect(200)).body.items as Array<{ type: string; data: Record<string, unknown> }>).filter(
+        (n) => n.type === 'UNIT_RELEASED' && n.data['code'] === 'H-3',
+      );
+    for (const who of ['finance', 'youssef', 'mahmoud']) {
+      const n = await told(who);
+      expect(n, who).toHaveLength(1);
+      expect(n[0].data, who).toMatchObject({ by: 'Sara Farid', reason, client: expect.stringMatching(/^Holder Client/) });
+    }
+    for (const who of ['mona', 'hady', 'ops']) expect(await told(who), who).toHaveLength(0);
+
+    // Deals and Finance flags the deal.
+    const deal = ((await (await as('finance')).get('/api/deals').expect(200)).body as Array<{ unit: string; unitReleased: unknown }>).find((d) => d.unit === 'H-3');
+    expect(deal?.unitReleased).toMatchObject({ by: 'Sara Farid', reason, at: expect.any(String) });
+    const other = ((await (await as('finance')).get('/api/deals').expect(200)).body as Array<{ unit: string; unitReleased: unknown }>).find((d) => d.unit === 'H-1');
+    expect(other?.unitReleased).toBeNull();
     // A unit nobody holds changes freely.
     await ops.patch(`/api/inventory/properties/${u}`).send({ status: 'SOLD' }).expect(409); // the reservation still stands
     await ops.patch(`/api/inventory/properties/${unit}`).send({ status: 'SOLD' }).expect(200);

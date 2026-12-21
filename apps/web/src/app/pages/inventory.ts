@@ -406,16 +406,16 @@ export class InventoryPage {
       status: ((v['status'] as string) || 'AVAILABLE') as PropertyStatus,
       notes: (v['notes'] as string) || null,
     };
-    let releaseLiveDeal = false;
+    let release: { releaseLiveDeal: true; releaseReason: string } | null = null;
     if (p.item && p.item.status !== 'AVAILABLE' && body.status !== p.item.status) {
       const go = await this.leaveDeal(p.item, body.status);
       if (go === 'stop') return;
-      releaseLiveDeal = go === 'release';
+      if (go !== 'ok') release = { releaseLiveDeal: true, releaseReason: go.reason };
     }
     // Adding keeps the panel open with the same project, so several units go in quickly.
     void this.run(
       async () => {
-        if (p.item) await api.inventory.updateProperty(p.item.id, releaseLiveDeal ? { ...body, releaseLiveDeal } : body);
+        if (p.item) await api.inventory.updateProperty(p.item.id, release ? { ...body, ...release } : body);
         else {
           await api.inventory.createProperty(body);
           f.resetForm({ ...v, code: '', floor: null, notes: '' });
@@ -430,7 +430,7 @@ export class InventoryPage {
    * Moving a unit off Reserved or Sold by hand doesn't touch the deal that holds it, so the unit could be sold twice.
    * The server refuses unless the editor confirms the release here; the release goes into the lead's history.
    */
-  private async leaveDeal(u: PropertyItem, to: PropertyStatus): Promise<'ok' | 'release' | 'stop'> {
+  private async leaveDeal(u: PropertyItem, to: PropertyStatus): Promise<'ok' | 'stop' | { reason: string }> {
     let r: PropertyHolderResult;
     try {
       r = await api.inventory.holder(u.id);
@@ -442,7 +442,7 @@ export class InventoryPage {
     // Editors see the whole company, so a live deal always comes back with its holder.
     const h = r.holder;
     if (!h) return 'ok';
-    const yes = await this.confirm.ask({
+    const reason = await this.confirm.askReason({
       title: this.i.t('inv.liveDealTitle'),
       body: this.i.t('inv.liveDealBody', {
         who: h.salesmanName,
@@ -452,9 +452,10 @@ export class InventoryPage {
         status: this.i.t('propStatus.' + to),
       }),
       confirm: this.i.t('inv.liveDealOk'),
+      reasonLabel: this.i.t('inv.releaseReason'),
       danger: true,
     });
-    return yes ? 'release' : 'stop';
+    return reason ? { reason } : 'stop';
   }
 
   protected readonly delDeveloper = async () => {

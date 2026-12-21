@@ -129,7 +129,7 @@ export interface AssignInput {
 
 export interface NotificationItem {
   id: string;
-  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED' | 'AUTO_SWITCH_FAILED' | 'CALLBACK_MISSED';
+  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED' | 'AUTO_SWITCH_FAILED' | 'CALLBACK_MISSED' | 'UNIT_RELEASED';
   title: string;
   body: string;
   leadId: string | null;
@@ -154,6 +154,8 @@ export interface DealItem {
   financeStatus: FinanceStatus;
   contractPages: Array<{ id: string; pageNo: number; fileName: string }>;
   createdAt: string;
+  /** Inventory put this deal's unit back by hand while the deal was live. Finance should cancel or re-point the deal. */
+  unitReleased: { by: string; at: string; reason: string } | null;
 }
 
 export interface PerformanceRow {

@@ -161,7 +161,7 @@ export function createApiClient(opts: ClientOptions) {
         call<PropertyItem[]>('GET', '/inventory/properties', undefined, q),
       holder: (id: string) => call<PropertyHolderResult>('GET', `/inventory/properties/${id}/holder`),
       createProperty: (b: PropertyInput) => call<{ id: string }>('POST', '/inventory/properties', b),
-      updateProperty: (id: string, b: Partial<PropertyInput> & { releaseLiveDeal?: boolean }) => call('PATCH', `/inventory/properties/${id}`, b),
+      updateProperty: (id: string, b: Partial<PropertyInput> & { releaseLiveDeal?: boolean; releaseReason?: string }) => call('PATCH', `/inventory/properties/${id}`, b),
       deleteProperty: (id: string) => call('DELETE', `/inventory/properties/${id}`),
     },
     settings: {
