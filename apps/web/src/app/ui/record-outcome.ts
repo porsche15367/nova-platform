@@ -29,7 +29,8 @@ import { BidiText } from './ltr';
         (keydown.escape)="$event.stopPropagation(); closed.emit()"
         class="nv-dialog pointer-events-auto flex max-h-[88dvh] w-[560px] max-w-full flex-col gap-4 overflow-y-auto rounded-[16px] bg-surface p-6 shadow-xl"
       >
-        <div class="flex items-start gap-3">
+        <!-- Pinned like the footer, so mid-scroll the salesman still sees which lead this is. -->
+        <div class="sticky -top-6 z-10 -mx-6 -mt-6 flex items-start gap-3 border-b border-line bg-surface px-6 pt-6 pb-3">
           <div class="min-w-0 flex-1">
             <h2 id="record-title" class="m-0 text-lg leading-7 font-semibold">{{ i.t('leads.record') }} · <bdi>{{ l.client.name }}</bdi></h2>
             <p class="m-0 text-sm text-ink-muted">

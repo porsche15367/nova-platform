@@ -94,11 +94,14 @@ const UNIT_PICKER_MAX = 100;
       <nv-notice [tone]="m.tone">{{ m.text }}</nv-notice>
     }
     <!-- In a dialog the actions stay pinned to its bottom edge while the form scrolls. -->
-    <div [class]="dialog() ? 'sticky -bottom-6 z-10 -mx-6 -mb-6 flex justify-end gap-3 border-t border-line bg-surface px-6 py-3' : ''">
+    <div [class]="dialog() ? 'sticky -bottom-6 z-10 -mx-6 -mb-6 flex items-center justify-end gap-3 border-t border-line bg-surface px-6 py-3' : 'flex flex-wrap items-center gap-3'">
       @if (dialog()) {
         <button type="button" class="btn btn-secondary" (click)="cancel.emit()">{{ i.t('common.cancel') }}</button>
       }
-      <button type="button" class="btn btn-primary" (click)="save()" [disabled]="!ready() || busy()">{{ i.t('leads.saveAction') }}</button>
+      @if (missing(); as why) {
+        <span id="nv-save-why" class="self-center text-[13px] text-ink-muted" [class.order-first]="dialog()" [class.me-auto]="dialog()" aria-live="polite">{{ why }}</span>
+      }
+      <button type="button" class="btn btn-primary" (click)="save()" [disabled]="!ready() || busy()" [attr.aria-describedby]="missing() ? 'nv-save-why' : null">{{ i.t('leads.saveAction') }}</button>
     </div>
   `,
 })
@@ -147,14 +150,25 @@ export class ActionForm {
     const a = this.action();
     return a ? DEAL_ACTIONS.includes(a) : false;
   });
-  protected readonly ready = computed(() => {
+  /** What still blocks Save, in words shown beside it; null when the form can be saved. */
+  protected readonly missing = computed<string | null>(() => {
     const a = this.action();
-    if (!a) return false;
-    if (a === 'CALL_BACK' && !(this.date() && this.time())) return false;
-    if (this.isDeal() && !(this.propertyId() && this.amount() > 0 && this.pages().every(Boolean))) return false;
-    return true;
+    const t = this.i.t;
+    if (!a) return t('leads.needOutcome');
+    if (a === 'CALL_BACK' && !(this.date() && this.time())) return t('leads.needDateTime');
+    if (this.isDeal()) {
+      if (!this.propertyId()) return t('leads.needUnit');
+      if (!(this.amount() > 0)) return t('leads.needValue');
+      const gaps = this.pages().flatMap((p, i) => (p ? [] : [i + 1]));
+      if (gaps.length === 1) return t('leads.needPage', { n: gaps[0] });
+      if (gaps.length === 2) return t('leads.needPages2', { a: gaps[0], b: gaps[1] });
+      if (gaps.length > 2) return t('leads.needPagesN', { list: gaps.slice(0, -1).join(', '), last: gaps[gaps.length - 1] });
+    }
+    return null;
   });
+  protected readonly ready = computed(() => this.missing() === null);
   private amount() {
+    // Digits only: deals.value and properties.price are whole pounds (bigint). If prices ever get decimals, keep the '.'.
     return Number(this.value().replace(/[^\d]/g, ''));
   }
 
