@@ -448,6 +448,11 @@ export class LeadsService {
         .for('update');
       if (!lead || !this.access.canSeeLead(a, lead)) throw new NotFoundException('Lead not found');
       await this.expectHolder(tx, lead, expectHolderId);
+      // A plain move keeps the status and starts a new clock, so a Not interested lead would come back
+      // as "Not interested, overdue". Recycle is the way to give a closed lead another go: it resets to New.
+      if (RECYCLABLE_STATUSES.includes(lead.status)) {
+        throw new BadRequestException({ code: 'USE_RECYCLE', message: 'Not interested and Not reachable leads are recycled, not moved' });
+      }
       const target = await this.org.position(a.companyId, toUserId, tx);
       if (!target) throw new BadRequestException('That person is not in this company, or their login is turned off');
       this.assertCanAssign(a, lead, target, toUserId);

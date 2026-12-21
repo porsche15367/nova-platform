@@ -86,7 +86,7 @@ export class InsightsPage {
                   <td>{{ r.deals.doneDeals + r.deals.reservations }}</td>
                   <td>{{ money(r.deals.value) }}</td>
                   <td [class]="r.overdue ? 'font-semibold text-urgent' : ''">{{ r.overdue }}</td>
-                  <td>{{ r.avgResponseMinutes != null ? r.avgResponseMinutes + ' ' + i.t('common.min') : '—' }}</td>
+                  <td>{{ r.avgResponseMinutes != null ? i.dur(r.avgResponseMinutes) : '—' }}</td>
                 </tr>
               }
             </tbody>
@@ -141,7 +141,7 @@ export class GroupPage {
           [label]="i.t('perf.rank')"
           [value]="p.teamRank ?? '—'"
           [of]="p.teamSize || undefined"
-          [hint]="p.avgResponseMinutes != null ? i.t('perf.avgResponse') + ': ' + p.avgResponseMinutes + ' ' + i.t('common.min') : null"
+          [hint]="p.avgResponseMinutes != null ? i.t('perf.avgResponse') + ': ' + i.dur(p.avgResponseMinutes) : null"
         />
       </section>
       <section class="panel">

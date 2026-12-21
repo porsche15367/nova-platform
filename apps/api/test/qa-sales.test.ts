@@ -286,6 +286,19 @@ describe('2. Lifecycle and routing', () => {
     await (await as('mahmoud')).post(`/api/leads/${id}/recycle`).send({ toUserId: U('mona') }).expect(201);
     expect(await lead(id)).toMatchObject({ holderUserId: U('mona'), status: 'NEW' });
   });
+
+  it('LC-12 a Not interested or Not reachable lead cannot be moved with a fresh clock; it is recycled instead', async () => {
+    for (const action of ['NOT_INTERESTED', 'NOT_REACHABLE'] as const) {
+      const id = await newLead();
+      await routeDown(id);
+      await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action }).expect(201);
+      const before = await lead(id);
+      const r = await (await as('gm')).post(`/api/leads/${id}/assign`).send({ toUserId: U('mona'), reason: 'try again' });
+      expect(r.status, action).toBe(400);
+      expect(r.body.code).toBe('USE_RECYCLE');
+      expect(await lead(id)).toMatchObject({ holderUserId: before.holderUserId, clockDeadline: before.clockDeadline, status: action });
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------------------------
