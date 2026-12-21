@@ -451,7 +451,8 @@ export class LeadsService {
       // A plain move keeps the status and starts a new clock, so a Not interested lead would come back
       // as "Not interested, overdue". Recycle is the way to give a closed lead another go: it resets to New.
       if (RECYCLABLE_STATUSES.includes(lead.status)) {
-        throw new BadRequestException({ code: 'USE_RECYCLE', message: 'Not interested and Not reachable leads are recycled, not moved' });
+        // 409: usually the salesman closed it while a manager had Move open.
+        throw new ConflictException({ code: 'USE_RECYCLE', message: 'Not interested and Not reachable leads are recycled, not moved' });
       }
       const target = await this.org.position(a.companyId, toUserId, tx);
       if (!target) throw new BadRequestException('That person is not in this company, or their login is turned off');

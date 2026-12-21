@@ -19,6 +19,7 @@ describe('fmtDuration', () => {
   });
   it('speaks Arabic', () => {
     expect(fmtDuration(615, ar.dur)).toBe('10 س 15 د');
-    expect(fmtDuration(1440 * 3, ar.dur)).toBe('3 يوم');
+    expect(fmtDuration(1440 * 3, ar.dur)).toBe('3 ي');
+    expect(fmtDuration(1440 * 2 + 120, ar.dur)).toBe('2 ي 2 س');
   });
 });

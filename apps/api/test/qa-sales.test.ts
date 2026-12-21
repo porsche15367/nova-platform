@@ -294,7 +294,7 @@ describe('2. Lifecycle and routing', () => {
       await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action }).expect(201);
       const before = await lead(id);
       const r = await (await as('gm')).post(`/api/leads/${id}/assign`).send({ toUserId: U('mona'), reason: 'try again' });
-      expect(r.status, action).toBe(400);
+      expect(r.status, action).toBe(409);
       expect(r.body.code).toBe('USE_RECYCLE');
       expect(await lead(id)).toMatchObject({ holderUserId: before.holderUserId, clockDeadline: before.clockDeadline, status: action });
     }

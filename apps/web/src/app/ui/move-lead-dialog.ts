@@ -279,8 +279,11 @@ export class MoveLeadDialogView {
       // A 404 means the lead left this manager's reach in the meantime, usually moved by someone else.
       // A 403 is a permission answer (e.g. that person can't take it): show it as the server says.
       const gone = e instanceof ApiError && e.status === 404;
-      const moved = e instanceof ApiError && e.status === 409 && (e.body as { code?: string } | null)?.code === 'HOLDER_CHANGED';
-      this.error.set(gone ? this.i.t('moveDlg.gone') : moved ? this.movedText(e.body) : errorMessage(e));
+      const code = e instanceof ApiError && e.status === 409 ? (e.body as { code?: string } | null)?.code : undefined;
+      const moved = code === 'HOLDER_CHANGED';
+      this.error.set(
+        gone ? this.i.t('moveDlg.gone') : moved ? this.movedText((e as ApiError).body) : code === 'USE_RECYCLE' ? this.i.t('moveDlg.useRecycle') : errorMessage(e),
+      );
       this.registry.invalidate('leads', 'lead', 'dashboard', 'notifications');
       if (moved) {
         // Show who has it now, so the manager can decide again from the real state.

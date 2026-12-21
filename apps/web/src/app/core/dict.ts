@@ -126,6 +126,7 @@ export const en = {
     done: { move: 'Moved to {name}', assign: 'Sent to {name}' },
     movedTo: 'Someone else moved this lead first. It’s now with {name}. Check it and choose again.',
     gone: 'Someone else moved this lead first, so it’s no longer yours to move. The list has been refreshed.',
+    useRecycle: 'This lead was just marked Not interested or Not reachable, so it can’t be moved. Close this and use Recycle to give it to a salesman as New.',
   },
   notif: {
     title: 'Notifications', bellNew: 'Notifications, {n} new', markAll: 'Mark all as read', seeAll: 'See all notifications',
@@ -279,7 +280,7 @@ export const ar: Dict = {
     wrong: 'البريد أو كلمة المرور غير صحيحة',
   },
   clock: { left: 'متبقي {n}', overdue: 'متأخر {n}', due: 'مستحق الآن', noClock: 'بدون مؤقت', paused: 'تم' },
-  dur: { m: '{m} دقيقة', hm: '{h} س {m} د', h: '{h} ساعة', dh: '{d} يوم {h} س', d: '{d} يوم' },
+  dur: { m: '{m} دقيقة', hm: '{h} س {m} د', h: '{h} س', dh: '{d} ي {h} س', d: '{d} ي' },
   actions: {
     CALL_BACK: 'معاودة الاتصال', INTERESTED: 'مهتم', MEETING: 'مقابلة', NOT_INTERESTED: 'غير مهتم',
     NOT_REACHABLE: 'لا يمكن الوصول', RESERVATION: 'حجز / EOI', DONE_DEAL: 'صفقة مكتملة', NEW: 'جديد',
@@ -378,6 +379,7 @@ export const ar: Dict = {
     done: { move: 'نُقل إلى {name}', assign: 'أُرسل إلى {name}' },
     movedTo: 'نقل شخص آخر هذا العميل أولًا، وهو الآن مع {name}. راجعه واختر من جديد.',
     gone: 'نقل شخص آخر هذا العميل أولًا، فلم يعد بإمكانك نقله. تم تحديث القائمة.',
+    useRecycle: 'تم تسجيل هذا العميل للتو كغير مهتم أو لا يمكن الوصول إليه، لذا لا يمكن نقله. أغلق هذه النافذة واستخدم «إعادة توزيع» لإعطائه لمندوب كعميل جديد.',
   },
   notif: {
     title: 'الإشعارات', bellNew: 'الإشعارات، {n} جديدة', markAll: 'تعليم الكل كمقروء', seeAll: 'عرض كل الإشعارات',
