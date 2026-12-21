@@ -27,6 +27,8 @@ import type {
   ProjectInput,
   ProjectItem,
   PropertyInput,
+  MyLeadCounts,
+  MyLeadFilters,
   PropertyHolderResult,
   PropertyItem,
   PropertyStatus,
@@ -103,7 +105,7 @@ export function createApiClient(opts: ClientOptions) {
     },
     leads: {
       list: (q: {
-        view?: 'mine' | 'waiting' | 'all' | 'callbacks' | 'overdue';
+        view?: 'mine' | 'myLeads' | 'waiting' | 'all' | 'callbacks' | 'overdue';
         kind?: LeadKind;
         status?: LeadStatus;
         stage?: LeadStage;
@@ -112,8 +114,11 @@ export function createApiClient(opts: ClientOptions) {
         salesUnitId?: string;
         limit?: number;
         offset?: number;
-      }) => call<LeadSummary[]>('GET', '/leads', undefined, q),
-      counts: () => call<{ fresh: number; cold: number; callbacks: number }>('GET', '/leads/counts'),
+        needsAction?: boolean;
+        closed?: boolean;
+        open?: boolean;
+      } & MyLeadFilters) => call<LeadSummary[]>('GET', '/leads', undefined, q),
+      counts: (f: MyLeadFilters = {}) => call<MyLeadCounts>('GET', '/leads/counts', undefined, f),
       checkPhone: (phone: string) => call<DuplicateCheck>('GET', '/leads/check-phone', undefined, { phone }),
       create: (input: CreateLeadInput) => call<{ id: string; existingClient: boolean }>('POST', '/leads', input),
       bulk: (rows: CreateLeadInput[]) =>

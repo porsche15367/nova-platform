@@ -4,8 +4,13 @@ import {
   CONTRACT_PAGES_REQUIRED,
   DEAL_ACTIONS,
   RECYCLABLE_STATUSES,
+  LEAD_STATUSES,
   normalizePhone,
+  weekStart,
   type AssignableTarget,
+  type MyLeadCountBlock,
+  type MyLeadCounts,
+  type MyLeadFilters,
   type CreateLeadInput,
   type DuplicateCheck,
   type LeadDetail,
@@ -38,7 +43,8 @@ import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ClockService } from '../clock/clock.service';
 import { PerformanceService } from '../performance/performance.service';
-import { minutesFromNow } from '../common/time';
+import { businessDay, minutesFromNow } from '../common/time';
+import { env } from '../config/env';
 import { AccessService } from './access.service';
 import { AssignmentService, type AssignResult } from './assignment.service';
 import { selectLeadSummaries } from './lead-query';
@@ -47,7 +53,7 @@ import { logEvent } from './events';
 type LeadRow = typeof leads.$inferSelect;
 
 export interface LeadListFilter {
-  view?: 'mine' | 'waiting' | 'all' | 'callbacks' | 'overdue';
+  view?: 'mine' | 'myLeads' | 'waiting' | 'all' | 'callbacks' | 'overdue';
   kind?: LeadKind;
   status?: LeadStatus;
   stage?: LeadStage;
@@ -56,7 +62,22 @@ export interface LeadListFilter {
   salesUnitId?: string;
   limit?: number;
   offset?: number;
+  /** view=mine only, with the My leads filters. */
+  needsAction?: boolean;
+  closed?: boolean;
+  open?: boolean;
+  propertyType?: MyLeadFilters['propertyType'];
+  source?: MyLeadFilters['source'];
+  assigned?: MyLeadFilters['assigned'];
 }
+
+const CLOSED_STATUSES = ['NOT_INTERESTED', 'DONE_DEAL'] as const;
+
+/** On the clock (running or run out), or a callback that is due now. */
+const needsActionSql = () => sql`(${leads.clockDeadline} is not null or (${leads.status} = 'CALL_BACK' and ${leads.callbackAt} <= now()))`;
+
+/** The start of a business day (YYYY-MM-DD) as an instant. */
+const dayStart = (day: string) => sql`(${day}::timestamp at time zone ${env().BUSINESS_TZ})`;
 
 const STAGE_RANK: Record<LeadStage, number> = { OPERATIONS: 0, SALES_MANAGER: 1, TEAM_LEADER: 2, SALESMAN: 3 };
 /** Adding and importing leads is Operations' job only. */
@@ -230,9 +251,18 @@ export class LeadsService {
     let order: SQL[] = [desc(leads.createdAt)];
     switch (f.view) {
       case 'mine':
+        // Everything I hold at the stage the caller asks for (dashboards pass stage).
         conds.push(eq(leads.holderUserId, a.userId));
-        // Oldest first: whatever is running out of time comes first.
         order = [sql`${leads.clockDeadline} asc nulls last`, asc(leads.assignedAt)];
+        break;
+      case 'myLeads':
+        // The salesman's My leads screen: same base as myCounts().
+        conds.push(this.myBase(a), ...this.myFilterConds(f));
+        if (f.needsAction) conds.push(needsActionSql());
+        if (f.closed) conds.push(inArray(leads.status, [...CLOSED_STATUSES]));
+        if (f.open) conds.push(notInArray(leads.status, [...CLOSED_STATUSES]));
+        // Whatever is running out of time first, then callbacks by their time, then the newest.
+        order = [sql`${leads.clockDeadline} asc nulls last`, sql`${leads.callbackAt} asc nulls last`, desc(leads.assignedAt), desc(leads.id)];
         break;
       case 'waiting':
         conds.push(eq(leads.stage, 'OPERATIONS'));
@@ -252,11 +282,7 @@ export class LeadsService {
     if (f.stage) conds.push(eq(leads.stage, f.stage));
     if (f.teamId) conds.push(eq(leads.teamId, f.teamId));
     if (f.salesUnitId) conds.push(eq(leads.salesUnitId, f.salesUnitId));
-    if (f.q?.trim()) {
-      const q = `%${f.q.trim().replace(/[%_]/g, '')}%`;
-      const digits = normalizePhone(f.q);
-      conds.push(or(ilike(clients.name, q), digits.length >= 4 ? ilike(clients.phone, `%${digits}%`) : undefined));
-    }
+    if (f.q?.trim() && f.view !== 'myLeads') conds.push(this.searchCond(f.q));
     return selectLeadSummaries(this.db, and(...conds), { orderBy: order, limit: f.limit, offset: f.offset });
   }
 
@@ -667,26 +693,78 @@ export class LeadsService {
   }
 
   /** Counts for the tabs on the salesman's screen. */
-  async myCounts(a: CompanyActor) {
-    const rows = await this.db
-      .select({ kind: leads.kind, n: sql<number>`count(*)::int` })
-      .from(leads)
-      .where(
-        and(
-          eq(leads.companyId, a.companyId),
-          eq(leads.holderUserId, a.userId),
-          notInArray(leads.status, ['NOT_INTERESTED', 'DONE_DEAL']),
-        ),
-      )
-      .groupBy(leads.kind);
-    const [cb] = await this.db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(leads)
-      .where(and(eq(leads.holderUserId, a.userId), eq(leads.status, 'CALL_BACK')));
+  /** The leads a salesman holds right now in this company: the same set for the My leads list and its counts. */
+  private myBase(a: CompanyActor): SQL {
+    return and(eq(leads.companyId, a.companyId), eq(leads.holderUserId, a.userId), eq(leads.stage, 'SALESMAN'))!;
+  }
+
+  /** Name, or 4+ digits of the phone. */
+  private searchCond(raw: string): SQL | undefined {
+    const q = `%${raw.trim().replace(/[%_]/g, '')}%`;
+    const digits = normalizePhone(raw);
+    return or(ilike(clients.name, q), digits.length >= 4 ? ilike(clients.phone, `%${digits}%`) : undefined);
+  }
+
+  /** Search and Filters on My leads, shared by the list and the counts so the two always agree. */
+  private myFilterConds(f: MyLeadFilters): SQL[] {
+    const out: (SQL | undefined)[] = [];
+    if (f.q?.trim()) out.push(this.searchCond(f.q));
+    if (f.propertyType) out.push(eq(leads.propertyType, f.propertyType));
+    if (f.source) out.push(eq(leads.source, f.source));
+    if (f.assigned) {
+      const today = businessDay();
+      if (f.assigned === 'TODAY') out.push(sql`${leads.assignedAt} >= ${dayStart(today)}`);
+      if (f.assigned === 'WEEK') out.push(sql`${leads.assignedAt} >= ${dayStart(weekStart(today))}`);
+      if (f.assigned === 'OLDER') out.push(sql`${leads.assignedAt} < ${dayStart(weekStart(today))}`);
+    }
+    return out.filter((c): c is SQL => !!c);
+  }
+
+  /**
+   * The salesman's own leads, counted by type and status in one grouped query, with the same search and Filters as the
+   * list. fresh, cold, callbacks and needsAction at the top ignore the filters: they feed the menu badges.
+   */
+  async myCounts(a: CompanyActor, f: MyLeadFilters = {}): Promise<MyLeadCounts> {
+    const mine = this.myBase(a);
+    const grouped = (where: SQL | undefined) =>
+      this.db
+        .select({
+          kind: leads.kind,
+          status: leads.status,
+          n: sql<number>`count(*)::int`,
+          due: sql<number>`(count(*) filter (where ${needsActionSql()}))::int`,
+        })
+        .from(leads)
+        .innerJoin(clients, eq(clients.id, leads.clientId))
+        .where(where)
+        .groupBy(leads.kind, leads.status);
+    const filters = this.myFilterConds(f);
+    const [rows, all] = await Promise.all([grouped(and(mine, ...filters)), filters.length ? grouped(mine) : null]);
+    const block = (kind?: LeadKind): MyLeadCountBlock => {
+      const byStatus = Object.fromEntries(LEAD_STATUSES.map((st) => [st, 0])) as MyLeadCountBlock['byStatus'];
+      let open = 0;
+      let closed = 0;
+      let needsAction = 0;
+      for (const r of rows) {
+        if (kind && r.kind !== kind) continue;
+        byStatus[r.status] += r.n;
+        if ((CLOSED_STATUSES as readonly string[]).includes(r.status)) closed += r.n;
+        else open += r.n;
+        needsAction += r.due;
+      }
+      return { open, closed, needsAction, byStatus };
+    };
+    const unfiltered = all ?? rows;
+    const sum = (pick: (r: (typeof rows)[number]) => number) => unfiltered.reduce((n, r) => n + pick(r), 0);
+    const openOf = (kind: LeadKind) => sum((r) => (r.kind === kind && !(CLOSED_STATUSES as readonly string[]).includes(r.status) ? r.n : 0));
     return {
-      fresh: rows.find((r) => r.kind === 'FRESH')?.n ?? 0,
-      cold: rows.find((r) => r.kind === 'COLD')?.n ?? 0,
-      callbacks: cb?.n ?? 0,
+      fresh: openOf('FRESH'),
+      cold: openOf('COLD'),
+      callbacks: sum((r) => (r.status === 'CALL_BACK' ? r.n : 0)),
+      needsAction: sum((r) => r.due),
+      ALL: block(),
+      FRESH: block('FRESH'),
+      COLD: block('COLD'),
     };
   }
 
