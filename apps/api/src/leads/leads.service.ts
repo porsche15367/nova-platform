@@ -251,7 +251,7 @@ export class LeadsService {
     let order: SQL[] = [desc(leads.createdAt)];
     switch (f.view) {
       case 'mine':
-        conds.push(eq(leads.holderUserId, a.userId), ...this.myFilterConds(f));
+        conds.push(this.myBase(a), ...this.myFilterConds(f));
         if (f.needsAction) conds.push(needsActionSql());
         if (f.closed) conds.push(inArray(leads.status, [...CLOSED_STATUSES]));
         if (f.open) conds.push(notInArray(leads.status, [...CLOSED_STATUSES]));
@@ -672,6 +672,11 @@ export class LeadsService {
   }
 
   /** Counts for the tabs on the salesman's screen. */
+  /** The leads a salesman holds right now in this company: the same set for the My leads list and its counts. */
+  private myBase(a: CompanyActor): SQL {
+    return and(eq(leads.companyId, a.companyId), eq(leads.holderUserId, a.userId), eq(leads.stage, 'SALESMAN'))!;
+  }
+
   /** Name, or 4+ digits of the phone. */
   private searchCond(raw: string): SQL | undefined {
     const q = `%${raw.trim().replace(/[%_]/g, '')}%`;
@@ -699,7 +704,7 @@ export class LeadsService {
    * list. fresh, cold, callbacks and needsAction at the top ignore the filters: they feed the menu badges.
    */
   async myCounts(a: CompanyActor, f: MyLeadFilters = {}): Promise<MyLeadCounts> {
-    const mine = and(eq(leads.companyId, a.companyId), eq(leads.holderUserId, a.userId), eq(leads.stage, 'SALESMAN'));
+    const mine = this.myBase(a);
     const grouped = (where: SQL | undefined) =>
       this.db
         .select({
