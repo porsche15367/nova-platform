@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { and, asc, count, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
   INVENTORY_EDITORS,
+  LIVE_DEAL_CONFLICT,
   type DeveloperInput,
   type DeveloperItem,
   type ProjectInput,
@@ -18,6 +19,7 @@ import { clients, deals, developers, leads, projects, properties, users } from '
 import { hasRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
 import { AccessService } from '../leads/access.service';
+import { logEvent } from '../leads/events';
 
 export interface PropertyFilter {
   developerId?: string;
@@ -304,20 +306,53 @@ export class InventoryService {
     return p;
   }
 
-  async updateProperty(a: CompanyActor, id: string, input: Partial<PropertyInput>) {
+  /**
+   * A unit a live deal holds keeps its status unless the editor says to release it (releaseLiveDeal). Otherwise
+   * it could go back on sale while the deal still stands and be sold twice. A release is written to the lead's history.
+   */
+  async updateProperty(a: CompanyActor, id: string, input: Partial<PropertyInput>, opts: { releaseLiveDeal?: boolean } = {}) {
     this.assertEditor(a);
     if (input.projectId) await this.ownProject(a, input.projectId);
-    const [p] = await this.guard(
+    return this.guard(
       () =>
-        this.db
-          .update(properties)
-          .set({ ...this.values(input), updatedAt: new Date() })
-          .where(and(eq(properties.id, id), eq(properties.companyId, a.companyId)))
-          .returning(),
+        this.db.transaction(async (tx) => {
+          // Lock the unit: a reservation in flight waits for this to finish, and sees the new status.
+          const [cur] = await tx
+            .select()
+            .from(properties)
+            .where(and(eq(properties.id, id), eq(properties.companyId, a.companyId)))
+            .for('update');
+          if (!cur) throw new NotFoundException('Property not found');
+          if (input.status && input.status !== cur.status) {
+            const live = await tx
+              .select({ id: deals.id, leadId: deals.leadId, kind: deals.kind })
+              .from(deals)
+              .where(and(eq(deals.propertyId, id), eq(deals.companyId, a.companyId), ne(deals.financeStatus, 'CANCELLED')));
+            if (live.length && !opts.releaseLiveDeal) {
+              throw new ConflictException({
+                code: LIVE_DEAL_CONFLICT,
+                message: `A live deal holds ${cur.code}. Ask Finance to cancel the deal, or confirm that you are releasing the unit`,
+              });
+            }
+            for (const d of live) {
+              await logEvent(tx, {
+                companyId: a.companyId,
+                leadId: d.leadId,
+                type: 'UNIT_RELEASED',
+                actorUserId: a.userId,
+                data: { dealId: d.id, kind: d.kind, propertyId: id, code: cur.code, from: cur.status, to: input.status },
+              });
+            }
+          }
+          const [p] = await tx
+            .update(properties)
+            .set({ ...this.values(input), updatedAt: new Date() })
+            .where(eq(properties.id, id))
+            .returning();
+          return p;
+        }),
       'A property with this code in this project',
     );
-    if (!p) throw new NotFoundException('Property not found');
-    return p;
   }
 
   /**

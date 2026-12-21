@@ -164,7 +164,7 @@ export class PropertyDetailsDialog {
       u.finishing ? `${t('inv.finishing')}: ${t('finishing.' + u.finishing)}` : null,
       p?.location ? `${t('inv.location')}: ${p.location}` : null,
       p?.deliveryYear ? `${t('inv.deliveryYear')}: ${p.deliveryYear}` : null,
-      u.price > 0 ? `${t('inv.price')}: ${fmtNumber(u.price)}` : t('inv.priceOnRequest'),
+      u.price > 0 ? t('inv.waPrice', { p: fmtNumber(u.price) }) : t('inv.priceOnRequest'),
     ];
     return `https://wa.me/?text=${encodeURIComponent(lines.filter(Boolean).join('\n'))}`;
   }

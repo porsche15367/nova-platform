@@ -158,7 +158,13 @@ export class LeadPage {
   protected describe(e: LeadEvent) {
     const t = this.i.t;
     const d = e.data as Record<string, string | number | null | string[] | undefined>;
-    const title = t(`events.${e.type}`, { to: String(d['toName'] ?? ''), n: Number(d['minutes'] ?? 15), action: d['action'] ? t(`actions.${d['action']}`) : '' });
+    const title = t(`events.${e.type}`, {
+      to: String(d['toName'] ?? ''),
+      n: Number(d['minutes'] ?? 15),
+      action: d['action'] ? t(`actions.${d['action']}`) : '',
+      code: String(d['code'] ?? ''),
+      status: d['to'] ? t(`propStatus.${d['to']}`) : '',
+    });
     const detail = [
       d['reason'] as string | undefined,
       d['note'] as string | undefined,

@@ -161,6 +161,41 @@ describe('inventory: who holds a unit', () => {
     expect((await holder('gm', u)).body).toEqual({ holder: null, elsewhere: false });
   });
 
+  it('refuses to change the status of a held unit unless the editor releases it, and logs the release', async () => {
+    const ops = await as('ops');
+    const u = (await ops.post('/api/inventory/properties').send({ projectId: proj, code: 'H-3', propertyType: 'APARTMENT', price: 2_000_000 }).expect(201)).body
+      .id;
+    const l = await newLead();
+    await routeDown(l);
+    await (await as('youssef'))
+      .post(`/api/leads/${l}/actions`)
+      .send({ action: 'RESERVATION', deal: { propertyId: u, value: 2_000_000 }, contractAttachmentIds: await uploadPages('youssef') })
+      .expect(201);
+
+    // Other edits are fine; a status change is refused while the deal stands.
+    await ops.patch(`/api/inventory/properties/${u}`).send({ price: 2_100_000 }).expect(200);
+    await ops.patch(`/api/inventory/properties/${u}`).send({ status: 'RESERVED' }).expect(200);
+    for (const status of ['AVAILABLE', 'SOLD']) {
+      const r = await ops.patch(`/api/inventory/properties/${u}`).send({ status });
+      expect(r.status, status).toBe(409);
+      expect(r.body.code).toBe('LIVE_DEAL');
+    }
+    await (await as('youssef')).patch(`/api/inventory/properties/${u}`).send({ status: 'AVAILABLE', releaseLiveDeal: true }).expect(403);
+    const st = async () => (await ops.get(`/api/inventory/properties?projectId=${proj}&q=H-3`)).body[0].status;
+    expect(await st()).toBe('RESERVED');
+
+    // Releasing it on purpose works and goes into the lead's history with the editor's name.
+    await ops.patch(`/api/inventory/properties/${u}`).send({ status: 'AVAILABLE', releaseLiveDeal: true }).expect(200);
+    expect(await st()).toBe('AVAILABLE');
+    const lead = (await (await as('gm')).get(`/api/leads/${l}`).expect(200)).body;
+    const ev = lead.history.find((e: { type: string }) => e.type === 'UNIT_RELEASED');
+    expect(ev).toMatchObject({ actor: { name: 'Sara Farid' }, data: { code: 'H-3', from: 'RESERVED', to: 'AVAILABLE', kind: 'RESERVATION' } });
+    // A unit nobody holds changes freely.
+    await ops.patch(`/api/inventory/properties/${u}`).send({ status: 'SOLD' }).expect(409); // the reservation still stands
+    await ops.patch(`/api/inventory/properties/${unit}`).send({ status: 'SOLD' }).expect(200);
+    await ops.patch(`/api/inventory/properties/${unit}`).send({ status: 'AVAILABLE' }).expect(200);
+  });
+
   it('refuses a unit in another company, and a bad id', async () => {
     await (await as('ops')).get(`/api/inventory/properties/00000000-0000-4000-8000-000000000000/holder`).expect(404);
     await (await as('ops')).get(`/api/inventory/properties/not-a-uuid/holder`).expect(400);

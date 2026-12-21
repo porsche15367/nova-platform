@@ -77,6 +77,9 @@ export interface PropertyHolderResult {
   elsewhere: boolean;
 }
 
+/** Changing the status of a unit that a live deal holds is refused with this code unless the request says releaseLiveDeal. */
+export const LIVE_DEAL_CONFLICT = 'LIVE_DEAL';
+
 export interface DeveloperInput {
   name: string;
   notes?: string | null;

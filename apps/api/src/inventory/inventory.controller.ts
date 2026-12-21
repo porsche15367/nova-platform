@@ -123,9 +123,10 @@ export class InventoryController {
   updateProperty(
     @CurrentActor() a: CompanyActor,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodPipe(propertySchema.partial())) b: Partial<PropertyBody>,
+    @Body(new ZodPipe(propertySchema.partial().extend({ releaseLiveDeal: z.boolean().optional() }))) b: Partial<PropertyBody> & { releaseLiveDeal?: boolean },
   ) {
-    return this.inv.updateProperty(a, id, b);
+    const { releaseLiveDeal, ...input } = b;
+    return this.inv.updateProperty(a, id, input, { releaseLiveDeal });
   }
 
   @Delete('properties/:id')

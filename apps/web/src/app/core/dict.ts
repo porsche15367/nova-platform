@@ -45,6 +45,7 @@ export const en = {
     RECYCLED: 'Recycled to {to}', ACTION: '{action}', CLOCK_EXPIRED: 'No action in {n} min, alert sent',
     CALLBACK_DUE: 'Callback reminder sent', DEAL_CREATED: 'Deal sent to Finance', NOTE: 'Note', system: 'System',
     AUTO_SWITCH_FAILED: 'No one left to move it to automatically, managers told', CALLBACK_MISSED: 'Callback missed, managers told',
+    UNIT_RELEASED: 'Unit {code} marked {status} by hand while this deal was live',
   },
   leads: {
     title: 'My leads', subtitle: 'Work every fresh lead before its clock runs out. Your team leader and sales manager are alerted when it does.',
@@ -168,9 +169,9 @@ export const en = {
     from: 'from {p}', detailsOf: 'Details of unit {code}', priceOnRequest: 'Price on request', onRequest: 'On request', ground: 'Ground',
     theDeal: 'Deal', since: 'Since', openLead: 'Open lead', heldElsewhere: 'Held through a deal in another team.', soldThrough: 'Sold through a deal for {client}', reservedThrough: 'Reserved through a deal for {client}',
     byHand: 'Marked {status} by hand, not through one of our deals.', shareWa: 'Share on WhatsApp',
-    waUnit: 'Unit {code}', waIntro: 'Available now:',
+    waUnit: 'Unit {code}', waPrice: 'Price: {p} EGP', waIntro: 'Available now:',
     liveDealTitle: 'This unit has a live deal', liveDealOk: 'Change anyway',
-    liveDealBody: '{who} has a {kind} on {code} for {client}. Marking it {status} leaves that deal in place, and another salesman could take the unit. To free it, ask Finance to cancel the deal.',
+    liveDealBody: '{who} has a {kind} on {code} for {client}. Marking it {status} leaves that deal in place, and another salesman could take the unit. The change goes into the lead history. To free it properly, ask Finance to cancel the deal.',
   },
   urgent: {
     titleOne: 'A lead needs you now', titleTwo: '2 leads need you now', titleMany: '{n} leads need you now', titleLots: '{n} leads need you now',
@@ -262,6 +263,7 @@ export const ar: Dict = {
     RECYCLED: 'أُعيد توزيعه إلى {to}', ACTION: '{action}', CLOCK_EXPIRED: 'لا إجراء خلال {n} دقيقة، أُرسل تنبيه',
     CALLBACK_DUE: 'أُرسل تذكير المكالمة', DEAL_CREATED: 'أُرسلت الصفقة للمالية', NOTE: 'ملاحظة', system: 'النظام',
     AUTO_SWITCH_FAILED: 'لا يوجد من يُنقل إليه تلقائيًا، أُبلغ المديرون', CALLBACK_MISSED: 'فات موعد المعاودة، أُبلغ المديرون',
+    UNIT_RELEASED: 'تغيّرت حالة الوحدة {code} يدويًا إلى "{status}" والصفقة قائمة',
   },
   leads: {
     title: 'عملائي', subtitle: 'تعامل مع كل عميل جديد قبل انتهاء مؤقته. يصل تنبيه لقائد فريقك ومدير المبيعات عند انتهائه.',
@@ -385,9 +387,9 @@ export const ar: Dict = {
     from: 'من {p}', detailsOf: 'تفاصيل الوحدة {code}', priceOnRequest: 'السعر عند الطلب', onRequest: 'عند الطلب', ground: 'الأرضي',
     theDeal: 'الصفقة', since: 'منذ', openLead: 'فتح العميل', heldElsewhere: 'محجوزة عبر صفقة في فريق آخر.', soldThrough: 'بيعت عبر صفقة للعميل {client}', reservedThrough: 'محجوزة عبر صفقة للعميل {client}',
     byHand: 'حالتها "{status}" مضبوطة يدويًا، وليست عبر صفقة لدينا.', shareWa: 'مشاركة على واتساب',
-    waUnit: 'وحدة {code}', waIntro: 'متاحة الآن:',
+    waUnit: 'وحدة {code}', waPrice: 'السعر: {p} ج.م', waIntro: 'متاحة الآن:',
     liveDealTitle: 'على هذه الوحدة صفقة قائمة', liveDealOk: 'غيّر على أي حال',
-    liveDealBody: 'لدى {who} {kind} على {code} للعميل {client}. تغييرها إلى {status} يُبقي الصفقة كما هي، وقد يأخذ مندوب آخر الوحدة. لتحريرها، اطلب من المالية إلغاء الصفقة.',
+    liveDealBody: 'لدى {who} {kind} على {code} للعميل {client}. تغييرها إلى {status} يُبقي الصفقة كما هي، وقد يأخذ مندوب آخر الوحدة. يُسجَّل التغيير في سجل العميل. لتحريرها بشكل صحيح، اطلب من المالية إلغاء الصفقة.',
   },
   urgent: {
     titleOne: 'عميل يحتاجك الآن', titleTwo: 'عميلان يحتاجانك الآن', titleMany: '{n} عملاء يحتاجونك الآن', titleLots: '{n} عميلًا يحتاجونك الآن',

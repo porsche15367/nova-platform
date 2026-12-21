@@ -406,11 +406,16 @@ export class InventoryPage {
       status: ((v['status'] as string) || 'AVAILABLE') as PropertyStatus,
       notes: (v['notes'] as string) || null,
     };
-    if (p.item && p.item.status !== 'AVAILABLE' && body.status !== p.item.status && !(await this.leaveDeal(p.item, body.status))) return;
+    let releaseLiveDeal = false;
+    if (p.item && p.item.status !== 'AVAILABLE' && body.status !== p.item.status) {
+      const go = await this.leaveDeal(p.item, body.status);
+      if (go === 'stop') return;
+      releaseLiveDeal = go === 'release';
+    }
     // Adding keeps the panel open with the same project, so several units go in quickly.
     void this.run(
       async () => {
-        if (p.item) await api.inventory.updateProperty(p.item.id, body);
+        if (p.item) await api.inventory.updateProperty(p.item.id, releaseLiveDeal ? { ...body, releaseLiveDeal } : body);
         else {
           await api.inventory.createProperty(body);
           f.resetForm({ ...v, code: '', floor: null, notes: '' });
@@ -423,21 +428,21 @@ export class InventoryPage {
 
   /**
    * Moving a unit off Reserved or Sold by hand doesn't touch the deal that holds it, so the unit could be sold twice.
-   * Ask first when a live deal is there. Returns false to stop.
+   * The server refuses unless the editor confirms the release here; the release goes into the lead's history.
    */
-  private async leaveDeal(u: PropertyItem, to: PropertyStatus): Promise<boolean> {
+  private async leaveDeal(u: PropertyItem, to: PropertyStatus): Promise<'ok' | 'release' | 'stop'> {
     let r: PropertyHolderResult;
     try {
       r = await api.inventory.holder(u.id);
     } catch (e) {
       // Can't tell whether a deal holds it, so don't free it blind.
       this.msg.set({ tone: 'error', text: errorMessage(e) });
-      return false;
+      return 'stop';
     }
     // Editors see the whole company, so a live deal always comes back with its holder.
     const h = r.holder;
-    if (!h) return true;
-    return this.confirm.ask({
+    if (!h) return 'ok';
+    const yes = await this.confirm.ask({
       title: this.i.t('inv.liveDealTitle'),
       body: this.i.t('inv.liveDealBody', {
         who: h.salesmanName,
@@ -449,6 +454,7 @@ export class InventoryPage {
       confirm: this.i.t('inv.liveDealOk'),
       danger: true,
     });
+    return yes ? 'release' : 'stop';
   }
 
   protected readonly delDeveloper = async () => {
