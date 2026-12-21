@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { LEAD_ACTIONS, type Dashboard, type PerformanceRow } from '@nova/shared';
@@ -189,8 +189,13 @@ function dealPages(scope: 'mine' | 'all') {
     const d = q.data();
     return d?.total != null ? Math.max(1, Math.ceil(d.total / d.limit)) : null;
   });
-  const go = (n: number) =>
-    void router.navigate([], { relativeTo: route, queryParams: { page: n > 1 ? n : null }, queryParamsHandling: 'merge' });
+  const go = (n: number, replaceUrl = false) =>
+    void router.navigate([], { relativeTo: route, queryParams: { page: n > 1 ? n : null }, queryParamsHandling: 'merge', replaceUrl });
+  // A page past the end (an old link, or deals removed): go to the last page instead of an empty table.
+  effect(() => {
+    const last = pages();
+    if (last != null && page() > last) untracked(() => go(last, true));
+  });
   return {
     q,
     page,
