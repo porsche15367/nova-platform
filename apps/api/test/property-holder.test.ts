@@ -89,7 +89,7 @@ describe('inventory: who holds a unit', () => {
   it('an available unit has no holder', async () => {
     const r = await holder('ops', unit);
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ holder: null, elsewhere: false });
+    expect(r.body).toEqual({ holder: null, elsewhere: false, otherLiveDeals: 0 });
   });
 
   it('a reservation shows its client, salesman and lead to company-wide roles, Finance and the team', async () => {
@@ -124,7 +124,7 @@ describe('inventory: who holds a unit', () => {
     for (const who of ['hady', 'nadia', 'tarek']) {
       const r = await holder(who, unit);
       expect(r.status, who).toBe(200);
-      expect(r.body, who).toEqual({ holder: null, elsewhere: true });
+      expect(r.body, who).toEqual({ holder: null, elsewhere: true, otherLiveDeals: 0 });
     }
   });
 
@@ -132,7 +132,7 @@ describe('inventory: who holds a unit', () => {
     for (const who of ['mona', 'karim']) {
       const r = await holder(who, unit);
       expect(r.status, who).toBe(200);
-      expect(r.body, who).toEqual({ holder: null, elsewhere: false });
+      expect(r.body, who).toEqual({ holder: null, elsewhere: false, otherLiveDeals: 0 });
     }
     const own = await holder('youssef', unit);
     expect(own.body.holder).toMatchObject({ dealId: reservation, salesmanName: 'Youssef Magdy' });
@@ -151,14 +151,14 @@ describe('inventory: who holds a unit', () => {
     await fin.put(`/api/deals/${done.body.dealId}/status`).send({ status: 'CANCELLED' }).expect(200);
     expect((await holder('ops', unit)).body.holder).toMatchObject({ dealId: reservation, kind: 'RESERVATION' });
     await fin.put(`/api/deals/${reservation}/status`).send({ status: 'CANCELLED' }).expect(200);
-    expect((await holder('ops', unit)).body).toEqual({ holder: null, elsewhere: false });
+    expect((await holder('ops', unit)).body).toEqual({ holder: null, elsewhere: false, otherLiveDeals: 0 });
   });
 
   it('a unit marked sold by hand has no holder', async () => {
     const ops = await as('ops');
     const u = (await ops.post('/api/inventory/properties').send({ projectId: proj, code: 'H-2', propertyType: 'APARTMENT', price: 1, status: 'SOLD' }).expect(201)).body
       .id;
-    expect((await holder('gm', u)).body).toEqual({ holder: null, elsewhere: false });
+    expect((await holder('gm', u)).body).toEqual({ holder: null, elsewhere: false, otherLiveDeals: 0 });
   });
 
   it('refuses to change the status of a held unit unless the editor releases it, and logs the release', async () => {
@@ -191,11 +191,12 @@ describe('inventory: who holds a unit', () => {
 
     // Releasing it on purpose works and goes into the lead's history with the editor's name and reason.
     const reason = 'Developer pulled the unit';
-    await ops.patch(`/api/inventory/properties/${u}`).send({ status: 'AVAILABLE', releaseLiveDeal: true, releaseReason: reason }).expect(200);
+    const typed = `${reason}.`; // a trailing full stop doesn't double up in the alert
+    await ops.patch(`/api/inventory/properties/${u}`).send({ status: 'AVAILABLE', releaseLiveDeal: true, releaseReason: typed }).expect(200);
     expect(await st()).toBe('AVAILABLE');
     const lead = (await (await as('gm')).get(`/api/leads/${l}`).expect(200)).body;
     const ev = lead.history.find((e: { type: string }) => e.type === 'UNIT_RELEASED');
-    expect(ev).toMatchObject({ actor: { name: 'Sara Farid' }, data: { code: 'H-3', from: 'RESERVED', to: 'AVAILABLE', kind: 'RESERVATION', reason } });
+    expect(ev).toMatchObject({ actor: { name: 'Sara Farid' }, data: { code: 'H-3', from: 'RESERVED', to: 'AVAILABLE', kind: 'RESERVATION', reason: typed } });
 
     // Finance, the deal's salesman and their team leader are told; others aren't.
     const told = async (who: string) =>
@@ -206,12 +207,13 @@ describe('inventory: who holds a unit', () => {
       const n = await told(who);
       expect(n, who).toHaveLength(1);
       expect(n[0].data, who).toMatchObject({ by: 'Sara Farid', reason, client: expect.stringMatching(/^Holder Client/) });
+      expect((n[0] as unknown as { body: string }).body, who).toMatch(/^Developer pulled the unit\. The deal for Holder Client \d+ is still live and needs Finance to cancel it\.$/);
     }
     for (const who of ['mona', 'hady', 'ops']) expect(await told(who), who).toHaveLength(0);
 
     // Deals and Finance flags the deal.
     const deal = ((await (await as('finance')).get('/api/deals').expect(200)).body as Array<{ unit: string; unitReleased: unknown }>).find((d) => d.unit === 'H-3');
-    expect(deal?.unitReleased).toMatchObject({ by: 'Sara Farid', reason, at: expect.any(String) });
+    expect(deal?.unitReleased).toMatchObject({ by: 'Sara Farid', reason: typed, at: expect.any(String) });
     const other = ((await (await as('finance')).get('/api/deals').expect(200)).body as Array<{ unit: string; unitReleased: unknown }>).find((d) => d.unit === 'H-1');
     expect(other?.unitReleased).toBeNull();
     // A unit nobody holds changes freely.

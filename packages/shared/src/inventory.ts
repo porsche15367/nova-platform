@@ -75,6 +75,8 @@ export interface PropertyHolderResult {
   holder: PropertyHolder | null;
   /** A live deal holds the unit, but it belongs to a team the viewer can't see. */
   elsewhere: boolean;
+  /** More live deals on the same unit that the viewer can see, besides the one shown. */
+  otherLiveDeals: number;
 }
 
 /** Changing the status of a unit that a live deal holds is refused with this code unless the request says releaseLiveDeal. */

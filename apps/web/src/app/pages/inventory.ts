@@ -450,6 +450,7 @@ export class InventoryPage {
         code: u.code,
         client: h.clientName,
         status: this.i.t('propStatus.' + to),
+        more: r.otherLiveDeals ? this.i.t('inv.moreDeals', { n: r.otherLiveDeals }) : '',
       }),
       confirm: this.i.t('inv.liveDealOk'),
       reasonLabel: this.i.t('inv.releaseReason'),

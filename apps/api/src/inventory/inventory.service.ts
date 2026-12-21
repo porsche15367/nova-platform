@@ -372,13 +372,13 @@ export class InventoryService {
     // After the commit: Finance, the deal's salesman and their team leader learn the deal now points at a unit back on sale.
     if (released.length) {
       const finance = (await this.org.membersByRole(a.companyId, ['FINANCE'])).map((f) => f.userId);
-      const reason = opts.releaseReason!.trim();
+      const reason = opts.releaseReason!.trim().replace(/[.!?؟]+$/u, '');
       for (const d of released) {
         await this.notify.send([...finance, d.salesmanId, d.teamLeaderId].filter((x): x is string => !!x), {
           companyId: a.companyId,
           type: 'UNIT_RELEASED',
           title: `Unit ${code} released by ${a.name}`,
-          body: `${reason}. The deal for ${d.client} is still live: cancel it or move it to another unit.`,
+          body: `${reason}. The deal for ${d.client} is still live and needs Finance to cancel it.`,
           leadId: d.leadId,
           data: { client: d.client, code, by: a.name, reason, dealId: d.dealId, kind: d.kind },
         });
@@ -407,7 +407,7 @@ export class InventoryService {
       .where(and(eq(deals.propertyId, id), eq(deals.companyId, a.companyId), ne(deals.financeStatus, 'CANCELLED')))
       .orderBy(sql`case when ${deals.kind} = 'DONE_DEAL' then 0 else 1 end`, desc(deals.createdAt));
     const seen = live.find((r) => this.access.canSeeDeal(a, r.d));
-    if (!seen) return { holder: null, elsewhere: live.length > 0 && !this.isOnlySalesman(a) };
+    if (!seen) return { holder: null, elsewhere: live.length > 0 && !this.isOnlySalesman(a), otherLiveDeals: 0 };
     const { d } = seen;
     return {
       holder: {
@@ -422,6 +422,7 @@ export class InventoryService {
         salesmanName: seen.salesmanName,
       },
       elsewhere: false,
+      otherLiveDeals: live.filter((r) => r !== seen && this.access.canSeeDeal(a, r.d)).length,
     };
   }
 

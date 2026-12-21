@@ -135,7 +135,7 @@ export class PropertyDetailsDialog {
     if (this.c.unit.status !== 'AVAILABLE') {
       api.inventory.holder(this.c.unit.id).then(
         (r) => this.held.set(r),
-        () => this.held.set({ holder: null, elsewhere: false }),
+        () => this.held.set({ holder: null, elsewhere: false, otherLiveDeals: 0 }),
       );
     }
   }
