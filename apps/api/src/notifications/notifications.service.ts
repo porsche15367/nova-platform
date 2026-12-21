@@ -61,7 +61,7 @@ export class NotificationsService implements OnModuleDestroy {
         })),
       )
       .returning();
-    for (const r of rows) this.emitter.to(`user:${r.userId}`).emit('notification', toItem(r));
+    for (const r of rows) this.emitter.to(`user:${r.userId}`).emit('notification', { ...toItem(r), companyId: r.companyId });
     return rows;
   }
 

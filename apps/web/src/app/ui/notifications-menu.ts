@@ -1,0 +1,230 @@
+import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
+import { Router } from '@angular/router';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+import type { NotificationItem } from '@nova/shared';
+import { I18n } from '../core/i18n';
+import { notificationText } from '../core/live';
+import { NotificationsStore } from '../core/notifications';
+import { Session } from '../core/session';
+import { Icon, type IconName } from './icons';
+
+type Look = { icon: IconName; tint: string };
+const LOOK: Record<NotificationItem['type'], Look> = {
+  CLOCK_EXPIRED: { icon: 'clock', tint: 'bg-urgent-soft text-urgent' },
+  AUTO_SWITCH_FAILED: { icon: 'users', tint: 'bg-urgent-soft text-urgent' },
+  LEAD_ASSIGNED: { icon: 'inbox', tint: 'bg-action-soft text-action' },
+  CALLBACK_DUE: { icon: 'calendar', tint: 'bg-clock-soft text-clock' },
+  CALLBACK_MISSED: { icon: 'calendar', tint: 'bg-clock-soft text-clock' },
+  DEAL_CREATED: { icon: 'wallet', tint: 'bg-positive-soft text-positive' },
+  LEAD_MOVED: { icon: 'users', tint: 'bg-sunken text-ink-muted' },
+  AUTO_SWITCHED: { icon: 'users', tint: 'bg-sunken text-ink-muted' },
+  UNIT_RELEASED: { icon: 'home', tint: 'bg-sunken text-ink-muted' },
+};
+export const notificationLook = (n: NotificationItem): Look => LOOK[n.type] ?? { icon: 'bell', tint: 'bg-sunken text-ink-muted' };
+
+/** Splits text so numbers, ranges and unit codes can sit in a left-to-right island inside Arabic. */
+const LTR = /([A-Za-z]{1,4}-\d[\w-]*|\d[\d.,]*(?:\s?[–-]\s?\d[\d.,]*)?[MKk]?)/g;
+export function ltrParts(text: string): Array<{ t: string; ltr: boolean }> {
+  return text
+    .split(LTR)
+    .filter((t) => t !== '')
+    .map((t) => ({ t, ltr: /^([A-Za-z]{1,4}-\d|\d)/.test(t) }));
+}
+
+/** Where a notification leads: the deal for deal news when this person has Deals, else the lead. */
+export function notificationLink(s: Session, n: NotificationItem): string[] | null {
+  if ((n.type === 'DEAL_CREATED' || n.type === 'UNIT_RELEASED') && s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE') && s.modules().has('SALES'))
+    return ['/deals'];
+  return n.leadId ? s.leadLink(n.leadId) : null;
+}
+
+/**
+ * The bell and its panel: the latest 8, read and unread together. Opening it clears the red count (seen);
+ * opening an item marks it read. A panel under the bell on a laptop, the whole screen under the top bar on a phone.
+ */
+@Component({
+  selector: 'nv-notifications-menu',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CdkTrapFocus, Icon],
+  host: { class: 'relative inline-flex', '(document:pointerdown)': 'outside($event)', '(document:keydown.escape)': 'escape()' },
+  template: `
+    <button
+      #bell
+      type="button"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="open()"
+      [attr.aria-controls]="open() ? 'nv-notifications' : null"
+      [attr.aria-label]="store.unseen() ? i.t('notif.bellNew', { n: store.unseen() }) : i.t('notif.title')"
+      class="relative grid h-10 w-10 cursor-pointer place-items-center rounded-lg border border-line-strong bg-surface text-ink hover:bg-sunken aria-expanded:bg-sunken max-lg:h-11 max-lg:w-11 max-lg:border-0 max-lg:bg-transparent"
+      (click)="toggle()"
+    >
+      <nv-icon name="bell" />
+      @if (store.badge()) {
+        <span aria-hidden="true" class="absolute -end-1.5 -top-1.5 min-w-5 rounded-full bg-urgent px-1 text-center text-xs leading-5 font-semibold text-urgent-ink max-lg:end-0 max-lg:top-0">{{ store.badge() }}</span>
+      }
+    </button>
+
+    @if (open()) {
+      <div
+        id="nv-notifications"
+        role="dialog"
+        [attr.aria-label]="i.t('notif.title')"
+        cdkTrapFocus
+        class="nv-menu z-50 flex flex-col overflow-hidden border-line bg-surface shadow-lg sm:absolute sm:end-0 sm:top-full sm:mt-1.5 sm:max-h-[min(620px,calc(100dvh-80px))] sm:w-[392px] sm:rounded-[12px] sm:border max-sm:fixed max-sm:inset-x-0 max-sm:top-14 max-sm:bottom-0 max-sm:border-t"
+        (keydown)="keys($event)"
+      >
+        <div class="flex min-h-14 items-center gap-2 border-b border-line ps-4 pe-2">
+          <h2 class="m-0 flex-1 text-base font-semibold">{{ i.t('notif.title') }}</h2>
+          @if (store.unread()) {
+            <button type="button" class="h-11 cursor-pointer rounded-lg border-0 bg-transparent px-2 text-[13px] font-semibold text-action hover:bg-sunken" (click)="store.markRead('all')">
+              {{ i.t('notif.markAll') }}
+            </button>
+          }
+          <button type="button" class="grid h-11 w-11 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ink hover:bg-sunken sm:hidden" [attr.aria-label]="i.t('common.close')" (click)="close()">
+            <nv-icon name="x" />
+          </button>
+        </div>
+        @if (store.failed()) {
+          <p role="alert" class="m-0 border-b border-line bg-urgent-soft px-4 py-2 text-[13px] text-urgent">{{ i.t('notif.failed') }}</p>
+        }
+        <div #list class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          @if (items(); as list) {
+            @if (!list.length) {
+              <div class="flex flex-col items-center gap-2 px-6 py-12 text-center text-ink-muted">
+                <span class="grid h-12 w-12 place-items-center rounded-full bg-sunken"><nv-icon name="bell" [size]="22" /></span>
+                <span class="font-semibold text-ink">{{ i.t('notif.caughtUp') }}</span>
+              </div>
+            } @else {
+              <ul class="m-0 list-none p-0">
+                @for (n of list; track n.id) {
+                  @let text = words(n);
+                  @let look = lookOf(n);
+                  <li>
+                    <button
+                      type="button"
+                      data-row
+                      class="flex w-full cursor-pointer items-start gap-3 border-0 border-b border-line px-4 py-3 text-start text-ink last:border-b-0 hover:bg-sunken focus-visible:bg-sunken"
+                      [class]="n.readAt ? 'bg-transparent' : 'bg-action-soft/45'"
+                      [attr.aria-label]="(n.readAt ? '' : i.t('notif.unread') + ', ') + text.title + '. ' + text.body + '. ' + i.ago(n.createdAt)"
+                      (click)="pick(n)"
+                    >
+                      <span aria-hidden="true" class="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full" [class]="look.tint"><nv-icon [name]="look.icon" [size]="18" /></span>
+                      <span class="min-w-0 flex-1" aria-hidden="true">
+                        <span class="block text-sm font-semibold" [class.text-urgent]="n.type === 'CLOCK_EXPIRED'">
+                          @for (p of parts(text.title); track $index) { @if (p.ltr) { <bdi dir="ltr">{{ p.t }}</bdi> } @else { {{ p.t }} } }
+                        </span>
+                        <span class="line-clamp-2 text-[13px] text-ink-muted">
+                          @for (p of parts(text.body); track $index) { @if (p.ltr) { <bdi dir="ltr">{{ p.t }}</bdi> } @else { {{ p.t }} } }
+                        </span>
+                        <span class="block text-xs text-ink-muted">{{ i.ago(n.createdAt) }}</span>
+                      </span>
+                      @if (!n.readAt) {
+                        <span aria-hidden="true" class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-action"></span>
+                      }
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          } @else {
+            <ul class="m-0 list-none p-0" [attr.aria-label]="i.t('common.loading')">
+              @for (x of [1, 2, 3]; track x) {
+                <li class="flex items-start gap-3 border-b border-line px-4 py-3 last:border-b-0">
+                  <span class="h-9 w-9 shrink-0 animate-pulse rounded-full bg-sunken"></span>
+                  <span class="flex flex-1 flex-col gap-2 pt-1">
+                    <span class="h-3 w-3/5 animate-pulse rounded bg-sunken"></span>
+                    <span class="h-3 w-full animate-pulse rounded bg-sunken"></span>
+                  </span>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+        <div class="border-t border-line p-2">
+          <button type="button" class="h-11 w-full cursor-pointer rounded-lg border-0 bg-transparent text-sm font-semibold text-action hover:bg-sunken" (click)="seeAll()">
+            {{ i.t('notif.seeAll') }}
+          </button>
+        </div>
+        <div class="sr-only" aria-live="polite">{{ announce() }}</div>
+      </div>
+    }
+  `,
+})
+export class NotificationsMenu {
+  protected readonly i = inject(I18n);
+  protected readonly store = inject(NotificationsStore);
+  private readonly s = inject(Session);
+  private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly bell = viewChild.required<ElementRef<HTMLButtonElement>>('bell');
+  private readonly list = viewChild<ElementRef<HTMLElement>>('list');
+  protected readonly open = signal(false);
+  protected readonly items = computed(() => this.store.latest());
+  protected readonly announce = signal('');
+  protected words = (n: NotificationItem) => notificationText(this.i, n);
+  protected lookOf = notificationLook;
+  /** Only Arabic needs the left-to-right islands. */
+  protected parts = (t: string) => (this.i.dir === 'rtl' ? ltrParts(t) : [{ t, ltr: false }]);
+
+  constructor() {
+    // A new one while the panel is open: say so, keep it seen, and keep the list still under the pointer.
+    effect(() => {
+      const n = this.store.arrivals();
+      if (!n || !untracked(this.open)) return;
+      const first = untracked(this.store.latest)?.[0];
+      if (first) this.announce.set(this.i.t('notif.arrived', { title: this.words(first).title }));
+      const el = this.list()?.nativeElement;
+      if (el && el.scrollTop > 0) requestAnimationFrame(() => (el.scrollTop += el.querySelector('li')?.offsetHeight ?? 0));
+      void this.store.markSeen();
+    });
+  }
+
+  protected async toggle() {
+    if (this.open()) return this.close();
+    this.open.set(true);
+    requestAnimationFrame(() => this.rows()[0]?.focus());
+    await this.store.markSeen();
+    await this.store.load(8);
+  }
+
+  close(refocus = true) {
+    if (!this.open()) return;
+    this.open.set(false);
+    this.announce.set('');
+    if (refocus) this.bell().nativeElement.focus();
+  }
+
+  protected outside(e: PointerEvent) {
+    if (this.open() && !this.host.nativeElement.contains(e.target as Node)) this.close(false);
+  }
+  protected escape() {
+    this.close();
+  }
+
+  protected pick(n: NotificationItem) {
+    if (!n.readAt) void this.store.markRead([n.id]);
+    const link = notificationLink(this.s, n);
+    if (!link) return;
+    this.close(false);
+    void this.router.navigate(link, n.leadId && link[0] === '/leads' ? { queryParams: { lead: n.leadId } } : undefined);
+  }
+
+  protected seeAll() {
+    this.close(false);
+    void this.router.navigateByUrl('/notifications');
+  }
+
+  private rows() {
+    return [...(this.host.nativeElement.querySelectorAll<HTMLButtonElement>('[data-row]') ?? [])];
+  }
+  protected keys(e: KeyboardEvent) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+    const rows = this.rows();
+    if (!rows.length) return;
+    e.preventDefault();
+    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : e.key === 'ArrowDown' ? Math.min(rows.length - 1, at + 1) : Math.max(0, at < 0 ? 0 : at - 1);
+    rows[next]?.focus();
+  }
+}

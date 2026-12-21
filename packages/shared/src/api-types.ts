@@ -171,6 +171,14 @@ export interface NotificationItem {
   urgent: boolean;
   readAt: string | null;
   createdAt: string;
+  /** Sent with live events only, so a tab can tell whether it belongs to the company on screen. */
+  companyId?: string;
+}
+
+/** The bell's two counts for the active company. Unseen: new since the bell or page was last opened. Unread: not opened yet. */
+export interface NotificationState {
+  unread: number;
+  unseen: number;
 }
 
 export interface DealItem {

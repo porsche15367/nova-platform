@@ -25,8 +25,11 @@ const state = async () => {
   const b = (await agent.get('/api/notifications').query({ limit: '50' }).expect(200)).body;
   return { unread: b.unread as number, unseen: b.unseen as number, ids: (b.items as Array<{ id: string }>).map((x) => x.id) };
 };
-const send = (n: number, companyId = seed.companyId) =>
-  svc.send([me()], { companyId, type: 'ASSIGNED', title: 't', body: 'b' }).then(async (r) => (n > 1 ? [...r, ...(await send(n - 1, companyId))] : r));
+const send = async (n: number, companyId = seed.companyId) => {
+  const out = [];
+  for (let k = 0; k < n; k++) out.push(...(await svc.send([me()], { companyId, type: 'LEAD_ASSIGNED', title: 't', body: 'b' })));
+  return out;
+};
 
 beforeAll(async () => {
   await resetInfra();

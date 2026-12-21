@@ -3,6 +3,7 @@ import type { NotificationItem } from '@nova/shared';
 import { io, type Socket } from 'socket.io-client';
 import { api, QueryRegistry } from './api';
 import { I18n } from './i18n';
+import { NotificationsStore } from './notifications';
 
 /** How far back an unread action alert still pops up when someone opens the app. */
 const CATCH_UP_MS = 24 * 60 * 60 * 1000;
@@ -19,6 +20,7 @@ const SETTLE_MS = 1500;
 export class Live {
   private registry = inject(QueryRegistry);
   private sound = inject(AlertSound);
+  private store = inject(NotificationsStore);
   private sock: Socket | null = null;
   readonly toasts = signal<NotificationItem[]>([]);
   /** Urgent alerts not acknowledged yet, newest first. The popup shows these. */
@@ -45,7 +47,13 @@ export class Live {
       };
     }
     this.sock = io({ path: '/api/socket.io', addTrailingSlash: false, withCredentials: true });
+    // The bell's counts: loaded once here, then kept up by events. No polling.
+    void this.store.load();
+    this.sock.io.on('reconnect', () => void this.store.load());
+    document.addEventListener('visibilitychange', this.onVisible);
+    this.sock.on('notifications:state', (st: { companyId: string; unread: number; unseen: number }) => this.store.synced(st));
     this.sock.on('notification', (n: NotificationItem) => {
+      this.store.arrived(n);
       this.registry.invalidate('notifications', 'leads', 'counts', 'lead', 'dashboard', 'perf');
       // The lead went to someone else: its waiting alerts are no longer this person's to act on.
       if (n.type === 'LEAD_MOVED' && n.leadId) this.dropLead(n.leadId);
@@ -127,7 +135,13 @@ export class Live {
     this.toasts.update((xs) => xs.filter((x) => x.id !== id));
   }
 
+  private readonly onVisible = () => {
+    if (document.visibilityState === 'visible') void this.store.load();
+  };
+
   disconnect() {
+    document.removeEventListener('visibilitychange', this.onVisible);
+    this.store.clear();
     this.sock?.disconnect();
     this.sock = null;
     this.channel?.close();
