@@ -1,8 +1,11 @@
 name: Mobile build
-# Starts an EAS cloud build of apps/mobile. Run it from the Actions tab: pick the platform and the profile
-# (development = dev client for testers, staging = a normal internal build, production = store build).
-# On a pull request, adding the label "mobile-build" starts an internal Android staging build of that PR.
-# Needs the EXPO_TOKEN repository secret (an access token from the Expo account that owns the project).
+# Starts an EAS cloud build of apps/mobile. Run it from the Actions tab: pick the platform and the profile.
+#   development = dev client, staging = internal build (Android APK to install from Expo),
+#   testflight = iPhone build against staging (upload it to TestFlight), production = store build.
+# On a pull request, the label "mobile-build" starts an Android staging build of that PR,
+# and "mobile-build-ios" an iPhone testflight build.
+# Secrets: EXPO_TOKEN always. iPhone builds also need ASC_API_KEY_P8, ASC_KEY_ID and ASC_ISSUER_ID
+# (an App Store Connect team key with the Admin role), so EAS can register the app ID and make its profile.
 on:
   workflow_dispatch:
     inputs:
@@ -12,18 +15,26 @@ on:
         default: android
       profile:
         type: choice
-        options: [development, staging, production]
-        default: development
+        options: [development, staging, testflight, production]
+        default: staging
   pull_request:
     types: [labeled]
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'mobile-build'
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'mobile-build' || github.event.label.name == 'mobile-build-ios'
     runs-on: ubuntu-latest
     env:
-      PLATFORM: ${{ inputs.platform || 'android' }}
-      PROFILE: ${{ inputs.profile || 'staging' }}
+      PLATFORM: ${{ inputs.platform || (github.event.label.name == 'mobile-build-ios' && 'ios' || 'android') }}
+      PROFILE: ${{ inputs.profile || (github.event.label.name == 'mobile-build-ios' && 'testflight' || 'staging') }}
+      # Apple sign-in for iPhone builds, by API key instead of an Apple ID.
+      EXPO_APPLE_TEAM_ID: FS3PPRUW5U
+      EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
+      EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -34,5 +45,12 @@ jobs:
           eas-version: 28.5.0
           token: ${{ secrets.EXPO_TOKEN }}
       - run: pnpm install --frozen-lockfile
+      - name: App Store Connect key
+        if: env.PLATFORM != 'android'
+        env:
+          P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          printf '%s\n' "$P8" > "$RUNNER_TEMP/asc.p8"
+          echo "EXPO_ASC_API_KEY_PATH=$RUNNER_TEMP/asc.p8" >> "$GITHUB_ENV"
       - working-directory: apps/mobile
         run: eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait

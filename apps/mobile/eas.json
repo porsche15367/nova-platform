@@ -19,6 +19,14 @@
         "EXPO_PUBLIC_API_URL": "https://web-staging-8edbb3b3.up.railway.app/api"
       }
     },
+    "testflight": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "channel": "staging",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://web-staging-8edbb3b3.up.railway.app/api"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "channel": "production"
