@@ -1,22 +1,30 @@
 {
-  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "cli": {
+    "version": ">= 28.0.0",
+    "appVersionSource": "remote"
+  },
   "build": {
     "development": {
       "developmentClient": true,
       "distribution": "internal",
       "channel": "development",
-      "env": { "EXPO_PUBLIC_API_URL": "https://web-staging-8edbb3b3.up.railway.app/api" }
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://web-staging-8edbb3b3.up.railway.app/api"
+      }
     },
     "staging": {
       "distribution": "internal",
       "channel": "staging",
-      "env": { "EXPO_PUBLIC_API_URL": "https://web-staging-8edbb3b3.up.railway.app/api" }
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://web-staging-8edbb3b3.up.railway.app/api"
+      }
     },
     "production": {
       "autoIncrement": true,
-      "channel": "production",
-      "env": { "EXPO_PUBLIC_API_URL": "https://web-staging-8edbb3b3.up.railway.app/api" }
+      "channel": "production"
     }
   },
-  "submit": { "production": {} }
+  "submit": {
+    "production": {}
+  }
 }

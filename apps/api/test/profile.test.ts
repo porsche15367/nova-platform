@@ -91,6 +91,20 @@ describe('profiles', () => {
   });
 });
 
+describe('mobile sign-in', () => {
+  it('returns the token in the body and sets no cookie; the web gets the cookie and no token', async () => {
+    const http = () => request(app.getHttpServer());
+    const mobile = await http().post('/api/auth/login').set('X-Client', 'mobile').send({ email: 'youssef@nova.test', password: seed.password }).expect(200);
+    expect(typeof mobile.body.token).toBe('string');
+    expect(mobile.headers['set-cookie']).toBeUndefined();
+    await http().get('/api/profile/me').set('Authorization', `Bearer ${mobile.body.token}`).expect(200);
+
+    const web = await http().post('/api/auth/login').send({ email: 'youssef@nova.test', password: seed.password }).expect(200);
+    expect(web.body.token).toBeUndefined();
+    expect(String(web.headers['set-cookie'])).toContain('=');
+  });
+});
+
 describe('change password', () => {
   it('needs the current password, a new one of 10+ characters, and signs out your other sessions', async () => {
     const first = await as('dina');

@@ -15,7 +15,11 @@ export const storage = {
   },
   async set(key: string, value: string): Promise<void> {
     if (web) return void globalThis.localStorage?.setItem(key, value);
-    await SecureStore.setItemAsync(key, value);
+    // Readable once the phone has been unlocked after a restart (so background work can use it), and never
+    // copied to another device by a backup or migration.
+    await SecureStore.setItemAsync(key, value, {
+      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+    });
   },
   async remove(key: string): Promise<void> {
     if (web) return void globalThis.localStorage?.removeItem(key);

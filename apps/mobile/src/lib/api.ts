@@ -2,8 +2,14 @@ import { ApiError, createApiClient } from '@nova/api-client';
 import { create } from 'zustand';
 import { storage } from './storage';
 
-/** Set per build in eas.json. Staging is the only environment today. */
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://web-staging-8edbb3b3.up.railway.app/api';
+/**
+ * Set per build profile in eas.json. A release build without it stops at launch rather than quietly talking to
+ * staging. Only a development run (expo start) falls back to staging.
+ */
+const STAGING = 'https://web-staging-8edbb3b3.up.railway.app/api';
+const configured = process.env.EXPO_PUBLIC_API_URL;
+if (!configured && !__DEV__) throw new Error('EXPO_PUBLIC_API_URL is not set for this build.');
+export const API_URL = configured ?? STAGING;
 const TOKEN_KEY = 'nova.token';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';

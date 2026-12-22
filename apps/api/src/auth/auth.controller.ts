@@ -35,6 +35,9 @@ export class AuthController {
       ip: req.ip,
       userAgent: req.headers['user-agent'],
     });
+    // The mobile app keeps the token in the Keychain/Keystore and sends it as Bearer. It gets no cookie,
+    // so React Native's cookie jar never holds a second copy of the session.
+    if (req.headers['x-client'] === 'mobile') return { ok: true, token };
     res.cookie(SESSION_COOKIE, token, {
       httpOnly: true,
       sameSite: 'lax',
@@ -42,8 +45,7 @@ export class AuthController {
       maxAge: env().SESSION_DAYS * 86_400_000,
       path: '/',
     });
-    // The mobile app can't use cookies, so it asks for the token in the body.
-    return req.headers['x-client'] === 'mobile' ? { ok: true, token } : { ok: true };
+    return { ok: true };
   }
 
   @NoCompanyNeeded()
