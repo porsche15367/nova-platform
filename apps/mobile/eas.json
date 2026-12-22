@@ -33,6 +33,17 @@
     }
   },
   "submit": {
-    "production": {}
+    "testflight": {
+      "ios": {
+        "ascAppId": "6850873520",
+        "appleTeamId": "FS3PPRUW5U"
+      }
+    },
+    "production": {
+      "ios": {
+        "ascAppId": "6850873520",
+        "appleTeamId": "FS3PPRUW5U"
+      }
+    }
   }
 }

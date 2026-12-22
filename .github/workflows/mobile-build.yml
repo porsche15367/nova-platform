@@ -3,7 +3,9 @@ name: Mobile build
 #   development = dev client, staging = internal build (Android APK to install from Expo),
 #   testflight = iPhone build against staging (upload it to TestFlight), production = store build.
 # On a pull request, the label "mobile-build" starts an Android staging build of that PR,
-# and "mobile-build-ios" an iPhone testflight build.
+# "mobile-build-ios" an iPhone testflight build that uploads itself to TestFlight when it finishes,
+# and "mobile-submit-ios" uploads the newest finished iPhone build to TestFlight.
+# Uploads use the App Store Connect key stored on Expo for this app (App Manager role).
 # Secret: EXPO_TOKEN. CI only ever runs non-interactive builds with the credentials already stored on Expo.
 # iPhone signing is set up once, by the Apple account owner, with `eas credentials -p ios` on their own machine.
 on:
@@ -25,11 +27,12 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'mobile-build' || github.event.label.name == 'mobile-build-ios'
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'mobile-build' || github.event.label.name == 'mobile-build-ios' || github.event.label.name == 'mobile-submit-ios'
     runs-on: ubuntu-latest
     env:
       PLATFORM: ${{ inputs.platform || (github.event.label.name == 'mobile-build-ios' && 'ios' || 'android') }}
       PROFILE: ${{ inputs.profile || (github.event.label.name == 'mobile-build-ios' && 'testflight' || 'staging') }}
+      LABEL: ${{ github.event.label.name }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -44,7 +47,14 @@ jobs:
         # On failure the last lines also become annotations, so they show on the PR's checks without opening the log.
         run: |
           set -o pipefail
-          if ! eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait 2>&1 | tee "$RUNNER_TEMP/eas.log"; then
+          if [ "$LABEL" = "mobile-submit-ios" ]; then
+            cmd=(eas submit --platform ios --profile testflight --latest --non-interactive --no-wait)
+          else
+            cmd=(eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait)
+            # TestFlight builds upload themselves as soon as they finish. Production uploads stay a manual step.
+            if [ "$PROFILE" = "testflight" ]; then cmd+=(--auto-submit-with-profile testflight); fi
+          fi
+          if ! "${cmd[@]}" 2>&1 | tee "$RUNNER_TEMP/eas.log"; then
             tail -n 25 "$RUNNER_TEMP/eas.log" | sed -e 's/\x1b\[[0-9;]*m//g' -e '/^\s*$/d' -e 's/^/::error title=eas build::/'
             exit 1
           fi
