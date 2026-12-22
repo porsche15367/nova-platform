@@ -7,12 +7,14 @@ import { radius, space } from '@/lib/theme';
 import { useColors } from '@/lib/use-theme';
 import { InfoList, SectionTitle, StateView } from '@/ui/bits';
 import { Text } from '@/ui/text';
+import { usePullRefresh } from '@/lib/use-pull-refresh';
 
 /** The salesman's own numbers, counted from their actions, with their rank in the team. */
 export default function Performance() {
   const c = useColors();
   const i = useI18n();
   const q = useQuery({ queryKey: ['perf', 'me'], queryFn: () => api.performance.me() });
+  const pull = usePullRefresh(() => q.refetch());
   const p = q.data;
   if (!p)
     return (
@@ -43,14 +45,7 @@ export default function Performance() {
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingBottom: space.xl }}
-      refreshControl={
-        <RefreshControl
-          refreshing={q.isRefetching}
-          onRefresh={() => void q.refetch()}
-          tintColor={c.action}
-          colors={[c.action]}
-        />
-      }
+      refreshControl={<RefreshControl {...pull} tintColor={c.action} colors={[c.action]} />}
     >
       <View style={s.grid}>
         {tiles.map((t) => (

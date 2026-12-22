@@ -1,6 +1,13 @@
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { forwardRef, useRef } from 'react';
-import { StyleSheet, TextInput, View, type TextInputInstance, type ViewInstance, type TextInputProps } from 'react-native';
+import {
+  StyleSheet,
+  TextInput,
+  View,
+  type TextInputInstance,
+  type ViewInstance,
+  type TextInputProps,
+} from 'react-native';
 import { radius, type as T } from '@/lib/theme';
 import { useColors } from '@/lib/use-theme';
 import { useSheetScroll } from './sheet';

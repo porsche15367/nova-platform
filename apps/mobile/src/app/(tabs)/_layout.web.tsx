@@ -9,7 +9,7 @@ import { useColors } from '@/lib/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 
 /** Signing in, a cold start and a reload all open on My leads. */
-export const unstable_settings = { initialRouteName: 'leads' };
+export const unstable_settings = { initialRouteName: '(leads)' };
 /**
  * The web preview only (used for screenshots and reviews): a bottom tab bar drawn in JS, laid out like the
  * native one the phones get from _layout.tsx.
@@ -42,7 +42,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen
-        name="leads"
+        name="(leads)"
         options={{
           title: salesman ? t('nav.myLeads') : t('nav.allLeads'),
           tabBarIcon: icon(salesman ? 'users' : 'list'),

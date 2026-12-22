@@ -16,6 +16,7 @@ import { Segmented } from '@/ui/choice';
 import { Icon } from '@/ui/icon';
 import { Text } from '@/ui/text';
 import { alertLook, alertText } from '@/features/alerts/text';
+import { usePullRefresh } from '@/lib/use-pull-refresh';
 
 /** Every alert, newest first, with Unread only and Mark all as read. Opening one marks it read and opens its lead. */
 export default function Alerts() {
@@ -29,6 +30,7 @@ export default function Alerts() {
       api.notifications.list({ unread: unread || undefined, limit: 30, cursor: pageParam }),
     getNextPageParam: (p) => p.nextCursor ?? undefined,
   });
+  const pull = usePullRefresh(() => list.refetch());
   // Opening the page counts as seeing the alerts.
   useFocusEffect(
     useCallback(() => {
@@ -105,14 +107,7 @@ export default function Alerts() {
         onEndReached={() => {
           if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
         }}
-        refreshControl={
-          <RefreshControl
-            refreshing={list.isRefetching && !list.isFetchingNextPage}
-            onRefresh={() => void list.refetch()}
-            tintColor={c.action}
-            colors={[c.action]}
-          />
-        }
+        refreshControl={<RefreshControl {...pull} tintColor={c.action} colors={[c.action]} />}
         ListEmptyComponent={
           <StateView
             icon="bell"

@@ -16,6 +16,7 @@ import { useSheet } from '@/ui/sheet';
 import { Text } from '@/ui/text';
 import { PropertySheet } from '@/features/inventory/property-sheet';
 import { roomsText } from '@/features/leads/lead-text';
+import { usePullRefresh } from '@/lib/use-pull-refresh';
 
 type St = PropertyStatus | 'ALL';
 const ANY = 'ANY';
@@ -43,6 +44,7 @@ export default function Inventory() {
       }),
     getNextPageParam: (p) => p.nextCursor ?? undefined,
   });
+  const pull = usePullRefresh(() => list.refetch());
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
   const open = useCallback(
     (u: PropertyItem) => {
@@ -100,14 +102,7 @@ export default function Inventory() {
         onEndReached={() => {
           if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
         }}
-        refreshControl={
-          <RefreshControl
-            refreshing={list.isRefetching && !list.isFetchingNextPage}
-            onRefresh={() => void list.refetch()}
-            tintColor={c.action}
-            colors={[c.action]}
-          />
-        }
+        refreshControl={<RefreshControl {...pull} tintColor={c.action} colors={[c.action]} />}
         ListEmptyComponent={
           <StateView
             icon="home"

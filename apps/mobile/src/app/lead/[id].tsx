@@ -15,6 +15,7 @@ import { Button } from '@/ui/button';
 import { useSheet } from '@/ui/sheet';
 import { Text } from '@/ui/text';
 import { useToast } from '@/ui/toast';
+import { usePullRefresh } from '@/lib/use-pull-refresh';
 
 /**
  * One lead on its own screen: the details, your last action and note, the client's other requests, and for
@@ -28,6 +29,7 @@ export default function LeadScreen() {
   const me = useMe().data;
   const sheet = useSheet();
   const lead = useQuery({ queryKey: ['lead', id], queryFn: () => api.leads.get(id) });
+  const pull = usePullRefresh(() => lead.refetch());
   const l = lead.data;
 
   if (!l)
@@ -58,14 +60,7 @@ export default function LeadScreen() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: (mine ? 96 : space.xl) + insets.bottom }}
-        refreshControl={
-          <RefreshControl
-            refreshing={lead.isRefetching}
-            onRefresh={() => void lead.refetch()}
-            tintColor={c.action}
-            colors={[c.action]}
-          />
-        }
+        refreshControl={<RefreshControl {...pull} tintColor={c.action} colors={[c.action]} />}
       >
         <View style={s.top}>
           <View style={{ flex: 1, gap: 4 }}>

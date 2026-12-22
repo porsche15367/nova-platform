@@ -107,7 +107,6 @@ function Navigation({ signedIn }: { signedIn: boolean }) {
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
         </Stack.Protected>
         <Stack.Protected guard={signedIn}>
-          <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="lead/[id]" options={{ title: t('mobile.lead') }} />
           <Stack.Screen name="deals" options={{ title: t('nav.myDeals') }} />

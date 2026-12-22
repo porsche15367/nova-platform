@@ -10,6 +10,7 @@ import { space } from '@/lib/theme';
 import { useColors } from '@/lib/use-theme';
 import { Badge, ltr, StateView } from '@/ui/bits';
 import { Text } from '@/ui/text';
+import { usePullRefresh } from '@/lib/use-pull-refresh';
 
 /** Reservations and done deals the salesman closed, and where Finance is with each. */
 export default function MyDeals() {
@@ -22,6 +23,7 @@ export default function MyDeals() {
       api.deals.list({ mine: true, page: pageParam.page, asOf: pageParam.asOf, limit: 30 }),
     getNextPageParam: (p) => (p.items.length < p.limit ? undefined : { page: p.page + 1, asOf: p.asOf }),
   });
+  const pull = usePullRefresh(() => list.refetch());
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
   return (
     <FlashList
@@ -37,14 +39,7 @@ export default function MyDeals() {
       onEndReached={() => {
         if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
       }}
-      refreshControl={
-        <RefreshControl
-          refreshing={list.isRefetching}
-          onRefresh={() => void list.refetch()}
-          tintColor={c.action}
-          colors={[c.action]}
-        />
-      }
+      refreshControl={<RefreshControl {...pull} tintColor={c.action} colors={[c.action]} />}
       ListEmptyComponent={
         <StateView
           icon="building"

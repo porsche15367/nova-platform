@@ -30,7 +30,12 @@ export function ErrorScreen({ error, retry }: ErrorBoundaryProps) {
           <Button
             kind="secondary"
             label={i.t('common.signOut')}
-            onPress={() => void useAuth.getState().signOut({ serverToo: false }).then(() => retry())}
+            onPress={() =>
+              void useAuth
+                .getState()
+                .signOut({ serverToo: false })
+                .then(() => retry())
+            }
             grow
           />
         </View>

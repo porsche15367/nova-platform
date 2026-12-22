@@ -11,6 +11,7 @@ import { useColors } from '@/lib/use-theme';
 import { StateView } from '@/ui/bits';
 import { Segmented } from '@/ui/choice';
 import { LeadRow } from './lead-row';
+import { usePullRefresh } from '@/lib/use-pull-refresh';
 
 type View_ = 'all' | 'overdue';
 
@@ -29,6 +30,7 @@ export function AllLeads() {
     getNextPageParam: (p) => p.nextCursor ?? undefined,
     refetchInterval: 30_000,
   });
+  const pull = usePullRefresh(() => list.refetch());
   const leads = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
   const open = useCallback((id: string) => router.push({ pathname: '/lead/[id]', params: { id } }), []);
   return (
@@ -66,14 +68,7 @@ export function AllLeads() {
         onEndReached={() => {
           if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
         }}
-        refreshControl={
-          <RefreshControl
-            refreshing={list.isRefetching && !list.isFetchingNextPage}
-            onRefresh={() => void list.refetch()}
-            tintColor={c.action}
-            colors={[c.action]}
-          />
-        }
+        refreshControl={<RefreshControl {...pull} tintColor={c.action} colors={[c.action]} />}
         ListEmptyComponent={
           <StateView
             loading={list.isLoading}

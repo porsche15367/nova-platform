@@ -10,7 +10,7 @@ import { useColors } from '@/lib/use-theme';
 import { UrgentBanner } from '@/features/alerts/urgent-banner';
 
 /** Signing in, a cold start and a reload all open on My leads. */
-export const unstable_settings = { initialRouteName: 'leads' };
+export const unstable_settings = { initialRouteName: '(leads)' };
 /** The native tab bar (UITabBar on iOS, Material bottom navigation on Android), with the app's own icons. */
 /** A screen that throws shows its error instead of a blank screen. */
 export { ErrorScreen as ErrorBoundary } from '@/ui/error-screen';
@@ -39,7 +39,7 @@ export default function TabsLayout() {
   const needs = counts.data?.needsAction ?? 0;
   const unread = notif.data?.unread ?? 0;
   const triggers = [
-    <NativeTabs.Trigger key="leads" name="leads">
+    <NativeTabs.Trigger key="leads" name="(leads)">
       <NativeTabs.Trigger.Label>{salesman ? t('nav.myLeads') : t('nav.allLeads')}</NativeTabs.Trigger.Label>
       <NativeTabs.Trigger.Icon
         src={salesman ? require('../../../assets/tabs/users.png') : require('../../../assets/tabs/list.png')}

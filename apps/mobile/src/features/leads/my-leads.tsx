@@ -18,6 +18,7 @@ import { useSheet } from '@/ui/sheet';
 import { Text } from '@/ui/text';
 import { FiltersSheet } from './filters-sheet';
 import { LeadRow } from './lead-row';
+import { usePullRefresh } from '@/lib/use-pull-refresh';
 
 const PAGE = 50;
 const STATUS_CHIPS: StatusKey[] = [
@@ -90,6 +91,7 @@ export function MyLeads() {
     getNextPageParam: (p) => p.nextCursor ?? undefined,
     refetchInterval: 30_000,
   });
+  const pull = usePullRefresh(() => Promise.all([list.refetch(), counts.refetch()]));
 
   const block = counts.data?.[view.type];
   const typeOptions: Option<LeadType>[] = (['ALL', 'FRESH', 'COLD'] as const).map((k) => ({
@@ -203,17 +205,7 @@ export function MyLeads() {
           if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
         }}
         onEndReachedThreshold={0.5}
-        refreshControl={
-          <RefreshControl
-            refreshing={list.isRefetching && !list.isFetchingNextPage}
-            onRefresh={() => {
-              void list.refetch();
-              void counts.refetch();
-            }}
-            tintColor={c.action}
-            colors={[c.action]}
-          />
-        }
+        refreshControl={<RefreshControl {...pull} tintColor={c.action} colors={[c.action]} />}
         ListFooterComponent={
           <View style={s.footer}>
             {list.isLoading || list.error || empty ? (
