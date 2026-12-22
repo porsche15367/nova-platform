@@ -1,5 +1,5 @@
 import type { Routes } from '@angular/router';
-import { homeRedirect, needsModule, roles, signedIn, signedOut } from './core/session';
+import { homeRedirect, needsModule, ownScopeOr, roles, signedIn, signedOut } from './core/session';
 
 /** Sales pages need a company that runs brokerage on the platform. */
 const sales = needsModule('brokerage');
@@ -17,8 +17,8 @@ export const appRoutes: Routes = [
       { path: 'callbacks', canActivate: [sales, roles('SALESMAN')], loadComponent: () => import('./pages/leads').then((m) => m.CallbacksPage) },
       { path: 'my-deals', canActivate: [sales, roles('SALESMAN')], loadComponent: () => import('./pages/dashboards').then((m) => m.MyDealsPage) },
       { path: 'performance', canActivate: [sales, roles('SALESMAN')], loadComponent: () => import('./pages/dashboards').then((m) => m.PerformancePage) },
-      { path: 'team', canActivate: [sales, roles(...MANAGERS)], loadComponent: () => import('./pages/dashboards').then((m) => m.TeamPage) },
-      { path: 'unit', canActivate: [sales, roles('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER')], loadComponent: () => import('./pages/dashboards').then((m) => m.UnitPage) },
+      { path: 'team', canActivate: [sales, roles(...MANAGERS), ownScopeOr('TEAM_LEADER')], loadComponent: () => import('./pages/dashboards').then((m) => m.TeamPage) },
+      { path: 'unit', canActivate: [sales, roles('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER'), ownScopeOr('SALES_MANAGER')], loadComponent: () => import('./pages/dashboards').then((m) => m.UnitPage) },
       { path: 'insights', canActivate: [sales, roles('CEO', 'GM', 'DIRECTOR')], loadComponent: () => import('./pages/dashboards').then((m) => m.InsightsPage) },
       { path: 'group', canActivate: [roles('CEO')], loadComponent: () => import('./pages/dashboards').then((m) => m.GroupPage) },
       { path: 'intake', canActivate: [sales, roles('CEO', 'OPERATIONS', 'GM', 'ADMIN')], loadComponent: () => import('./pages/intake').then((m) => m.IntakePage) },
