@@ -101,6 +101,19 @@ export function roles(...allowed: AnyRole[]): CanActivateFn {
   };
 }
 
+/**
+ * The team and unit dashboards open the viewer's own team or unit unless a link names one (?id=).
+ * Someone above that level has none of their own, so they go one level up, where the list links down.
+ */
+export function ownScopeOr(role: 'TEAM_LEADER' | 'SALES_MANAGER'): CanActivateFn {
+  return (route) => {
+    const s = inject(Session);
+    if (route.queryParamMap.get('id') || s.has(role)) return true;
+    const up = role === 'TEAM_LEADER' && s.has('SALES_MANAGER') ? '/unit' : '/insights';
+    return inject(Router).parseUrl(up);
+  };
+}
+
 /** Route guard for pages of a module, e.g. the brokerage sales pages. */
 export function needsModule(module: string): CanActivateFn {
   return () => {
