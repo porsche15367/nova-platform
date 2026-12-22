@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { createRedis } from '../redis/redis.module';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -22,13 +23,21 @@ export class RetentionWorker implements OnApplicationBootstrap, OnApplicationShu
   }
 
   async run() {
+    const token = randomUUID();
+    let held = false;
     try {
-      const got = await this.redis.set(PRUNE_LOCK, String(Date.now()), 'PX', PRUNE_LOCK_MS, 'NX');
-      if (got !== 'OK') return;
+      held = (await this.redis.set(PRUNE_LOCK, token, 'PX', PRUNE_LOCK_MS, 'NX')) === 'OK';
+      if (!held) return;
       const n = await this.notifications.prune();
       this.log.log(`Pruned ${n} old notifications`);
     } catch (e) {
       this.log.error(`Notification cleanup failed: ${(e as Error).message}`);
+      // Let the next hourly try run instead of waiting out the day; release only our own lock.
+      if (held) {
+        await this.redis
+          .eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end", 1, PRUNE_LOCK, token)
+          .catch(() => undefined);
+      }
     }
   }
 
