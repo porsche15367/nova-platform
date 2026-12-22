@@ -1,4 +1,5 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { useEffect } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useI18n } from '@/lib/i18n';
 import { radius, space } from '@/lib/theme';
@@ -21,6 +22,10 @@ export function DateTimeField({ label, value, onChange, minimumDate }: Props) {
   const c = useColors();
   const i = useI18n();
   const scheme = useScheme();
+  // The iOS picker always shows a date and time, so the one it shows is the value: Save mustn't ask for it.
+  useEffect(() => {
+    if (Platform.OS === 'ios' && !value) onChange(nextHour());
+  }, [value, onChange]);
   if (Platform.OS === 'ios') {
     return (
       <View style={s.wrap}>
@@ -34,7 +39,7 @@ export function DateTimeField({ label, value, onChange, minimumDate }: Props) {
             minuteInterval={5}
             accentColor={c.action}
             themeVariant={scheme}
-            locale={i.locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB'}
+            locale={i.locale === 'ar' ? 'ar_EG@numbers=latn' : 'en_GB'}
             onChange={(_, d) => d && onChange(d)}
             accessibilityLabel={label}
           />

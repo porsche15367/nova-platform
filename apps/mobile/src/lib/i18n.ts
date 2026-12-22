@@ -64,8 +64,8 @@ const RELOAD_KEY = 'nova.dirReloadAt';
 /**
  * Turning right-to-left on or off needs a restart of the JS app. Two guards keep that from looping:
  * the chosen language is saved before the restart (so the next launch doesn't flip it back), and a
- * restart that happened in the last 30 seconds is never repeated (the new direction then shows on the
- * next launch instead).
+ * restart to the same direction is never repeated within 30 seconds (if it didn't take, the direction
+ * shows on the next launch instead). Switching back the other way restarts at once.
  */
 export async function applyDirection(locale: Locale): Promise<void> {
   const rtl = locale === 'ar';
@@ -78,9 +78,10 @@ export async function applyDirection(locale: Locale): Promise<void> {
   if (I18nManager.isRTL === rtl) return;
   I18nManager.forceRTL(rtl);
   try {
-    const last = Number((await storage.get(RELOAD_KEY)) ?? 0);
-    if (Date.now() - last < 30_000) return;
-    await storage.set(RELOAD_KEY, String(Date.now()));
+    const target = rtl ? 'rtl' : 'ltr';
+    const [lastTarget, lastAt] = ((await storage.get(RELOAD_KEY)) ?? '').split(':');
+    if (lastTarget === target && Date.now() - Number(lastAt) < 30_000) return;
+    await storage.set(RELOAD_KEY, `${target}:${Date.now()}`);
     await savePrefsNow();
   } catch {
     return; // Without the guard a restart could loop, so don't restart.

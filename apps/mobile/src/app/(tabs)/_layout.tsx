@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { NativeTabs } from 'expo-router/native-tabs';
+import { I18nManager } from 'react-native';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useNotifState } from '@/lib/live';
@@ -45,6 +46,8 @@ export default function TabsLayout() {
         rippleColor={c.actionSoft}
         labelVisibilityMode="labeled"
         minimizeBehavior="never"
+        // iOS takes the tab bar's direction from the phone's own language, not from forceRTL, so it's set here.
+        unstable_nativeProps={{ direction: I18nManager.isRTL ? 'rtl' : 'ltr' }}
       >
         <NativeTabs.Trigger name="leads">
           <NativeTabs.Trigger.Label>
@@ -56,7 +59,8 @@ export default function TabsLayout() {
             }
             renderingMode="template"
           />
-          <NativeTabs.Trigger.Badge hidden={!needs}>{String(needs)}</NativeTabs.Trigger.Badge>
+          {/* Rendered only above 0: expo-router ignores `hidden` on a badge that has text. */}
+          {needs > 0 ? <NativeTabs.Trigger.Badge>{String(needs)}</NativeTabs.Trigger.Badge> : null}
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="inventory">
           <NativeTabs.Trigger.Label>{t('nav.inventory')}</NativeTabs.Trigger.Label>
@@ -65,9 +69,9 @@ export default function TabsLayout() {
         <NativeTabs.Trigger name="alerts">
           <NativeTabs.Trigger.Label>{t('nav.alerts')}</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/bell.png')} renderingMode="template" />
-          <NativeTabs.Trigger.Badge hidden={!unread}>
-            {unread > 99 ? '99+' : String(unread)}
-          </NativeTabs.Trigger.Badge>
+          {unread > 0 ? (
+            <NativeTabs.Trigger.Badge>{unread > 99 ? '99+' : String(unread)}</NativeTabs.Trigger.Badge>
+          ) : null}
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="more">
           <NativeTabs.Trigger.Label>{t('mobile.more')}</NativeTabs.Trigger.Label>

@@ -99,6 +99,8 @@ function Navigation({ signedIn }: { signedIn: boolean }) {
           headerShadowVisible: false,
           contentStyle: { backgroundColor: c.ground },
           headerBackButtonDisplayMode: 'minimal',
+          // Hidden on screen, but it's what VoiceOver and the long-press menu say (otherwise "(tabs)").
+          headerBackTitle: t('common.back'),
         }}
       >
         <Stack.Protected guard={!signedIn}>

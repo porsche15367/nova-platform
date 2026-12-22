@@ -6,9 +6,10 @@ import {
   type BottomSheetBackdropProps,
   type BottomSheetFooterProps,
   type BottomSheetModal as SheetRef,
+  type BottomSheetScrollViewMethods,
 } from '@gorhom/bottom-sheet';
-import { forwardRef, useCallback, useRef, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { createContext, forwardRef, useCallback, useContext, useMemo, useRef, type ReactNode } from 'react';
+import { Dimensions, Keyboard, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '@/lib/i18n';
 import { radius, space } from '@/lib/theme';
@@ -17,6 +18,16 @@ import { Icon } from './icon';
 import { Text } from './text';
 
 export type { SheetRef };
+
+/** Lets a field inside a sheet scroll itself into view above the keyboard and the pinned footer. */
+interface SheetScroll {
+  reveal: (node: ViewInstance | null) => void;
+}
+const SheetScrollContext = createContext<SheetScroll | null>(null);
+export const useSheetScroll = () => useContext(SheetScrollContext);
+
+/** Space kept between a focused field and whatever covers it. */
+const REVEAL_GAP = 16;
 
 interface Props {
   title: string;
@@ -54,6 +65,7 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet(
     (p: BottomSheetFooterProps) => (
       <BottomSheetFooter {...p}>
         <View
+          onLayout={(e) => (footerHeight.current = e.nativeEvent.layout.height)}
           style={[
             s.footer,
             { borderTopColor: c.line, backgroundColor: c.surface, paddingBottom: insets.bottom + space.sm },
@@ -64,6 +76,33 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet(
       </BottomSheetFooter>
     ),
     [footer, c, insets.bottom],
+  );
+  const scrollRef = useRef<BottomSheetScrollViewMethods>(null);
+  const offset = useRef(0);
+  const footerHeight = useRef(0);
+  const scroll = useMemo<SheetScroll>(
+    () => ({
+      reveal: (node) => {
+        if (!node) return;
+        const measure = () =>
+          // Wait for the sheet to finish lifting above the keyboard before measuring.
+          setTimeout(() => {
+            node.measureInWindow((_x, y, _w, h) => {
+              const keyboardTop = Keyboard.metrics()?.screenY ?? Dimensions.get('window').height;
+              const limit = keyboardTop - footerHeight.current - REVEAL_GAP;
+              const overlap = y + h - limit;
+              if (overlap > 0) scrollRef.current?.scrollTo({ y: offset.current + overlap, animated: true });
+            });
+          }, 350);
+        if (Keyboard.isVisible()) return measure();
+        const sub = Keyboard.addListener('keyboardDidShow', () => {
+          sub.remove();
+          measure();
+        });
+        setTimeout(() => sub.remove(), 1500);
+      },
+    }),
+    [],
   );
   const close = () => (ref && typeof ref !== 'function' ? ref.current?.dismiss() : undefined);
   return (
@@ -83,7 +122,8 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet(
       android_keyboardInputMode="adjustPan"
       backgroundStyle={{ backgroundColor: c.surface, borderRadius: radius.panel + 6 }}
       handleIndicatorStyle={{ backgroundColor: c.lineStrong, width: 40 }}
-      accessibilityLabel={title}
+      // Not one grouped element, or screen readers can't reach the title, fields and buttons inside.
+      accessible={false}
     >
       <View style={[s.head, { borderBottomColor: c.line }]}>
         <Text variant="heading" style={s.title} accessibilityRole="header" numberOfLines={2}>
@@ -100,13 +140,15 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet(
         </Pressable>
       </View>
       <BottomSheetScrollView
+        ref={scrollRef}
+        onScroll={(e) => (offset.current = e.nativeEvent.contentOffset.y)}
         contentContainerStyle={[
           s.body,
           { paddingBottom: footer ? FOOTER + insets.bottom : insets.bottom + space.lg },
         ]}
         keyboardShouldPersistTaps="handled"
       >
-        {children}
+        <SheetScrollContext.Provider value={scroll}>{children}</SheetScrollContext.Provider>
       </BottomSheetScrollView>
     </BottomSheetModal>
   );

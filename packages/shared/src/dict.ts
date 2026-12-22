@@ -8,7 +8,7 @@ export const en = {
     seeAll: 'See all', topN: 'Top {n}',
   },
   common: {
-    save: 'Save', edit: 'Edit', delete: 'Delete', cancel: 'Cancel', loading: 'Loading…', none: 'None', search: 'Search', all: 'All', close: 'Close',
+    save: 'Save', edit: 'Edit', delete: 'Delete', cancel: 'Cancel', loading: 'Loading…', none: 'None', search: 'Search', all: 'All', close: 'Close', back: 'Back',
     reason: 'Reason', send: 'Send', today: 'Today', week: 'This week', month: 'This month', of: 'of', min: 'min',
     targetMet: 'Target met', noData: 'Nothing here yet.', error: 'Something went wrong. Try again.', open: 'Open',
     signOut: 'Sign out', company: 'Company', arabic: 'عربي', english: 'English', darkMode: 'Switch to dark mode',
@@ -276,7 +276,7 @@ export const ar: Dict = {
     seeAll: 'عرض الكل', topN: 'أعلى {n}',
   },
   common: {
-    save: 'حفظ', edit: 'تعديل', delete: 'حذف', cancel: 'إلغاء', loading: 'جارٍ التحميل…', none: 'لا يوجد', search: 'بحث', all: 'الكل', close: 'إغلاق',
+    save: 'حفظ', edit: 'تعديل', delete: 'حذف', cancel: 'إلغاء', loading: 'جارٍ التحميل…', none: 'لا يوجد', search: 'بحث', all: 'الكل', close: 'إغلاق', back: 'رجوع',
     reason: 'السبب', send: 'إرسال', today: 'اليوم', week: 'هذا الأسبوع', month: 'هذا الشهر', of: 'من', min: 'دقيقة',
     targetMet: 'تم تحقيق الهدف', noData: 'لا يوجد شيء بعد.', error: 'حدث خطأ. حاول مرة أخرى.', open: 'فتح',
     signOut: 'تسجيل الخروج', company: 'الشركة', arabic: 'عربي', english: 'English', darkMode: 'الوضع الداكن',

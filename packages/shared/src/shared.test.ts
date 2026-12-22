@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizePhone, resolveRules, sumTargets, weekStart, canSeeLeadHistory, fmtAgo, fmtRelative } from './index';
+import { normalizePhone, resolveRules, sumTargets, weekStart, canSeeLeadHistory, fmtAgo, fmtRelative, westernDigits } from './index';
 
 describe('normalizePhone', () => {
   it('treats local, international and Arabic-digit forms as one number', () => {
@@ -63,5 +63,12 @@ describe('fmtRelative', () => {
     } finally {
       Intl.RelativeTimeFormat = saved;
     }
+  });
+});
+
+describe('westernDigits', () => {
+  it('turns Arabic-Indic and Persian digits into 0-9 and leaves the rest', () => {
+    expect(westernDigits('٢٢ ديسمبر، ١١:٠٥ م')).toBe('22 ديسمبر، 11:05 م');
+    expect(westernDigits('۱۲۳ abc 45')).toBe('123 abc 45');
   });
 });

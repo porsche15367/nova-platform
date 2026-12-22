@@ -1,8 +1,9 @@
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
-import { forwardRef } from 'react';
-import { StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
+import { forwardRef, useRef } from 'react';
+import { StyleSheet, TextInput, View, type TextInputInstance, type ViewInstance, type TextInputProps } from 'react-native';
 import { radius, type as T } from '@/lib/theme';
 import { useColors } from '@/lib/use-theme';
+import { useSheetScroll } from './sheet';
 import { Text } from './text';
 
 interface Props extends TextInputProps {
@@ -15,13 +16,15 @@ interface Props extends TextInputProps {
 
 /** A labelled text box with the web's .input look. The label is what screen readers say. */
 export const Field = forwardRef<TextInputInstance, Props>(function Field(
-  { label, hint, error, inSheet, style, multiline, ...rest },
+  { label, hint, error, inSheet, style, multiline, onFocus, ...rest },
   ref,
 ) {
   const c = useColors();
+  const sheet = useSheetScroll();
+  const wrap = useRef<ViewInstance>(null);
   const Input = (inSheet ? BottomSheetTextInput : TextInput) as typeof TextInput;
   return (
-    <View style={s.wrap}>
+    <View style={s.wrap} ref={wrap}>
       <Text variant="label">{label}</Text>
       <Input
         ref={ref}
@@ -30,6 +33,10 @@ export const Field = forwardRef<TextInputInstance, Props>(function Field(
         placeholderTextColor={c.inkMuted}
         selectionColor={c.action}
         multiline={multiline}
+        onFocus={(e) => {
+          if (inSheet) sheet?.reveal(wrap.current);
+          onFocus?.(e);
+        }}
         style={[
           T.body,
           s.input,
