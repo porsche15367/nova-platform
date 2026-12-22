@@ -4,8 +4,8 @@ name: Mobile build
 #   testflight = iPhone build against staging (upload it to TestFlight), production = store build.
 # On a pull request, the label "mobile-build" starts an Android staging build of that PR,
 # and "mobile-build-ios" an iPhone testflight build.
-# Secrets: EXPO_TOKEN always. iPhone builds also need ASC_API_KEY_P8, ASC_KEY_ID and ASC_ISSUER_ID
-# (an App Store Connect team key with the Admin role), so EAS can register the app ID and make its profile.
+# Secret: EXPO_TOKEN. CI only ever runs non-interactive builds with the credentials already stored on Expo.
+# iPhone signing is set up once, by the Apple account owner, with `eas credentials -p ios` on their own machine.
 on:
   workflow_dispatch:
     inputs:
@@ -30,11 +30,6 @@ jobs:
     env:
       PLATFORM: ${{ inputs.platform || (github.event.label.name == 'mobile-build-ios' && 'ios' || 'android') }}
       PROFILE: ${{ inputs.profile || (github.event.label.name == 'mobile-build-ios' && 'testflight' || 'staging') }}
-      # Apple sign-in for iPhone builds, by API key instead of an Apple ID.
-      EXPO_APPLE_TEAM_ID: FS3PPRUW5U
-      EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
-      EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -45,51 +40,6 @@ jobs:
           eas-version: 28.5.0
           token: ${{ secrets.EXPO_TOKEN }}
       - run: pnpm install --frozen-lockfile
-      - name: App Store Connect key
-        if: env.PLATFORM != 'android'
-        env:
-          P8: ${{ secrets.ASC_API_KEY_P8 }}
-        run: |
-          # Name any missing secret (never its value).
-          missing=""
-          [ -n "$P8" ] || missing="$missing ASC_API_KEY_P8"
-          [ -n "$EXPO_ASC_KEY_ID" ] || missing="$missing ASC_KEY_ID"
-          [ -n "$EXPO_ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
-          if [ -n "$missing" ]; then echo "::error title=Missing secrets::$missing"; exit 1; fi
-          printf '%s\n' "$P8" > "$RUNNER_TEMP/asc.p8"
-          echo "EXPO_ASC_API_KEY_PATH=$RUNNER_TEMP/asc.p8" >> "$GITHUB_ENV"
-      # iPhone signing (app ID, provisioning profile, push key) can only be created in eas's interactive mode.
-      # This answers its prompts with their defaults (yes / reuse) under a terminal, signing in with the
-      # App Store Connect key above. Once the credentials exist on Expo, the plain non-interactive step below works.
-      - name: iPhone credentials
-        if: env.PLATFORM != 'android'
-        working-directory: apps/mobile
-        run: |
-          sudo apt-get install -y -qq expect >/dev/null
-          cat > "$RUNNER_TEMP/creds.exp" <<'EXP'
-          set timeout 600
-          log_file -noappend $env(RUNNER_TEMP)/creds.log
-          spawn eas credentials:configure-build --platform ios --profile $env(PROFILE)
-          set n 0
-          expect {
-            -re {\(Y/n\)|\(y/N\)|› |Select|Reuse|Generate|Would you like} {
-              incr n
-              if {$n > 30} { exit 2 }
-              after 300
-              send "\r"
-              exp_continue
-            }
-            timeout { exit 3 }
-            eof
-          }
-          catch wait r
-          exit [lindex $r 3]
-          EXP
-          if ! expect "$RUNNER_TEMP/creds.exp"; then
-            tail -n 30 "$RUNNER_TEMP/creds.log" | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e '/^\s*$/d' -e 's/^/::error title=iPhone credentials::/'
-            exit 1
-          fi
-          tail -n 15 "$RUNNER_TEMP/creds.log" | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e '/^\s*$/d' -e 's/^/::notice title=iPhone credentials::/'
       - working-directory: apps/mobile
         # On failure the last lines also become annotations, so they show on the PR's checks without opening the log.
         run: |
