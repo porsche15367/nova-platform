@@ -50,7 +50,19 @@ jobs:
         env:
           P8: ${{ secrets.ASC_API_KEY_P8 }}
         run: |
+          # Name any missing secret (never its value).
+          missing=""
+          [ -n "$P8" ] || missing="$missing ASC_API_KEY_P8"
+          [ -n "$EXPO_ASC_KEY_ID" ] || missing="$missing ASC_KEY_ID"
+          [ -n "$EXPO_ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
+          if [ -n "$missing" ]; then echo "::error title=Missing secrets::$missing"; exit 1; fi
           printf '%s\n' "$P8" > "$RUNNER_TEMP/asc.p8"
           echo "EXPO_ASC_API_KEY_PATH=$RUNNER_TEMP/asc.p8" >> "$GITHUB_ENV"
       - working-directory: apps/mobile
-        run: eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait
+        # On failure the last lines also become annotations, so they show on the PR's checks without opening the log.
+        run: |
+          set -o pipefail
+          if ! eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait 2>&1 | tee "$RUNNER_TEMP/eas.log"; then
+            tail -n 25 "$RUNNER_TEMP/eas.log" | sed -e 's/\x1b\[[0-9;]*m//g' -e '/^\s*$/d' -e 's/^/::error title=eas build::/'
+            exit 1
+          fi
