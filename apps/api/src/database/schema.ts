@@ -408,6 +408,8 @@ export const notifications = pgTable(
     // The catch-up after sign-in: this reader's unread urgent alerts.
     index('notifications_urgent_unread_idx').on(t.userId, t.createdAt).where(sql`${t.urgent} and ${t.readAt} is null`),
     index('notifications_page_idx').on(t.userId, t.companyId, t.createdAt.desc(), t.id.desc()),
+    // The nightly cleanup finds old alerts by age alone.
+    index('notifications_created_idx').on(t.createdAt),
   ],
 );
 

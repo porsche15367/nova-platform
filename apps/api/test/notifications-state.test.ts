@@ -89,3 +89,27 @@ describe('notification counts', () => {
     expect(row!.readAt).toBeNull();
   });
 });
+
+describe('notification cleanup', () => {
+  it('deletes read alerts after 90 days and any alert after 180, and keeps the rest', async () => {
+    const day = 86_400_000;
+    const now = Date.now();
+    const [fresh, oldRead, oldUnread, ancientUnread] = await send(4);
+    const set = (id: string, ageDays: number, read: boolean) =>
+      db
+        .update(notifications)
+        .set({ createdAt: new Date(now - ageDays * day), readAt: read ? new Date(now - ageDays * day) : null })
+        .where(eq(notifications.id, id));
+    await set(fresh.id, 10, true);
+    await set(oldRead.id, 100, true);
+    await set(oldUnread.id, 100, false);
+    await set(ancientUnread.id, 200, false);
+    const gone = await svc.prune(new Date(now));
+    expect(gone).toBeGreaterThanOrEqual(2);
+    const left = new Set((await db.select({ id: notifications.id }).from(notifications)).map((r) => r.id));
+    expect(left.has(fresh.id)).toBe(true);
+    expect(left.has(oldUnread.id)).toBe(true);
+    expect(left.has(oldRead.id)).toBe(false);
+    expect(left.has(ancientUnread.id)).toBe(false);
+  });
+});
