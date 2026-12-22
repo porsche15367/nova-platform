@@ -117,7 +117,12 @@
     ],
     "locales": {
       "ar": {
-        "CFBundleDisplayName": "نوفا العقارية"
+        "ios": {
+          "CFBundleDisplayName": "نوفا العقارية"
+        },
+        "android": {
+          "app_name": "نوفا العقارية"
+        }
       }
     },
     "experiments": {
