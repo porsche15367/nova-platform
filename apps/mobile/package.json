@@ -9,7 +9,8 @@
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "eas-build-post-install": "pnpm --filter @nova/shared --filter @nova/api-client build"
   },
   "dependencies": {
     "@expo-google-fonts/readex-pro": "^0.4.1",

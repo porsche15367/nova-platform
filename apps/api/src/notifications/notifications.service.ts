@@ -1,7 +1,7 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import { Emitter } from '@socket.io/redis-emitter';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import type { NotificationItem } from '@nova/shared';
+import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import type { LeadStatus, NotificationItem } from '@nova/shared';
 import { DB } from '../common/tokens';
 import { keyset, type Key } from '../common/page';
 import type { Db, DbOrTx } from '../database/db';
@@ -100,7 +100,11 @@ export class NotificationsService implements OnModuleDestroy {
   }
 
   /** Newest first, one page at a time; the counts come with every page. */
-  async list(userId: string, companyId: string, opts: { unreadOnly?: boolean; urgentOnly?: boolean; type?: string; limit?: number; cursor?: string }) {
+  async list(
+    userId: string,
+    companyId: string,
+    opts: { unreadOnly?: boolean; urgentOnly?: boolean; type?: string; limit?: number; cursor?: string; leadScope?: SQL },
+  ) {
     const ks = keyset(NOTIF_KEYS, opts, { u: userId, c: companyId, unread: opts.unreadOnly, urgent: opts.urgentOnly, type: opts.type });
     const rows = await this.db
       .select({
@@ -108,6 +112,10 @@ export class NotificationsService implements OnModuleDestroy {
         n: notifications,
         // Still urgent only while the reader works the lead; once it has moved on, it's history.
         stillWorks: sql<boolean>`coalesce(${userId}::uuid in (${leads.holderUserId}, ${leads.teamLeaderId}, ${leads.salesManagerId}), false)`,
+        // The lead's status now, only while the reader can still see the lead; otherwise the alert stays a snapshot.
+        leadStatus: opts.leadScope
+          ? sql<LeadStatus | null>`case when ${opts.leadScope} then ${leads.status} end`
+          : sql<LeadStatus | null>`null`,
       })
       .from(notifications)
       .leftJoin(leads, eq(leads.id, notifications.leadId))
@@ -123,7 +131,7 @@ export class NotificationsService implements OnModuleDestroy {
       )
       .orderBy(...ks.orderBy)
       .limit(ks.limit);
-    return { ...ks.page(rows, (r) => toItem(r.n, r.stillWorks)), ...(await this.state(userId, companyId)) };
+    return { ...ks.page(rows, (r) => ({ ...toItem(r.n, r.stillWorks), leadStatus: r.leadStatus })), ...(await this.state(userId, companyId)) };
   }
 
   /**

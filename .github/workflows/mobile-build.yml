@@ -1,0 +1,31 @@
+name: Mobile build
+# Starts an EAS cloud build of apps/mobile. Run it from the Actions tab: pick the platform and the profile
+# (development = dev client for testers, staging = a normal internal build, production = store build).
+# Needs the EXPO_TOKEN repository secret (an access token from the Expo account that owns the project).
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        options: [android, ios, all]
+        default: android
+      profile:
+        type: choice
+        options: [development, staging, production]
+        default: development
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: pnpm install --frozen-lockfile
+      - working-directory: apps/mobile
+        run: eas build --platform ${{ inputs.platform }} --profile ${{ inputs.profile }} --non-interactive --no-wait

@@ -2,6 +2,7 @@
   "expo": {
     "name": "Nova Properties",
     "slug": "nova-properties",
+    "owner": "jimmy69",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -16,7 +17,10 @@
       "infoPlist": {
         "NSCameraUsageDescription": "Take photos of the developer contract pages for a deal.",
         "NSPhotoLibraryUsageDescription": "Pick photos of the developer contract pages for a deal.",
-        "LSApplicationQueriesSchemes": ["whatsapp", "tel"]
+        "LSApplicationQueriesSchemes": [
+          "whatsapp",
+          "tel"
+        ]
       }
     },
     "android": {
@@ -27,7 +31,9 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "softwareKeyboardLayoutMode": "resize",
-      "permissions": ["android.permission.CAMERA"]
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
     },
     "web": {
       "output": "single",
@@ -117,6 +123,17 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/a9f688d6-6c9e-4f7e-9694-f1da209d4af7"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "a9f688d6-6c9e-4f7e-9694-f1da209d4af7"
+      }
     }
   }
 }

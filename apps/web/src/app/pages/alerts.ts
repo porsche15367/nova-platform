@@ -10,7 +10,7 @@ import { Icon } from '../ui/icons';
 import { BidiText } from '../ui/ltr';
 import { notificationLook } from '../ui/notifications-menu';
 import { Session } from '../core/session';
-import { MoveLeadDialog, movable } from '../ui/move-lead-dialog';
+import { LeadMoveAccess, MoveLeadDialog, movable } from '../ui/move-lead-dialog';
 import { Empty, PageHeader } from '../ui/ui';
 
 const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALLBACK_DUE', 'DEAL_CREATED'] as const;
@@ -76,8 +76,8 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
                     <a [routerLink]="link" (click)="markRead(n)" class="text-[13px] font-semibold text-action">
                       {{ canMove() ? i.t('common.seeHistory') : i.t('common.open') }}
                     </a>
-                    @if (canMove() && movable(n)) {
-                      <button type="button" class="btn btn-move" (click)="toggle(n)">{{ i.t('common.moveLead') }}</button>
+                    @if (canMove() && movable(n) && access.action(n.leadStatus); as act) {
+                      <button type="button" class="btn btn-move" (click)="toggle(n, act)">{{ act === 'recycle' ? i.t('common.recycle') : i.t('common.moveLead') }}</button>
                     }
                   </div>
                 }
@@ -100,6 +100,7 @@ export class AlertsPage implements OnInit {
   protected readonly filter = signal<(typeof FILTERS)[number]>('ALL');
   private readonly mover = inject(MoveLeadDialog);
   protected readonly movable = movable;
+  protected readonly access = inject(LeadMoveAccess);
   protected readonly store = inject(NotificationsStore);
   protected readonly unreadOnly = signal(false);
   /** The type chips and "unread only" filter on the server, so every page matches them. */
@@ -129,9 +130,9 @@ export class AlertsPage implements OnInit {
     await this.q.reload();
   }
   /** Move straight from the alert; it turns read, and the page stays. */
-  toggle(n: NotificationItem) {
+  toggle(n: NotificationItem, mode: 'move' | 'recycle' = 'move') {
     if (!n.leadId) return;
     void this.markRead(n);
-    void this.mover.open(n.leadId);
+    void this.mover.open(n.leadId, mode);
   }
 }
