@@ -7,7 +7,7 @@ import { fmtMoney, fmtNumber, I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { BarList, LeadText, ResponseClock } from './lead-bits';
 import { MoveLead } from './move-lead';
-import { MoveLeadDialog } from './move-lead-dialog';
+import { LeadMoveAccess, MoveLeadDialog } from './move-lead-dialog';
 import { Empty, PageHeader, PanelTitle, Progress, Stat } from './ui';
 
 type Scope = 'TEAM' | 'SALES_UNIT' | 'COMPANY';
@@ -137,7 +137,12 @@ export class ToAssign {
                       <span class="block text-xs text-ink-muted">{{ joinNames(l.team?.name, l.salesManager?.name) }}</span>
                     </td>
                     <td><nv-clock [deadline]="l.clockDeadline" [assignedAt]="l.assignedAt" /></td>
-                    <td><button type="button" class="btn btn-move" [attr.aria-label]="i.t('common.moveLead') + ': ' + l.client.name" (click)="mover.open(l)">{{ i.t('common.moveLead') }}</button></td>
+                    <td>
+                      @if (access.rowAction(l); as act) {
+                        @let verb = act === 'recycle' ? i.t('common.recycle') : act === 'assign' ? i.t('common.send') : i.t('common.moveLead');
+                        <button type="button" class="btn btn-move whitespace-nowrap" [attr.aria-label]="verb + ': ' + l.client.name" (click)="mover.open(l, act)">{{ verb }}</button>
+                      }
+                    </td>
                   </tr>
                 }
               </tbody>
@@ -242,6 +247,7 @@ export class DashboardView {
   protected readonly txt = inject(LeadText);
   private readonly s = inject(Session);
   protected readonly mover = inject(MoveLeadDialog);
+  protected readonly access = inject(LeadMoveAccess);
   readonly scope = input.required<Scope>();
   readonly id = input<string | undefined>();
   readonly title = input.required<string>();

@@ -39,6 +39,15 @@ export class LeadMoveAccess {
     }
     return this.canRecycle() ? 'recycle' : null;
   }
+  /**
+   * The button on a lead row for a manager: Send for a lead still waiting with Operations (only company-wide
+   * roles can route it from there), otherwise Move or Recycle as above. Null means no button.
+   */
+  rowAction(l: Pick<LeadSummary, 'stage' | 'status' | 'holder'>): MoveMode | null {
+    if (!l.holder) return null;
+    if (l.stage === 'OPERATIONS') return this.s.has('CEO', 'GM', 'DIRECTOR') ? 'assign' : null;
+    return this.action(l.status);
+  }
 }
 
 interface Ctx {
@@ -84,7 +93,7 @@ interface Ctx {
               <div class="text-ink-muted">{{ txt.want(l) }}@if (l.budgetMin || l.budgetMax) { · <span class="tabular"><nv-bidi [text]="txt.budget(l)" /></span>}</div>
               <div class="mt-1 text-ink-muted">
                 @if (l.holder) {
-                  {{ i.t('moveDlg.with') }} <bdi>{{ l.holder.name }}</bdi>@if (l.team) {{{ sep }}<bdi>{{ l.team.name }}</bdi>}
+                  {{ i.t('moveDlg.with') }} @if (l.stage === 'OPERATIONS') {{{ i.t('stages.OPERATIONS') }}{{ ' · ' }}}<bdi>{{ l.holder.name }}</bdi>@if (l.team) {{{ sep }}<bdi>{{ l.team.name }}</bdi>}
                 } @else {
                   {{ i.t('moveDlg.noHolder') }}
                 }
@@ -116,7 +125,7 @@ interface Ctx {
       @if (!blocked()) {
       <!-- Move to: least loaded first; the current holder and anyone turned off never show. -->
       <div class="flex flex-col gap-2">
-        <span id="nv-move-to" class="text-sm font-semibold">{{ mode() === 'recycle' ? i.t('moveDlg.recycleTo') : i.t('history.moveTo') }}</span>
+        <span id="nv-move-to" class="text-sm font-semibold">{{ mode() === 'recycle' ? i.t('moveDlg.recycleTo') : mode() === 'assign' ? i.t('moveDlg.sendTo') : i.t('history.moveTo') }}</span>
         @if (targets() && targets()!.length > 6) {
           <label class="relative block">
             <span class="sr-only">{{ i.t('moveDlg.search') }}</span>
@@ -150,7 +159,7 @@ interface Ctx {
                 </span>
                 <span class="min-w-0 flex-1">
                   <span class="block truncate font-medium">{{ t.name }}</span>
-                  <span class="block truncate text-xs text-ink-muted">{{ t.teamName ?? i.t('roles.' + t.role) }}</span>
+                  <span class="block truncate text-xs text-ink-muted">{{ i.t('roles.' + t.role) }}@if (t.teamName) {{{ ' · ' }}<bdi>{{ t.teamName }}</bdi>}</span>
                 </span>
                 <span class="shrink-0 text-xs text-ink-muted tabular">{{ i.t('moveDlg.open', { n: t.openFresh }) }}</span>
               </button>
@@ -276,7 +285,10 @@ export class MoveLeadDialogView {
     try {
       const list = await api.leads.targets(this.c.leadId);
       const holderId = this.lead()?.holder?.id;
-      this.targets.set(list.filter((x) => x.id !== holderId && (this.mode() !== 'recycle' || x.role === 'SALESMAN')));
+      const rank = (r: string) => (r === 'SALES_MANAGER' ? 0 : r === 'TEAM_LEADER' ? 1 : 2);
+      const kept = list.filter((x) => x.id !== holderId && (this.mode() !== 'recycle' || x.role === 'SALESMAN'));
+      // Sending from the queue goes down the chain, so the next level comes first; the server's order (least loaded) holds within it.
+      this.targets.set(this.mode() === 'assign' ? [...kept].sort((x, y) => rank(x.role) - rank(y.role)) : kept);
       if (this.to() && !this.targets()!.some((t) => t.id === this.to())) this.to.set('');
     } catch (e) {
       this.targets.set([]);
