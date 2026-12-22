@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { NativeTabs } from 'expo-router/native-tabs';
-import { I18nManager } from 'react-native';
+import { I18nManager, Platform } from 'react-native';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useNotifState } from '@/lib/live';
@@ -14,6 +14,14 @@ export const unstable_settings = { initialRouteName: 'leads' };
 /** The native tab bar (UITabBar on iOS, Material bottom navigation on Android), with the app's own icons. */
 /** A screen that throws shows its error instead of a blank screen. */
 export { ErrorScreen as ErrorBoundary } from '@/ui/error-screen';
+
+/**
+ * UIKit lays the iOS tab bar out in the phone's own language, not by forceRTL, so in Arabic on iOS the tabs are
+ * listed in reverse to start from the right. (react-native-screens' `direction` prop does this natively, but it
+ * overrides the layout direction of every view inside, which broke the search bar and is the likely cause of a
+ * blank screen after sign-in in testing.) Android follows forceRTL itself.
+ */
+const IOS_RTL = Platform.OS === 'ios' && I18nManager.isRTL;
 
 export default function TabsLayout() {
   useServerPrefs();
@@ -30,6 +38,32 @@ export default function TabsLayout() {
   const notif = useNotifState();
   const needs = counts.data?.needsAction ?? 0;
   const unread = notif.data?.unread ?? 0;
+  const triggers = [
+    <NativeTabs.Trigger key="leads" name="leads">
+      <NativeTabs.Trigger.Label>{salesman ? t('nav.myLeads') : t('nav.allLeads')}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger.Icon
+        src={salesman ? require('../../../assets/tabs/users.png') : require('../../../assets/tabs/list.png')}
+        renderingMode="template"
+      />
+      {/* Rendered only above 0: expo-router ignores `hidden` on a badge that has text. */}
+      {needs > 0 ? <NativeTabs.Trigger.Badge>{String(needs)}</NativeTabs.Trigger.Badge> : null}
+    </NativeTabs.Trigger>,
+    <NativeTabs.Trigger key="inventory" name="inventory">
+      <NativeTabs.Trigger.Label>{t('nav.inventory')}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/home.png')} renderingMode="template" />
+    </NativeTabs.Trigger>,
+    <NativeTabs.Trigger key="alerts" name="alerts">
+      <NativeTabs.Trigger.Label>{t('nav.alerts')}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/bell.png')} renderingMode="template" />
+      {unread > 0 ? (
+        <NativeTabs.Trigger.Badge>{unread > 99 ? '99+' : String(unread)}</NativeTabs.Trigger.Badge>
+      ) : null}
+    </NativeTabs.Trigger>,
+    <NativeTabs.Trigger key="more" name="more">
+      <NativeTabs.Trigger.Label>{t('mobile.more')}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/menu.png')} renderingMode="template" />
+    </NativeTabs.Trigger>,
+  ];
   return (
     <>
       <NativeTabs
@@ -46,37 +80,8 @@ export default function TabsLayout() {
         rippleColor={c.actionSoft}
         labelVisibilityMode="labeled"
         minimizeBehavior="never"
-        // iOS takes the tab bar's direction from the phone's own language, not from forceRTL, so it's set here.
-        unstable_nativeProps={{ direction: I18nManager.isRTL ? 'rtl' : 'ltr' }}
       >
-        <NativeTabs.Trigger name="leads">
-          <NativeTabs.Trigger.Label>
-            {salesman ? t('nav.myLeads') : t('nav.allLeads')}
-          </NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon
-            src={
-              salesman ? require('../../../assets/tabs/users.png') : require('../../../assets/tabs/list.png')
-            }
-            renderingMode="template"
-          />
-          {/* Rendered only above 0: expo-router ignores `hidden` on a badge that has text. */}
-          {needs > 0 ? <NativeTabs.Trigger.Badge>{String(needs)}</NativeTabs.Trigger.Badge> : null}
-        </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="inventory">
-          <NativeTabs.Trigger.Label>{t('nav.inventory')}</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/home.png')} renderingMode="template" />
-        </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="alerts">
-          <NativeTabs.Trigger.Label>{t('nav.alerts')}</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/bell.png')} renderingMode="template" />
-          {unread > 0 ? (
-            <NativeTabs.Trigger.Badge>{unread > 99 ? '99+' : String(unread)}</NativeTabs.Trigger.Badge>
-          ) : null}
-        </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="more">
-          <NativeTabs.Trigger.Label>{t('mobile.more')}</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/menu.png')} renderingMode="template" />
-        </NativeTabs.Trigger>
+        {IOS_RTL ? [...triggers].reverse() : triggers}
       </NativeTabs>
       <UrgentBanner />
     </>
