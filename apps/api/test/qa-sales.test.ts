@@ -300,6 +300,23 @@ describe('2. Lifecycle and routing', () => {
     }
   });
 
+  it('LC-13 a notification shows the lead status only while the reader can still see the lead', async () => {
+    const id = await newLead();
+    await routeDown(id);
+    await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'NOT_INTERESTED' }).expect(201);
+    const statusFor = async (who: string) => {
+      const r = await (await as(who)).get('/api/notifications?limit=100').expect(200);
+      const mine = (r.body.items as Array<{ leadId: string; leadStatus?: string | null }>).filter((n) => n.leadId === id);
+      expect(mine.length, who).toBeGreaterThan(0);
+      return [...new Set(mine.map((n) => n.leadStatus ?? null))];
+    };
+    expect(await statusFor('youssef')).toEqual(['NOT_INTERESTED']);
+    await (await as('mahmoud')).post(`/api/leads/${id}/recycle`).send({ toUserId: U('mona') }).expect(201);
+    // Youssef no longer holds it, so his old alert keeps its words but not the live status.
+    expect(await statusFor('youssef')).toEqual([null]);
+    expect(await statusFor('mahmoud')).toEqual(['NEW']);
+  });
+
   it('LC-12b someone who cannot move the lead at all gets 403, not USE_RECYCLE', async () => {
     const id = await newLead();
     await routeDown(id);

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, Injectable, signal, viewChild } from '@angular/core';
 import { BrnDialogDescription, BrnDialogService, BrnDialogTitle, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { RECYCLABLE_STATUSES, type AssignableTarget, type LeadSummary } from '@nova/shared';
+import { RECYCLABLE_STATUSES, type AssignableTarget, type CompanyRules, type LeadStatus, type LeadSummary } from '@nova/shared';
+import { Session } from '../core/session';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '@nova/api-client';
 import { api, errorMessage, QueryRegistry } from '../core/api';
@@ -9,11 +10,36 @@ import { Flash } from './flash';
 import { Icon } from './icons';
 import { LeadText, ResponseClock } from './lead-bits';
 import { BidiText } from './ltr';
+import { OutcomeBadge } from './ui';
 
 export type MoveMode = 'move' | 'recycle' | 'assign';
 /** Alerts a manager can act on by moving the lead. */
 export const movable = (n: { type: string; leadId: string | null }) => !!n.leadId && (n.type === 'CLOCK_EXPIRED' || n.type === 'AUTO_SWITCH_FAILED');
 const REASONS = ['noAction', 'absent', 'clientAsked', 'rebalance'] as const;
+const RECYCLE_REASONS = ['fresh', 'ready', 'number'] as const;
+
+/**
+ * What a manager can do with a lead from a notification row: Move, Recycle (Not interested or Not reachable,
+ * when the company's rules let their role recycle), or nothing. A status the row doesn't know yet means Move;
+ * the popup still turns into Recycle once it loads the lead.
+ */
+@Injectable({ providedIn: 'root' })
+export class LeadMoveAccess {
+  private readonly s = inject(Session);
+  private readonly rules = signal<CompanyRules | null>(null);
+  private asked = false;
+  readonly canRecycle = computed(() => this.s.has('CEO', ...(this.rules()?.recycleRoles ?? [])));
+  /** Whether canRecycle is final: the rules have arrived, or the CEO, who can always recycle. */
+  readonly known = computed(() => this.rules() !== null || this.s.has('CEO'));
+  action(status: LeadStatus | null | undefined): 'move' | 'recycle' | null {
+    if (!status || !RECYCLABLE_STATUSES.includes(status)) return 'move';
+    if (!this.asked) {
+      this.asked = true;
+      api.settings.rules().then((r) => this.rules.set(r), () => undefined);
+    }
+    return this.canRecycle() ? 'recycle' : null;
+  }
+}
 
 interface Ctx {
   leadId: string;
@@ -29,7 +55,7 @@ interface Ctx {
 @Component({
   selector: 'nv-move-lead-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BidiText, BrnDialogTitle, BrnDialogDescription, Icon, ResponseClock],
+  imports: [BidiText, BrnDialogTitle, BrnDialogDescription, Icon, OutcomeBadge, ResponseClock],
   host: {
     class:
       'nv-dialog flex max-h-[calc(100dvh-2rem)] w-[min(520px,calc(100vw-2rem))] flex-col rounded-[16px] border border-line bg-surface shadow-xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[92dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-[18px] max-sm:border-x-0 max-sm:border-b-0',
@@ -64,7 +90,10 @@ interface Ctx {
                 }
               </div>
             </div>
-            @if (l.clockDeadline) {
+            @if (closedLead()) {
+              <!-- A closed lead's clock is not the point here: say what it is instead of "Overdue". -->
+              <nv-outcome class="shrink-0" [status]="l.status" />
+            } @else if (l.clockDeadline) {
               <nv-clock [deadline]="l.clockDeadline" [assignedAt]="l.assignedAt" [bar]="false" />
             } @else {
               <span class="chip shrink-0 bg-surface">{{ i.t('actions.' + l.status) }}</span>
@@ -78,13 +107,16 @@ interface Ctx {
         }
       </section>
 
-      @if (switched()) {
-        <p role="status" class="m-0 rounded-[10px] bg-clock-soft px-3 py-2 text-sm text-clock-ink">{{ i.t('moveDlg.useRecycle') }}</p>
+      @if (blocked()) {
+        <p role="status" class="m-0 rounded-[10px] bg-clock-soft px-3 py-2 text-sm text-clock-ink">{{ i.t('moveDlg.cannotRecycle', { status: i.t('actions.' + lead()!.status) }) }}</p>
+      } @else if (switched()) {
+        <p role="status" class="m-0 rounded-[10px] bg-clock-soft px-3 py-2 text-sm text-clock-ink">{{ i.t('moveDlg.useRecycle', { status: i.t('actions.' + lead()!.status) }) }}</p>
       }
 
+      @if (!blocked()) {
       <!-- Move to: least loaded first; the current holder and anyone turned off never show. -->
       <div class="flex flex-col gap-2">
-        <span id="nv-move-to" class="text-sm font-semibold">{{ i.t('history.moveTo') }}</span>
+        <span id="nv-move-to" class="text-sm font-semibold">{{ mode() === 'recycle' ? i.t('moveDlg.recycleTo') : i.t('history.moveTo') }}</span>
         @if (targets() && targets()!.length > 6) {
           <label class="relative block">
             <span class="sr-only">{{ i.t('moveDlg.search') }}</span>
@@ -133,9 +165,9 @@ interface Ctx {
             {{ i.t('common.reason') }}@if (mode() === 'recycle') { <span class="font-normal text-ink-muted"> ({{ i.t('moveDlg.optional') }})</span> }
           </label>
           <div class="flex flex-wrap gap-2">
-            @for (r of reasons; track r) {
+            @for (r of reasonKeys(); track r) {
               <button type="button" class="h-9 shrink-0 cursor-pointer rounded-full border border-line-strong bg-surface px-3 text-[13px] font-medium text-ink hover:bg-sunken" (click)="pickReason(r)">
-                {{ i.t('moveDlg.reasons.' + r) }}
+                {{ i.t(r) }}
               </button>
             }
           </div>
@@ -151,6 +183,7 @@ interface Ctx {
           ></textarea>
         </div>
       }
+      }
 
       @if (error(); as e) {
         <p role="alert" class="m-0 rounded-[10px] bg-urgent-soft px-3 py-2 text-sm text-urgent">{{ e }}</p>
@@ -161,10 +194,12 @@ interface Ctx {
       <p class="m-0 rounded-[10px] bg-action-soft px-3 py-2 text-sm text-ink" [class.hidden]="!what()" aria-live="polite">{{ what() ?? '' }}</p>
       <div class="flex justify-end gap-2">
       <button type="button" class="btn btn-secondary" (click)="c.close()">{{ i.t('common.cancel') }}</button>
+      @if (!blocked()) {
       <button type="button" class="btn" [class]="mode() === 'assign' ? 'btn-primary' : 'btn-move-solid'" [disabled]="!ready() || busy()" [attr.aria-busy]="busy()" (click)="save()">
         @if (busy()) { <span aria-hidden="true" class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"></span> }
         {{ i.t('moveDlg.go.' + mode()) }}
       </button>
+      }
       </div>
     </footer>
   `,
@@ -176,7 +211,10 @@ export class MoveLeadDialogView {
   private readonly registry = inject(QueryRegistry);
   private readonly flash = inject(Flash);
   private readonly listEl = viewChild<ElementRef<HTMLElement>>('list');
-  protected readonly reasons = REASONS;
+  /** Quick-pick reasons, as dictionary keys: recycling has its own. */
+  protected readonly reasonKeys = computed(() =>
+    this.mode() === 'recycle' ? RECYCLE_REASONS.map((r) => `moveDlg.recycleReasons.${r}`) : REASONS.map((r) => `moveDlg.reasons.${r}`),
+  );
   protected readonly sep = this.txt.sep;
 
   protected readonly lead = signal<LeadSummary | null>(this.c.lead);
@@ -190,6 +228,13 @@ export class MoveLeadDialogView {
     return this.c.mode === 'move' && l && RECYCLABLE_STATUSES.includes(l.status) ? 'recycle' : this.c.mode;
   });
   protected readonly switched = computed(() => this.c.mode !== this.mode());
+  private readonly access = inject(LeadMoveAccess);
+  /** Recycle is the only way on, and this person's role can't recycle under the company's rules. */
+  protected readonly blocked = computed(() => this.mode() === 'recycle' && this.access.known() && this.access.action(this.lead()?.status ?? 'NOT_INTERESTED') === null);
+  protected readonly closedLead = computed(() => {
+    const l = this.lead();
+    return !!l && RECYCLABLE_STATUSES.includes(l.status);
+  });
   private readonly minutes = signal<number | null>(null);
   protected readonly q = signal('');
   protected readonly to = signal('');
@@ -240,8 +285,8 @@ export class MoveLeadDialogView {
   }
 
   /** A quick pick fills an empty box, or is added to what the manager already typed. */
-  protected pickReason(r: (typeof REASONS)[number]) {
-    const chip = this.i.t('moveDlg.reasons.' + r);
+  protected pickReason(key: string) {
+    const chip = this.i.t(key);
     const cur = this.reason().trim();
     if (cur.includes(chip)) return;
     this.reason.set(cur ? `${cur}${this.txt.sep}${chip}` : chip);

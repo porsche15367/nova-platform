@@ -8,7 +8,7 @@ import { NotificationsStore } from '../core/notifications';
 import { Session } from '../core/session';
 import { Icon, type IconName } from './icons';
 import { BidiText } from './ltr';
-import { MoveLeadDialog, movable } from './move-lead-dialog';
+import { LeadMoveAccess, MoveLeadDialog, movable } from './move-lead-dialog';
 
 type Look = { icon: IconName; tint: string };
 const LOOK: Record<NotificationItem['type'], Look> = {
@@ -93,7 +93,8 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | nu
                 @for (n of list; track n.id) {
                   @let text = words(n);
                   @let look = lookOf(n);
-                  @let canMove = manager() && movable(n);
+                  @let act = manager() && movable(n) ? access.action(n.leadStatus) : null;
+                  @let canMove = !!act;
                   <li class="border-b border-line last:border-b-0" [class]="n.readAt ? '' : 'bg-action-soft/45'">
                     <button
                       type="button"
@@ -119,7 +120,8 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | nu
                     </button>
                     @if (canMove) {
                       <div class="ps-16 pe-4 pb-3">
-                        <button type="button" class="btn btn-move h-9 px-3 text-[13px]" [attr.aria-label]="i.t('common.moveLead') + ': ' + text.title" (click)="move(n)">{{ i.t('common.moveLead') }}</button>
+                        @let verb = act === 'recycle' ? i.t('common.recycle') : i.t('common.moveLead');
+                        <button type="button" class="btn btn-move h-9 px-3 text-[13px]" [attr.aria-label]="verb + ': ' + text.title" (click)="move(n, act!)">{{ verb }}</button>
                       </div>
                     }
                   </li>
@@ -160,6 +162,7 @@ export class NotificationsMenu {
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
   private readonly mover = inject(MoveLeadDialog);
   protected readonly movable = movable;
+  protected readonly access = inject(LeadMoveAccess);
   protected readonly manager = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
   protected readonly open = signal(false);
   protected readonly items = computed(() => this.store.latest());
@@ -212,11 +215,11 @@ export class NotificationsMenu {
   }
 
   /** Move straight from the bell: the panel closes, the popup opens, and the alert turns read. */
-  protected move(n: NotificationItem) {
+  protected move(n: NotificationItem, mode: 'move' | 'recycle' = 'move') {
     if (!n.readAt) void this.store.markRead([n.id]);
     this.close(false);
     // The row is gone with the panel, so focus comes back to the bell.
-    void this.mover.open(n.leadId!).then(() => this.bell().nativeElement.focus());
+    void this.mover.open(n.leadId!, mode).then(() => this.bell().nativeElement.focus());
   }
 
   protected seeAll() {
