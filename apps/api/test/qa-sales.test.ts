@@ -227,6 +227,16 @@ describe('2. Lifecycle and routing', () => {
     expect((await assign('ops', id, 'youssef')).status).toBe(403);
   });
 
+  it('LC-03b the GM sends a lead waiting with Operations to a sales manager without a reason; others still need one', async () => {
+    const id = await newLead();
+    const r = await (await as('gm')).post(`/api/leads/${id}/assign`).send({ toUserId: U('omar') });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(await lead(id)).toMatchObject({ holderUserId: U('omar'), stage: 'SALES_MANAGER' });
+    // Once it has left the queue, a move by someone who doesn't hold it still needs a reason.
+    const again = await (await as('gm')).post(`/api/leads/${id}/assign`).send({ toUserId: U('mahmoud') });
+    expect(again.status).toBe(400);
+  });
+
   it('LC-04 a sales manager cannot skip the team leader and hand a lead straight to a salesman', async () => {
     const id = await newLead();
     await assign('ops', id, 'omar');

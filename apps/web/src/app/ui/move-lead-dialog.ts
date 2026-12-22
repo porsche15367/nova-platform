@@ -39,6 +39,15 @@ export class LeadMoveAccess {
     }
     return this.canRecycle() ? 'recycle' : null;
   }
+  /**
+   * The button on a lead row for a manager: Send for a lead still waiting with Operations (only company-wide
+   * roles can route it from there), otherwise Move or Recycle as above. Null means no button.
+   */
+  rowAction(l: Pick<LeadSummary, 'stage' | 'status' | 'holder'>): MoveMode | null {
+    if (!l.holder) return null;
+    if (l.stage === 'OPERATIONS') return this.s.has('CEO', 'GM', 'DIRECTOR') ? 'assign' : null;
+    return this.action(l.status);
+  }
 }
 
 interface Ctx {
