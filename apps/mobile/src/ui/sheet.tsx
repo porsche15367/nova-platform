@@ -26,6 +26,11 @@ interface Props {
   onDismiss?: () => void;
   /** Fixed heights like ['60%', '92%']; leave out to size to the content. */
   snapPoints?: Array<string | number>;
+  /**
+   * How it opens over another sheet. 'push' keeps the sheet underneath open and untouched, which a sheet opened
+   * from inside another one needs: the default 'switch' minimizes the one underneath, and with it this sheet's parent.
+   */
+  stack?: 'push' | 'switch' | 'replace';
 }
 
 /**
@@ -33,7 +38,7 @@ interface Props {
  * with its close button inside the sheet, swipe down to close, and the keyboard pushing the content up.
  */
 export const Sheet = forwardRef<SheetRef, Props>(function Sheet(
-  { title, children, footer, onDismiss, snapPoints },
+  { title, children, footer, onDismiss, snapPoints, stack = 'switch' },
   ref,
 ) {
   const c = useColors();
@@ -69,6 +74,7 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet(
       topInset={insets.top + 8}
       backdropComponent={backdrop}
       onDismiss={onDismiss}
+      stackBehavior={stack}
       footerComponent={footer ? renderFooter : undefined}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"

@@ -2,12 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { NOTIF_STATE_KEY } from '@/lib/live';
+import { useNotifState } from '@/lib/live';
 import { isSalesman, rolesOf, useMe, useServerPrefs } from '@/lib/me';
 import { headerFont } from '@/lib/theme';
 import { useColors } from '@/lib/use-theme';
 import { UrgentBanner } from '@/features/alerts/urgent-banner';
 
+/** Signing in, a cold start and a reload all open on My leads. */
+export const unstable_settings = { initialRouteName: 'leads' };
 /** The native tab bar (UITabBar on iOS, Material bottom navigation on Android), with the app's own icons. */
 export default function TabsLayout() {
   useServerPrefs();
@@ -21,13 +23,7 @@ export default function TabsLayout() {
     enabled: salesman,
     refetchInterval: 60_000,
   });
-  const notif = useQuery({
-    queryKey: NOTIF_STATE_KEY,
-    queryFn: async () => {
-      const r = await api.notifications.list({ limit: 1 });
-      return { unread: r.unread, unseen: r.unseen };
-    },
-  });
+  const notif = useNotifState();
   const needs = counts.data?.needsAction ?? 0;
   const unread = notif.data?.unread ?? 0;
   return (

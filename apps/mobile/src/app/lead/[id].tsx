@@ -82,9 +82,8 @@ export default function LeadScreen() {
           </View>
           <View style={{ alignItems: 'flex-end', gap: 6 }}>
             <StatusBadge status={l.status} />
-            {l.status === 'NEW' ? (
-              <ResponseClock deadline={l.clockDeadline} assignedAt={l.assignedAt} />
-            ) : null}
+            {/* Any lead on the clock shows it: a moved lead keeps its status and gets a fresh clock. */}
+            {l.clockDeadline ? <ResponseClock deadline={l.clockDeadline} assignedAt={l.assignedAt} /> : null}
           </View>
         </View>
         {l.callbackAt && l.status === 'CALL_BACK' ? (

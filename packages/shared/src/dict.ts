@@ -259,7 +259,7 @@ export const en = {
     work: 'My work', appearance: 'Language and look', language: 'Language', theme: 'Theme',
     themeSystem: 'Phone setting', themeLight: 'Light', themeDark: 'Dark',
     signOutTitle: 'Sign out of Nova Properties?', signOutBody: 'You stop getting alerts on this phone until you sign in again.',
-    role: 'Role', reportsTo: 'Reports to', assignedToYou: 'Assigned to you', markAllRead: 'Mark all read',
+    role: 'Role', reportsTo: 'Reports to', assignedToYou: 'Assigned to you', markAllRead: 'Mark all read', oneRoom: '1 room',
   },
 };
 
@@ -526,6 +526,6 @@ export const ar: Dict = {
     work: 'عملي', appearance: 'اللغة والمظهر', language: 'اللغة', theme: 'المظهر',
     themeSystem: 'إعداد الهاتف', themeLight: 'فاتح', themeDark: 'داكن',
     signOutTitle: 'تسجيل الخروج من نوفا العقارية؟', signOutBody: 'لن تصلك التنبيهات على هذا الهاتف حتى تسجّل الدخول مرة أخرى.',
-    role: 'الدور', reportsTo: 'يتبع', assignedToYou: 'وصلك في', markAllRead: 'قراءة الكل',
+    role: 'الدور', reportsTo: 'يتبع', assignedToYou: 'وصلك في', markAllRead: 'قراءة الكل', oneRoom: 'غرفة واحدة',
   },
 };

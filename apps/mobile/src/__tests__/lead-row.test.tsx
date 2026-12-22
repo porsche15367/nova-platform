@@ -42,8 +42,16 @@ describe('LeadRow', () => {
   });
 
   it('shows the outcome instead of the clock once an action is recorded', async () => {
-    await render(<LeadRow lead={{ ...lead, status: 'INTERESTED' }} onOpen={jest.fn()} />);
+    await render(
+      <LeadRow lead={{ ...lead, status: 'INTERESTED', clockDeadline: null }} onOpen={jest.fn()} />,
+    );
     expect(screen.getByText('Interested')).toBeTruthy();
     expect(screen.queryByText(/left$/)).toBeNull();
+  });
+
+  it('shows the fresh clock and the kept status on a moved lead', async () => {
+    await render(<LeadRow lead={{ ...lead, status: 'INTERESTED' }} onOpen={jest.fn()} />);
+    expect(screen.getByText('Interested')).toBeTruthy();
+    expect(screen.getByText(/left$/)).toBeTruthy();
   });
 });

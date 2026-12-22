@@ -1,12 +1,12 @@
 import type { NotificationItem } from '@nova/shared';
 import { FlashList } from '@shopify/flash-list';
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { api, errorText } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { NOTIF_STATE_KEY } from '@/lib/live';
+import { NOTIF_STATE_KEY, useNotifState } from '@/lib/live';
 import { useMe } from '@/lib/me';
 import { queryClient } from '@/lib/query';
 import { space } from '@/lib/theme';
@@ -45,8 +45,8 @@ export default function Alerts() {
       void queryClient.invalidateQueries({ queryKey: ['notifications', 'list'] });
     },
   });
-  // The count the tab badge shows: read from the cache, never fetched here.
-  const state = useQuery<{ unread: number; unseen: number }>({ queryKey: NOTIF_STATE_KEY, enabled: false });
+  // The same count as the tab badge.
+  const state = useNotifState();
   const anyUnread = (state.data?.unread ?? 0) > 0;
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
   const open = useCallback((n: NotificationItem) => {

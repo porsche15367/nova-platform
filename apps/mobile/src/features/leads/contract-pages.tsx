@@ -112,7 +112,7 @@ export function ContractPages({
           </Pressable>
         ))}
       </View>
-      <Sheet ref={sheet.ref} title={slot != null ? i.t('leads.addPage', { n: slot + 1 }) : ''}>
+      <Sheet ref={sheet.ref} stack="push" title={slot != null ? i.t('leads.addPage', { n: slot + 1 }) : ''}>
         <Button
           kind="secondary"
           icon="upload"

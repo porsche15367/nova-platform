@@ -15,6 +15,7 @@ import { Icon } from '@/ui/icon';
 import { useSheet } from '@/ui/sheet';
 import { Text } from '@/ui/text';
 import { PropertySheet } from '@/features/inventory/property-sheet';
+import { roomsText } from '@/features/leads/lead-text';
 
 type St = PropertyStatus | 'ALL';
 const ANY = 'ANY';
@@ -129,7 +130,7 @@ const UnitRow = memo(function UnitRow({ u, onOpen }: { u: PropertyItem; onOpen: 
   const meta = [u.projectName, u.developerName].join(' · ');
   const spec = [
     u.areaSqm ? `${i.num(u.areaSqm)} ${i.t('inv.sqm')}` : null,
-    u.rooms != null ? `${u.rooms} ${i.t('intake.rooms').toLowerCase()}` : null,
+    u.rooms != null ? roomsText(i, u.rooms) : null,
     u.finishing ? i.t(`finishing.${u.finishing}`) : null,
   ]
     .filter(Boolean)

@@ -1,10 +1,11 @@
 import type { NotificationItem, NotificationState } from '@nova/shared';
 import * as Haptics from 'expo-haptics';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { io, type Socket } from 'socket.io-client';
 import { create } from 'zustand';
-import { API_URL, useAuth } from './api';
+import { api, API_URL, useAuth } from './api';
 import { queryClient, refreshLeads } from './query';
 
 /** The alert that needs action now, shown over the app until it's opened or put off. */
@@ -19,6 +20,17 @@ export const useUrgent = create<UrgentState>()((set) => ({
 
 /** The bell's counts, kept current by the socket. */
 export const NOTIF_STATE_KEY = ['notifications', 'state'] as const;
+
+/** Unread and unseen alert counts: the tab badge and Mark all read. Live events and reads update the cache. */
+export function useNotifState() {
+  return useQuery({
+    queryKey: NOTIF_STATE_KEY,
+    queryFn: async () => {
+      const r = await api.notifications.list({ limit: 1 });
+      return { unread: r.unread, unseen: r.unseen };
+    },
+  });
+}
 
 /**
  * Live alerts over Socket.IO, the same endpoint the web uses, with the token in the handshake.

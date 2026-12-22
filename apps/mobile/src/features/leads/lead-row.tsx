@@ -7,7 +7,7 @@ import { useColors } from '@/lib/use-theme';
 import { ResponseClock, StatusBadge } from '@/ui/bits';
 import { Icon } from '@/ui/icon';
 import { Text } from '@/ui/text';
-import { budget, want } from './lead-text';
+import { budget, plain, want } from './lead-text';
 
 interface Props {
   lead: LeadSummary;
@@ -21,7 +21,9 @@ export const LeadRow = memo(function LeadRow({ lead, onOpen, showHolder }: Props
   const c = useColors();
   const i = useI18n();
   const b = budget(i, lead);
-  const onClock = !!lead.clockDeadline && lead.status === 'NEW';
+  // Any lead on the clock shows it, like the web: a moved lead keeps its status (Interested, Call back)
+  // and gets a fresh clock. Its status shows under the clock, unless it's still New.
+  const onClock = !!lead.clockDeadline;
   const when =
     lead.callbackAt && lead.status === 'CALL_BACK'
       ? i.t('leads.callbackAt', { at: i.dt(lead.callbackAt) })
@@ -38,7 +40,7 @@ export const LeadRow = memo(function LeadRow({ lead, onOpen, showHolder }: Props
         { backgroundColor: pressed ? c.sunken : c.surface, borderBottomColor: c.line },
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`${lead.client.name}. ${want(i, lead)}. ${meta}`}
+      accessibilityLabel={plain(`${lead.client.name}. ${want(i, lead)}. ${meta}`)}
     >
       <View style={s.main}>
         <Text variant="bodyStrong" numberOfLines={1}>
@@ -53,7 +55,10 @@ export const LeadRow = memo(function LeadRow({ lead, onOpen, showHolder }: Props
       </View>
       <View style={s.side}>
         {onClock ? (
-          <ResponseClock deadline={lead.clockDeadline} assignedAt={lead.assignedAt} />
+          <>
+            <ResponseClock deadline={lead.clockDeadline} assignedAt={lead.assignedAt} />
+            {lead.status !== 'NEW' ? <StatusBadge status={lead.status} /> : null}
+          </>
         ) : (
           <StatusBadge status={lead.status} />
         )}

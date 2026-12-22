@@ -2,12 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Tabs } from 'expo-router';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { NOTIF_STATE_KEY } from '@/lib/live';
+import { useNotifState } from '@/lib/live';
 import { isSalesman, rolesOf, useMe, useServerPrefs } from '@/lib/me';
 import { headerFont } from '@/lib/theme';
 import { useColors } from '@/lib/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 
+/** Signing in, a cold start and a reload all open on My leads. */
+export const unstable_settings = { initialRouteName: 'leads' };
 /**
  * The web preview only (used for screenshots and reviews): a bottom tab bar drawn in JS, laid out like the
  * native one the phones get from _layout.tsx.
@@ -22,10 +24,7 @@ export default function TabsLayout() {
     queryFn: () => api.leads.counts(),
     enabled: salesman,
   });
-  const notif = useQuery({
-    queryKey: NOTIF_STATE_KEY,
-    queryFn: async () => await api.notifications.list({ limit: 1 }),
-  });
+  const notif = useNotifState();
   const icon =
     (name: IconName) =>
     ({ color }: { color: unknown }) => <Icon name={name} size={24} color={String(color)} />;
