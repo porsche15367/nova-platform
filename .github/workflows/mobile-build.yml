@@ -58,6 +58,38 @@ jobs:
           if [ -n "$missing" ]; then echo "::error title=Missing secrets::$missing"; exit 1; fi
           printf '%s\n' "$P8" > "$RUNNER_TEMP/asc.p8"
           echo "EXPO_ASC_API_KEY_PATH=$RUNNER_TEMP/asc.p8" >> "$GITHUB_ENV"
+      # iPhone signing (app ID, provisioning profile, push key) can only be created in eas's interactive mode.
+      # This answers its prompts with their defaults (yes / reuse) under a terminal, signing in with the
+      # App Store Connect key above. Once the credentials exist on Expo, the plain non-interactive step below works.
+      - name: iPhone credentials
+        if: env.PLATFORM != 'android'
+        working-directory: apps/mobile
+        run: |
+          sudo apt-get install -y -qq expect >/dev/null
+          cat > "$RUNNER_TEMP/creds.exp" <<'EXP'
+          set timeout 600
+          log_file -noappend $env(RUNNER_TEMP)/creds.log
+          spawn eas credentials:configure-build --platform ios --profile $env(PROFILE)
+          set n 0
+          expect {
+            -re {\(Y/n\)|\(y/N\)|› |Select|Reuse|Generate|Would you like} {
+              incr n
+              if {$n > 30} { exit 2 }
+              after 300
+              send "\r"
+              exp_continue
+            }
+            timeout { exit 3 }
+            eof
+          }
+          catch wait r
+          exit [lindex $r 3]
+          EXP
+          if ! expect "$RUNNER_TEMP/creds.exp"; then
+            tail -n 30 "$RUNNER_TEMP/creds.log" | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e '/^\s*$/d' -e 's/^/::error title=iPhone credentials::/'
+            exit 1
+          fi
+          tail -n 15 "$RUNNER_TEMP/creds.log" | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e '/^\s*$/d' -e 's/^/::notice title=iPhone credentials::/'
       - working-directory: apps/mobile
         # On failure the last lines also become annotations, so they show on the PR's checks without opening the log.
         run: |
