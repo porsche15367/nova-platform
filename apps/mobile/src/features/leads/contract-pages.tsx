@@ -3,7 +3,7 @@ import { CONTRACT_PAGES_REQUIRED } from '@nova/shared';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { api, errorText } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { radius, space } from '@/lib/theme';
@@ -37,7 +37,10 @@ export function ContractPages({
   async function upload(idx: number, file: NativeFile) {
     setBusy(idx);
     try {
-      const r = await api.attachments.upload(file, file.name);
+      // Phones send the file by its uri (React Native's FormData reads it). The web preview has no such
+      // FormData, so it reads the picked file (a blob: or data: uri) into a Blob first.
+      const body = Platform.OS === 'web' ? await (await fetch(file.uri)).blob() : file;
+      const r = await api.attachments.upload(body, file.name);
       onChange(pages.map((p, j) => (j === idx ? r : p)));
     } catch (e) {
       onError(errorText(e, i.t('common.error')));
