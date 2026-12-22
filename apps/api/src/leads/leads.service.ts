@@ -459,7 +459,9 @@ export class LeadsService {
       }
       const targetStage: LeadStage =
         target.role === 'SALESMAN' ? 'SALESMAN' : target.role === 'TEAM_LEADER' ? 'TEAM_LEADER' : 'SALES_MANAGER';
-      const goingDown = lead.holderUserId === a.userId && STAGE_RANK[targetStage] > STAGE_RANK[lead.stage];
+      // Sending a lead out of the Operations queue is the normal route down, whoever in head office does it.
+      const goingDown =
+        (lead.holderUserId === a.userId || lead.stage === 'OPERATIONS') && STAGE_RANK[targetStage] > STAGE_RANK[lead.stage];
       if (!goingDown && !reason?.trim() && lead.holderUserId !== a.userId) {
         throw new BadRequestException('Give a reason for moving this lead');
       }

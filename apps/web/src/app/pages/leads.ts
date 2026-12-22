@@ -25,7 +25,7 @@ import { LoadMore } from '../ui/paging';
 import { I18n } from '../core/i18n';
 import { whatsappAnchor, whatsappLink } from '../core/whatsapp';
 import { Session } from '../core/session';
-import { MoveLeadDialog } from '../ui/move-lead-dialog';
+import { LeadMoveAccess, MoveLeadDialog } from '../ui/move-lead-dialog';
 import { ActionForm } from '../ui/action-form';
 import { HlmCheckbox } from '../ui/hlm/checkbox';
 import { Select, type SelectOption } from '../ui/select';
@@ -992,9 +992,10 @@ export class MyLeadsPage {
                   </td>
                   @if (canMove()) {
                     <td class="w-px text-end">
-                      @if (l.holder && l.stage !== 'OPERATIONS' && (!closed(l) || canRecycle())) {
-                        <button type="button" class="btn btn-secondary h-9 px-3 text-[13px] whitespace-nowrap" [attr.aria-label]="i.t('common.moveLead') + ': ' + l.client.name" (click)="mover.open(l, closed(l) ? 'recycle' : 'move')">
-                          {{ closed(l) ? i.t('common.recycle') : i.t('common.moveLead') }}
+                      @if (access.rowAction(l); as act) {
+                        @let verb = act === 'recycle' ? i.t('common.recycle') : act === 'assign' ? i.t('common.send') : i.t('common.moveLead');
+                        <button type="button" class="btn btn-secondary h-9 px-3 text-[13px] whitespace-nowrap" [attr.aria-label]="verb + ': ' + l.client.name" (click)="mover.open(l, act)">
+                          {{ verb }}
                         </button>
                       }
                     </td>
@@ -1014,11 +1015,9 @@ export class AllLeadsPage {
   protected readonly txt = inject(LeadText);
   private readonly s = inject(Session);
   protected readonly mover = inject(MoveLeadDialog);
+  protected readonly access = inject(LeadMoveAccess);
   /** Managers move leads; Operations and Finance only look. The server still decides who can receive it. */
   protected readonly canMove = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
-  protected closed = (l: LeadSummary) => RECYCLABLE_STATUSES.includes(l.status);
-  private readonly rules = query(() => (this.canMove() ? ['rules'] : null), () => api.settings.rules());
-  protected readonly canRecycle = computed(() => this.s.has('CEO', ...(this.rules.data()?.recycleRoles ?? [])));
   protected readonly statusOptions: SelectOption[] = [
     { value: '', label: `${this.i.t('common.status')}: ${this.i.t('common.all')}` },
     ...LEAD_STATUSES.map((s) => ({ value: s, label: this.i.t('actions.' + s) })),
