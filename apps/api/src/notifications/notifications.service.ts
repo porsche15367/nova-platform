@@ -135,6 +135,29 @@ export class NotificationsService implements OnModuleDestroy {
   }
 
   /**
+   * Deletes alerts past their keep time, in batches so a big backlog never holds a long lock.
+   * Returns how many went.
+   */
+  async prune(now = new Date()): Promise<number> {
+    const day = 86_400_000;
+    const readBefore = new Date(now.getTime() - NOTIFICATION_RETENTION.READ_DAYS * day);
+    const allBefore = new Date(now.getTime() - NOTIFICATION_RETENTION.ALL_DAYS * day);
+    let total = 0;
+    for (;;) {
+      const res = await this.db.execute(sql`
+        delete from ${notifications} where ${notifications.id} in (
+          select ${notifications.id} from ${notifications}
+          where ${notifications.createdAt} < ${allBefore.toISOString()}::timestamptz
+             or (${notifications.readAt} is not null and ${notifications.createdAt} < ${readBefore.toISOString()}::timestamptz)
+          limit ${PRUNE_BATCH}
+        )`);
+      const n = Number((res as { rowCount?: number | null }).rowCount ?? 0);
+      total += n;
+      if (n < PRUNE_BATCH) return total;
+    }
+  }
+
+  /**
    * The two counts, for the active company only. Unread: not opened yet (the menu item, the tints).
    * Unseen: arrived since the bell or the page was last opened (the red count on the bell).
    */
@@ -176,6 +199,13 @@ export class NotificationsService implements OnModuleDestroy {
     return st;
   }
 }
+
+/**
+ * How long alerts are kept. They are reminders: every event is also in the lead's history, which is never
+ * pruned. Read alerts go after READ_DAYS, any alert after ALL_DAYS.
+ */
+export const NOTIFICATION_RETENTION = { READ_DAYS: 90, ALL_DAYS: 180 } as const;
+const PRUNE_BATCH = 5_000;
 
 function toItem(r: typeof notifications.$inferSelect, stillWorks = true): NotificationItem {
   return {
