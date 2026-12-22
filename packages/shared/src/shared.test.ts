@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizePhone, resolveRules, sumTargets, weekStart, canSeeLeadHistory } from './index';
+import { normalizePhone, resolveRules, sumTargets, weekStart, canSeeLeadHistory, fmtAgo, fmtRelative, westernDigits } from './index';
 
 describe('normalizePhone', () => {
   it('treats local, international and Arabic-digit forms as one number', () => {
@@ -38,5 +38,37 @@ describe('history visibility', () => {
     expect(canSeeLeadHistory('SALESMAN')).toBe(false);
     expect(canSeeLeadHistory('TEAM_LEADER')).toBe(true);
     expect(canSeeLeadHistory('CEO')).toBe(true);
+  });
+});
+
+describe('fmtRelative', () => {
+  it('matches Intl.RelativeTimeFormat (which the phones lack) in both languages', () => {
+    const rtf = {
+      en: new Intl.RelativeTimeFormat('en', { numeric: 'auto' }),
+      ar: new Intl.RelativeTimeFormat('ar-EG-u-nu-latn', { numeric: 'auto' }),
+    };
+    for (const locale of ['en', 'ar'] as const)
+      for (const unit of ['minute', 'hour', 'day'] as const)
+        for (let v = -400; v <= 400; v++)
+          expect(fmtRelative(v, unit, locale), `${locale} ${v} ${unit}`).toBe(rtf[locale].format(v, unit));
+  });
+
+  it('fmtAgo works without Intl.RelativeTimeFormat', () => {
+    const saved = Intl.RelativeTimeFormat;
+    // @ts-expect-error simulating Hermes
+    delete Intl.RelativeTimeFormat;
+    try {
+      expect(fmtAgo(new Date(Date.now() - 3 * 3600_000).toISOString(), 'en')).toBe('3 hours ago');
+      expect(fmtAgo(new Date(Date.now() - 2 * 60_000).toISOString(), 'ar')).toBe('قبل دقيقتين');
+    } finally {
+      Intl.RelativeTimeFormat = saved;
+    }
+  });
+});
+
+describe('westernDigits', () => {
+  it('turns Arabic-Indic and Persian digits into 0-9 and leaves the rest', () => {
+    expect(westernDigits('٢٢ ديسمبر، ١١:٠٥ م')).toBe('22 ديسمبر، 11:05 م');
+    expect(westernDigits('۱۲۳ abc 45')).toBe('123 abc 45');
   });
 });

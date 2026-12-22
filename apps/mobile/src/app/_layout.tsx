@@ -1,0 +1,119 @@
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useMemo } from 'react';
+import { Platform } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useAuth } from '@/lib/api';
+import { applyDirection, useI18n } from '@/lib/i18n';
+import { useLive } from '@/lib/live';
+import { usePrefs, usePrefsHydrated } from '@/lib/prefs';
+import { queryClient, wireQueryToApp } from '@/lib/query';
+import { headerFont } from '@/lib/theme';
+import { useColors, useNativeAppearance, useScheme } from '@/lib/use-theme';
+import { ToastHost } from '@/ui/toast';
+
+void SplashScreen.preventAutoHideAsync();
+
+/** Phones get Readex Pro from the build (app.json); the web preview loads it here. */
+const WEB_FONTS: Record<string, number> =
+  Platform.OS === 'web'
+    ? {
+        'ReadexPro-Regular': require('../../assets/fonts/ReadexPro_400Regular.ttf'),
+        'ReadexPro-Medium': require('../../assets/fonts/ReadexPro_500Medium.ttf'),
+        'ReadexPro-SemiBold': require('../../assets/fonts/ReadexPro_600SemiBold.ttf'),
+        'ReadexPro-Bold': require('../../assets/fonts/ReadexPro_700Bold.ttf'),
+      }
+    : {};
+
+/** A screen that throws shows its error instead of a blank screen. */
+export { ErrorScreen as ErrorBoundary } from '@/ui/error-screen';
+
+export default function RootLayout() {
+  const [fontsReady] = useFonts(WEB_FONTS);
+  const status = useAuth((s) => s.status);
+  const locale = usePrefs((s) => s.locale);
+  const prefsReady = usePrefsHydrated();
+
+  useEffect(() => wireQueryToApp(), []);
+  useEffect(() => void useAuth.getState().restore(), []);
+  useEffect(() => {
+    if (prefsReady) void applyDirection(locale);
+  }, [locale, prefsReady]);
+  useEffect(() => {
+    if (status !== 'loading' && fontsReady && prefsReady) void SplashScreen.hideAsync();
+  }, [status, fontsReady, prefsReady]);
+  useEffect(() => {
+    if (status === 'signedOut') queryClient.clear();
+  }, [status]);
+
+  if (status === 'loading' || !fontsReady || !prefsReady) return null;
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <BottomSheetModalProvider>
+            <Navigation signedIn={status === 'signedIn'} />
+            <ToastHost />
+          </BottomSheetModalProvider>
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+function Navigation({ signedIn }: { signedIn: boolean }) {
+  useNativeAppearance();
+  useLive(signedIn);
+  const scheme = useScheme();
+  const c = useColors();
+  const { t } = useI18n();
+  const navTheme = useMemo(() => {
+    const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: c.action,
+        background: c.ground,
+        card: c.surface,
+        text: c.ink,
+        border: c.line,
+        notification: c.urgent,
+      },
+    };
+  }, [scheme, c]);
+  return (
+    <ThemeProvider value={navTheme}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerTitleStyle: { ...headerFont(600), color: c.ink },
+          headerLargeTitleStyle: { ...headerFont(700), color: c.ink },
+          headerTintColor: c.action,
+          headerStyle: { backgroundColor: c.surface },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: c.ground },
+          headerBackButtonDisplayMode: 'minimal',
+          // Hidden on screen, but it's what VoiceOver and the long-press menu say (otherwise "(tabs)").
+          headerBackTitle: t('common.back'),
+        }}
+      >
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="lead/[id]" options={{ title: t('mobile.lead') }} />
+          <Stack.Screen name="deals" options={{ title: t('nav.myDeals') }} />
+          <Stack.Screen name="performance" options={{ title: t('nav.myPerformance') }} />
+          <Stack.Screen name="profile" options={{ title: t('mobile.profile') }} />
+        </Stack.Protected>
+      </Stack>
+    </ThemeProvider>
+  );
+}

@@ -13,7 +13,7 @@ A pnpm + Turborepo monorepo.
 | --- | --- | --- |
 | `apps/api` | The API under `/api`, plus the timer worker (`dist/worker.js`) | NestJS, PostgreSQL (Drizzle ORM), Redis, BullMQ, Socket.IO |
 | `apps/web` | The web app: English by default, Arabic right to left, light and dark | Angular 22 (standalone components, signals, zoneless), Tailwind CSS 4, served by Caddy |
-| `apps/mobile` | Placeholder for the sales-only mobile app | Expo (later) |
+| `apps/mobile` | The sales-only mobile app, Nova Properties, for iOS and Android | Expo, React Native, Expo Router, TanStack Query, Zustand |
 | `packages/shared` | Enums, rules, API types and helpers used everywhere | TypeScript |
 | `packages/api-client` | One typed client for web and mobile | TypeScript |
 

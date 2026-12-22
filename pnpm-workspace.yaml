@@ -1,8 +1,8 @@
 packages:
   - apps/api
   - apps/web
+  - apps/mobile
   - packages/*
-# apps/mobile joins the workspace when the mobile app work starts.
 onlyBuiltDependencies:
   - "@nestjs/core"
   - "@swc/core"
