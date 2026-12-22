@@ -1,6 +1,7 @@
 name: Mobile build
 # Starts an EAS cloud build of apps/mobile. Run it from the Actions tab: pick the platform and the profile
 # (development = dev client for testers, staging = a normal internal build, production = store build).
+# On a pull request, adding the label "mobile-build" starts an internal Android staging build of that PR.
 # Needs the EXPO_TOKEN repository secret (an access token from the Expo account that owns the project).
 on:
   workflow_dispatch:
@@ -13,10 +14,16 @@ on:
         type: choice
         options: [development, staging, production]
         default: development
+  pull_request:
+    types: [labeled]
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'mobile-build'
     runs-on: ubuntu-latest
+    env:
+      PLATFORM: ${{ inputs.platform || 'android' }}
+      PROFILE: ${{ inputs.profile || 'staging' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -28,4 +35,4 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
       - run: pnpm install --frozen-lockfile
       - working-directory: apps/mobile
-        run: eas build --platform ${{ inputs.platform }} --profile ${{ inputs.profile }} --non-interactive --no-wait
+        run: eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait
