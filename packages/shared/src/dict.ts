@@ -149,7 +149,8 @@ export const en = {
       AUTO_SWITCH_FAILED: ['Couldn’t move automatically: {client}', '{request} is still with {holder} and there is no one else to send it to. Move it by hand.'],
       CALLBACK_MISSED: ['Callback missed: {client}', '{holder} hasn’t acted on the callback {n} min after its time.'],
       UNIT_RELEASED: ['Unit {code} released by {by}', '{reason}. The deal for {client} is still live and needs Finance to cancel it.'],
-    }, under: ', under {name}', types: {
+    }, textNoBy: { DEAL_CREATED: '{kind} recorded', UNIT_RELEASED: 'Unit {code} released' },
+    under: ', under {name}', types: {
       LEAD_ASSIGNED: 'New lead', CLOCK_EXPIRED: 'No action in time', AUTO_SWITCHED: 'Moved automatically', CALLBACK_DUE: 'Callback due',
       DEAL_CREATED: 'Deal', LEAD_MOVED: 'Lead moved', AUTO_SWITCH_FAILED: 'Couldn’t move automatically', CALLBACK_MISSED: 'Callback missed', UNIT_RELEASED: 'Unit released',
     },
@@ -258,7 +259,7 @@ export const en = {
     work: 'My work', appearance: 'Language and look', language: 'Language', theme: 'Theme',
     themeSystem: 'Phone setting', themeLight: 'Light', themeDark: 'Dark',
     signOutTitle: 'Sign out of Nova Properties?', signOutBody: 'You stop getting alerts on this phone until you sign in again.',
-    role: 'Role', reportsTo: 'Reports to',
+    role: 'Role', reportsTo: 'Reports to', assignedToYou: 'Assigned to you', markAllRead: 'Mark all read',
   },
 };
 
@@ -415,7 +416,8 @@ export const ar: Dict = {
       AUTO_SWITCH_FAILED: ['تعذّر النقل التلقائي: {client}', '{request} ما زال مع {holder} ولا يوجد من يُنقل إليه. انقله يدويًا.'],
       CALLBACK_MISSED: ['فات موعد المعاودة: {client}', 'لم يسجّل {holder} إجراءً بعد {n} دقيقة من موعد المعاودة.'],
       UNIT_RELEASED: ['حرّر {by} الوحدة {code}', '{reason}. صفقة {client} ما زالت قائمة وتحتاج أن تلغيها المالية.'],
-    }, under: '، تحت {name}', types: {
+    }, textNoBy: { DEAL_CREATED: 'تم تسجيل {kind}', UNIT_RELEASED: 'حُرّرت الوحدة {code}' },
+    under: '، تحت {name}', types: {
       LEAD_ASSIGNED: 'عميل جديد', CLOCK_EXPIRED: 'لا إجراء في الوقت', AUTO_SWITCHED: 'نُقل تلقائيًا', CALLBACK_DUE: 'موعد معاودة',
       DEAL_CREATED: 'صفقة', LEAD_MOVED: 'نُقل العميل', AUTO_SWITCH_FAILED: 'تعذّر النقل التلقائي', CALLBACK_MISSED: 'فات موعد المعاودة', UNIT_RELEASED: 'تحرير وحدة',
     },
@@ -524,6 +526,6 @@ export const ar: Dict = {
     work: 'عملي', appearance: 'اللغة والمظهر', language: 'اللغة', theme: 'المظهر',
     themeSystem: 'إعداد الهاتف', themeLight: 'فاتح', themeDark: 'داكن',
     signOutTitle: 'تسجيل الخروج من نوفا العقارية؟', signOutBody: 'لن تصلك التنبيهات على هذا الهاتف حتى تسجّل الدخول مرة أخرى.',
-    role: 'الدور', reportsTo: 'يتبع',
+    role: 'الدور', reportsTo: 'يتبع', assignedToYou: 'وصلك في', markAllRead: 'قراءة الكل',
   },
 };

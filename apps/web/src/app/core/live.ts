@@ -260,5 +260,7 @@ export function notificationText(i: I18n, n: NotificationItem, meId?: string | n
     reason: String(d.reason ?? '').replace(/[.。!?؟]+$/u, ''),
   };
   const fill = (s: string) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
-  return { title: fill(pair[0]), body: fill(pair[1]) };
+  // An alert saved without the person's name reads "Unit A-12 released", never "released by" with nothing after it.
+  const title = !vars.by && pair[0].includes('{by}') ? (i.raw<string>(`alerts.textNoBy.${n.type}`) ?? pair[0]) : pair[0];
+  return { title: fill(title), body: fill(pair[1]) };
 }

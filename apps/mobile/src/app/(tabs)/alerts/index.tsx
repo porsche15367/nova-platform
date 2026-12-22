@@ -1,6 +1,6 @@
 import type { NotificationItem } from '@nova/shared';
 import { FlashList } from '@shopify/flash-list';
-import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
@@ -45,6 +45,9 @@ export default function Alerts() {
       void queryClient.invalidateQueries({ queryKey: ['notifications', 'list'] });
     },
   });
+  // The count the tab badge shows: read from the cache, never fetched here.
+  const state = useQuery<{ unread: number; unseen: number }>({ queryKey: NOTIF_STATE_KEY, enabled: false });
+  const anyUnread = (state.data?.unread ?? 0) > 0;
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
   const open = useCallback((n: NotificationItem) => {
     if (!n.readAt)
@@ -64,12 +67,19 @@ export default function Alerts() {
           headerRight: () => (
             <Pressable
               onPress={() => readAll.mutate()}
+              disabled={!anyUnread || readAll.isPending}
               hitSlop={8}
               style={s.headerBtn}
               accessibilityRole="button"
               accessibilityLabel={i.t('alerts.markAll')}
+              accessibilityState={{ disabled: !anyUnread || readAll.isPending }}
             >
-              <Icon name="check" size={22} color={c.action} />
+              <Text
+                variant="body"
+                style={{ color: anyUnread ? c.action : c.inkMuted, opacity: anyUnread ? 1 : 0.6 }}
+              >
+                {i.t('mobile.markAllRead')}
+              </Text>
             </Pressable>
           ),
         }}
@@ -167,7 +177,13 @@ const AlertRow = memo(function AlertRow({
 
 const s = StyleSheet.create({
   head: { padding: space.lg },
-  headerBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  headerBtn: {
+    minWidth: 44,
+    height: 44,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   row: {
     flexDirection: 'row',
     gap: space.md,

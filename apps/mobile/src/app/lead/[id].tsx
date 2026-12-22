@@ -8,7 +8,7 @@ import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/me';
 import { space } from '@/lib/theme';
 import { useColors } from '@/lib/use-theme';
-import { budget, telLink, waLink, want } from '@/features/leads/lead-text';
+import { budget, fmtPhone, isolate, telLink, waLink, want } from '@/features/leads/lead-text';
 import { RecordOutcome } from '@/features/leads/record-outcome';
 import { InfoList, ltr, Panel, ResponseClock, SectionTitle, StateView, StatusBadge } from '@/ui/bits';
 import { Button } from '@/ui/button';
@@ -45,17 +45,16 @@ export default function LeadScreen() {
     [i.t('leads.lookingFor'), want(i, l)],
     [i.t('leads.budget'), budget(i, l) ?? '—'],
     [i.t('intake.rooms') + ' / ' + i.t('intake.baths'), `${l.rooms ?? '—'} / ${l.bathrooms ?? '—'}`],
-    [i.t('leads.developer'), l.developer ?? '—'],
+    [i.t('leads.developer'), l.developer ? isolate(l.developer) : '—'],
     [i.t('common.source'), i.t(`sources.${l.source}`)],
-    [i.t('common.assigned'), l.assignedAt ? i.dt(l.assignedAt) : '—'],
-    [i.t('common.phone'), ltr(phone)],
+    [i.t('mobile.assignedToYou'), l.assignedAt ? i.dt(l.assignedAt) : '—'],
   ];
   if (l.holder && !mine) rows.push([i.t('common.holder'), l.holder.name]);
   if (l.note) rows.push([i.t('leads.note'), l.note]);
 
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: l.client.name }} />
+      <Stack.Screen options={{ title: i.t('mobile.lead') }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: (mine ? 96 : space.xl) + insets.bottom }}
@@ -71,8 +70,14 @@ export default function LeadScreen() {
         <View style={s.top}>
           <View style={{ flex: 1, gap: 4 }}>
             <Text variant="title">{l.client.name}</Text>
-            <Text tone="muted" tabular>
-              {ltr(phone)}
+            <Text
+              tone="muted"
+              tabular
+              onPress={() => void Linking.openURL(telLink(phone))}
+              accessibilityRole="link"
+              accessibilityHint={i.t('leads.call')}
+            >
+              {ltr(fmtPhone(phone))}
             </Text>
           </View>
           <View style={{ alignItems: 'flex-end', gap: 6 }}>

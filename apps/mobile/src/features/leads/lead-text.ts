@@ -5,8 +5,19 @@ import type { I18n } from '@/lib/i18n';
 export function want(i: I18n, l: Pick<LeadSummary, 'propertyType' | 'rooms' | 'project'>) {
   const parts = [l.propertyType ? i.t(`types.${l.propertyType}`) : i.t('common.request')];
   if (l.rooms) parts.push(`${l.rooms} ${i.t('intake.rooms').toLowerCase()}`);
-  if (l.project) parts.push(l.project);
+  // Isolated, so a Latin place name inside an Arabic line keeps its own direction and truncates at its end.
+  if (l.project) parts.push(isolate(l.project));
   return parts.join(i.sep);
+}
+
+/** Wraps text in a first-strong isolate (U+2068 … U+2069): it takes its own direction without reordering the line around it. */
+export const isolate = (s: string) => `\u2068${s}\u2069`;
+
+/** "+20 100 000 0004" for an Egyptian mobile, "+<digits>" for anything else. Links keep using the raw digits. */
+export function fmtPhone(phone: string) {
+  const d = phone.replace(/\D/g, '');
+  const m = /^20(1\d)(\d)(\d{3})(\d{4})$/.exec(d);
+  return m ? `+20 ${m[1]}${m[2]} ${m[3]} ${m[4]}` : d ? `+${d}` : phone;
 }
 
 export function budget(i: I18n, l: Pick<LeadSummary, 'budgetMin' | 'budgetMax'>) {
