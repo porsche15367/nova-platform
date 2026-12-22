@@ -78,7 +78,9 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet(
       footerComponent={footer ? renderFooter : undefined}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
-      android_keyboardInputMode="adjustResize"
+      // Android draws edge to edge, so the window no longer shrinks for the keyboard. With adjustPan the sheet
+      // lifts itself above the keyboard, as it does on iOS.
+      android_keyboardInputMode="adjustPan"
       backgroundStyle={{ backgroundColor: c.surface, borderRadius: radius.panel + 6 }}
       handleIndicatorStyle={{ backgroundColor: c.lineStrong, width: 40 }}
       accessibilityLabel={title}

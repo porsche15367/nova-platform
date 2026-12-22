@@ -30,6 +30,9 @@ const WEB_FONTS: Record<string, number> =
       }
     : {};
 
+/** A screen that throws shows its error instead of a blank screen. */
+export { ErrorScreen as ErrorBoundary } from '@/ui/error-screen';
+
 export default function RootLayout() {
   const [fontsReady] = useFonts(WEB_FONTS);
   const status = useAuth((s) => s.status);

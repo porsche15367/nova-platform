@@ -65,3 +65,12 @@ export function usePrefsHydrated(): boolean {
     () => usePrefs.persist.hasHydrated(),
   );
 }
+
+/** Writes the preferences to the device now and waits for it, for just before the app restarts itself. */
+export async function savePrefsNow(): Promise<void> {
+  const s = usePrefs.getState();
+  await zustandStorage.setItem(
+    'nova.prefs',
+    JSON.stringify({ state: { locale: s.locale, theme: s.theme, leadView: s.leadView }, version: 0 }),
+  );
+}

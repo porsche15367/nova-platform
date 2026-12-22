@@ -11,6 +11,9 @@ import { UrgentBanner } from '@/features/alerts/urgent-banner';
 /** Signing in, a cold start and a reload all open on My leads. */
 export const unstable_settings = { initialRouteName: 'leads' };
 /** The native tab bar (UITabBar on iOS, Material bottom navigation on Android), with the app's own icons. */
+/** A screen that throws shows its error instead of a blank screen. */
+export { ErrorScreen as ErrorBoundary } from '@/ui/error-screen';
+
 export default function TabsLayout() {
   useServerPrefs();
   const c = useColors();

@@ -2,7 +2,6 @@ import { ApiError } from '@nova/api-client';
 import { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -51,8 +50,13 @@ export default function SignIn() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.ground }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+      {/* Edge to edge on Android too, so both phones make room for the keyboard themselves. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <ScrollView
+          contentContainerStyle={s.page}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+        >
           <Pressable
             onPress={() => setLocale(i.locale === 'ar' ? 'en' : 'ar')}
             style={s.lang}

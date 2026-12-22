@@ -24,13 +24,51 @@ export function fmtDateTime(iso: string | null | undefined, locale: Locale) {
   }).format(new Date(iso));
 }
 
+type AgoUnit = 'minute' | 'hour' | 'day';
+
+/** Arabic plural forms (CLDR): one, two, few (3–10), many (11–99), other (100, 101, 102…). */
+function arForm(n: number): 'one' | 'two' | 'few' | 'many' | 'other' {
+  const m = n % 100;
+  if (n === 1) return 'one';
+  if (n === 2) return 'two';
+  if (m >= 3 && m <= 10) return 'few';
+  if (m >= 11 && m <= 99) return 'many';
+  return 'other';
+}
+
+const AR_WORDS: Record<AgoUnit, Record<'one' | 'two' | 'few' | 'many' | 'other', string>> = {
+  minute: { one: 'دقيقة واحدة', two: 'دقيقتين', few: 'دقائق', many: 'دقيقة', other: 'دقيقة' },
+  hour: { one: 'ساعة واحدة', two: 'ساعتين', few: 'ساعات', many: 'ساعة', other: 'ساعة' },
+  day: { one: 'يوم واحد', two: 'يومين', few: 'أيام', many: 'يومًا', other: 'يوم' },
+};
+
+/**
+ * The same words as Intl.RelativeTimeFormat with numeric 'auto', written out by hand because the phones'
+ * JavaScript engine (Hermes) has no Intl.RelativeTimeFormat. A test checks it against Intl.
+ */
+export function fmtRelative(value: number, unit: AgoUnit, locale: Locale): string {
+  const n = Math.abs(value);
+  const past = value < 0 || Object.is(value, -0);
+  if (locale === 'ar') {
+    if (n === 0) return { minute: 'هذه الدقيقة', hour: 'الساعة الحالية', day: 'اليوم' }[unit];
+    if (unit === 'day' && n === 1) return past ? 'أمس' : 'غدًا';
+    if (unit === 'day' && n === 2) return past ? 'أول أمس' : 'بعد الغد';
+    const form = arForm(n);
+    const words = form === 'one' || form === 'two' ? AR_WORDS[unit][form] : `${n} ${AR_WORDS[unit][form]}`;
+    return `${past ? 'قبل' : 'خلال'} ${words}`;
+  }
+  if (n === 0) return { minute: 'this minute', hour: 'this hour', day: 'today' }[unit];
+  if (unit === 'day' && n === 1) return past ? 'yesterday' : 'tomorrow';
+  const words = `${fmtNumber(n)} ${unit}${n === 1 ? '' : 's'}`;
+  return past ? `${words} ago` : `in ${words}`;
+}
+
 export function fmtAgo(iso: string | null | undefined, locale: Locale) {
   if (!iso) return '';
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en', { numeric: 'auto' });
-  if (Math.abs(mins) < 60) return rtf.format(-mins, 'minute');
-  if (Math.abs(mins) < 60 * 24) return rtf.format(-Math.round(mins / 60), 'hour');
-  return rtf.format(-Math.round(mins / 1440), 'day');
+  if (Math.abs(mins) < 60) return fmtRelative(-mins, 'minute', locale);
+  if (Math.abs(mins) < 60 * 24) return fmtRelative(-Math.round(mins / 60), 'hour', locale);
+  return fmtRelative(-Math.round(mins / 1440), 'day', locale);
 }
 
 export type DurWords = { lt1: string; m: string; hm: string; h: string; dh: string; d: string };

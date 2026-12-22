@@ -12,7 +12,8 @@ import {
 import * as Updates from 'expo-updates';
 import { useMemo } from 'react';
 import { DevSettings, I18nManager, Platform } from 'react-native';
-import { usePrefs, type Locale } from './prefs';
+import { savePrefsNow, usePrefs, type Locale } from './prefs';
+import { storage } from './storage';
 
 export type Vars = Record<string, string | number>;
 
@@ -58,6 +59,14 @@ export function useI18n(): I18n {
  * Right to left is a native layout setting, so it applies from the next launch. When the language changes
  * we set it and restart the JavaScript at once, so every native screen (headers, tabs, sheets) flips too.
  */
+const RELOAD_KEY = 'nova.dirReloadAt';
+
+/**
+ * Turning right-to-left on or off needs a restart of the JS app. Two guards keep that from looping:
+ * the chosen language is saved before the restart (so the next launch doesn't flip it back), and a
+ * restart that happened in the last 30 seconds is never repeated (the new direction then shows on the
+ * next launch instead).
+ */
 export async function applyDirection(locale: Locale): Promise<void> {
   const rtl = locale === 'ar';
   if (Platform.OS === 'web') {
@@ -68,6 +77,14 @@ export async function applyDirection(locale: Locale): Promise<void> {
   I18nManager.allowRTL(true);
   if (I18nManager.isRTL === rtl) return;
   I18nManager.forceRTL(rtl);
+  try {
+    const last = Number((await storage.get(RELOAD_KEY)) ?? 0);
+    if (Date.now() - last < 30_000) return;
+    await storage.set(RELOAD_KEY, String(Date.now()));
+    await savePrefsNow();
+  } catch {
+    return; // Without the guard a restart could loop, so don't restart.
+  }
   if (__DEV__) DevSettings.reload();
-  else await Updates.reloadAsync();
+  else await Updates.reloadAsync().catch(() => undefined);
 }
