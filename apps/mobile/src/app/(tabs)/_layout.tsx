@@ -4,8 +4,7 @@ import { I18nManager, Platform } from 'react-native';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useNotifState } from '@/lib/live';
-import { isSalesman, rolesOf, useMe, useServerPrefs } from '@/lib/me';
-import { headerFont } from '@/lib/theme';
+import { isSalesman, rolesOf, seesInsights, useMe, useServerPrefs } from '@/lib/me';
 import { useColors } from '@/lib/use-theme';
 import { UrgentBanner } from '@/features/alerts/urgent-banner';
 
@@ -28,7 +27,9 @@ export default function TabsLayout() {
   const c = useColors();
   const { t } = useI18n();
   const me = useMe();
-  const salesman = isSalesman(rolesOf(me.data));
+  const roles = rolesOf(me.data);
+  const salesman = isSalesman(roles);
+  const insights = seesInsights(roles);
   const counts = useQuery({
     queryKey: ['counts', 'badges'],
     queryFn: () => api.leads.counts(),
@@ -47,6 +48,10 @@ export default function TabsLayout() {
       />
       {/* Rendered only above 0: expo-router ignores `hidden` on a badge that has text. */}
       {needs > 0 ? <NativeTabs.Trigger.Badge>{String(needs)}</NativeTabs.Trigger.Badge> : null}
+    </NativeTabs.Trigger>,
+    <NativeTabs.Trigger key="insights" name="insights" hidden={!insights}>
+      <NativeTabs.Trigger.Label>{t('mobile.insights')}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/chart.png')} renderingMode="template" />
     </NativeTabs.Trigger>,
     <NativeTabs.Trigger key="inventory" name="inventory">
       <NativeTabs.Trigger.Label>{t('nav.inventory')}</NativeTabs.Trigger.Label>
@@ -69,10 +74,9 @@ export default function TabsLayout() {
       <NativeTabs
         tintColor={c.action}
         iconColor={{ default: c.inkMuted, selected: c.action }}
-        labelStyle={{
-          default: { ...headerFont(500), color: c.inkMuted, fontSize: 11 },
-          selected: { ...headerFont(600), color: c.action, fontSize: 11 },
-        }}
+        // The system font and size, as in Apple's and Google's own apps: the app font at a fixed size was
+        // cut off ("All l…") when five tabs share the bar.
+        labelStyle={{ default: { color: c.inkMuted }, selected: { color: c.action } }}
         backgroundColor={c.surface}
         indicatorColor={c.actionSoft}
         badgeBackgroundColor={c.urgent}

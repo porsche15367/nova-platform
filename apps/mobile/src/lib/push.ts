@@ -71,7 +71,10 @@ export function usePushTaps(signedIn: boolean) {
   useEffect(() => {
     if (!signedIn || !response || Platform.OS === 'web') return;
     if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    const d = response.notification.request.content.data as { notificationId?: string; leadId?: string | null };
+    const d = response.notification.request.content.data as {
+      notificationId?: string;
+      leadId?: string | null;
+    };
     if (d.notificationId)
       void api.notifications
         .read([d.notificationId])
