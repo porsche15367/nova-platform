@@ -11,6 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '@/lib/api';
 import { applyDirection, useI18n } from '@/lib/i18n';
 import { useLive } from '@/lib/live';
+import { usePushRegistration, usePushTaps } from '@/lib/push';
 import { usePrefs, usePrefsHydrated } from '@/lib/prefs';
 import { queryClient, wireQueryToApp } from '@/lib/query';
 import { headerFont } from '@/lib/theme';
@@ -72,6 +73,8 @@ function Navigation({ signedIn }: { signedIn: boolean }) {
   const scheme = useScheme();
   const c = useColors();
   const { t } = useI18n();
+  usePushRegistration(signedIn, t);
+  usePushTaps(signedIn);
   const navTheme = useMemo(() => {
     const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
     return {

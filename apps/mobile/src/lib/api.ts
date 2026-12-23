@@ -23,6 +23,9 @@ interface Auth {
   signOut: (opts?: { serverToo?: boolean }) => Promise<void>;
 }
 
+/** This phone's Expo push token, as last sent to the server. */
+export const PUSH_KEY = 'nova.pushToken';
+
 export const useAuth = create<Auth>()((set, get) => ({
   status: 'loading',
   token: null,
@@ -37,7 +40,13 @@ export const useAuth = create<Auth>()((set, get) => ({
     set({ token: r.token, status: 'signedIn' });
   },
   async signOut({ serverToo = true } = {}) {
-    if (serverToo && get().token) await api.auth.logout().catch(() => undefined);
+    if (serverToo && get().token) {
+      // This phone stops getting the person's alerts first, while the session still works.
+      const push = await storage.get(PUSH_KEY).catch(() => null);
+      if (push) await api.notifications.removeDevice(push).catch(() => undefined);
+      await api.auth.logout().catch(() => undefined);
+    }
+    await storage.remove(PUSH_KEY).catch(() => undefined);
     await storage.remove(TOKEN_KEY).catch(() => undefined);
     set({ token: null, status: 'signedOut' });
   },
