@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "711333792111",
+    "project_id": "nova-properties-45e21",
+    "storage_bucket": "nova-properties-45e21.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:711333792111:android:82f72893b7791f737a809a",
+        "android_client_info": {
+          "package_name": "com.novaproperties.sales"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDQPACByzzfxuVQM9Y0sNC_kIqbhS-BXxw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
