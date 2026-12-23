@@ -21,6 +21,13 @@ const schema = z.object({
   SESSION_DAYS: z.coerce.number().default(7),
   /** Business time zone for "today" and "this week" in performance. */
   BUSINESS_TZ: z.string().default('Africa/Cairo'),
+  /** Phone push notifications through Expo's push service. Off in tests. */
+  PUSH_ENABLED: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined ? process.env.NODE_ENV !== 'test' : v === 'true' || v === '1')),
+  /** Only needed if "enhanced push security" is turned on for the Expo project. */
+  EXPO_ACCESS_TOKEN: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;

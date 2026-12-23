@@ -7,6 +7,7 @@ import { keyset, type Key } from '../common/page';
 import type { Db, DbOrTx } from '../database/db';
 import { leads, memberships, notifications, notificationSeen } from '../database/schema';
 import { createRedis } from '../redis/redis.module';
+import { PushService } from './push.service';
 
 /** Alerts that need someone to act on a lead now. These ring and pop up for the people working the lead. */
 export const ACTION_TYPES: ReadonlySet<NotificationItem['type']> = new Set([
@@ -42,7 +43,10 @@ export class NotificationsService implements OnModuleDestroy {
   private readonly pub = createRedis();
   private readonly emitter = new Emitter(this.pub);
 
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly push: PushService,
+  ) {}
 
   async onModuleDestroy() {
     await this.pub.quit().catch(() => undefined);
@@ -68,6 +72,8 @@ export class NotificationsService implements OnModuleDestroy {
       )
       .returning();
     for (const r of rows) this.emitter.to(`user:${r.userId}`).emit('notification', { ...toItem(r), companyId: r.companyId });
+    // To phones too, after this call returns, so a send inside a transaction never waits on Expo.
+    setImmediate(() => void this.push.deliver(rows));
     return rows;
   }
 

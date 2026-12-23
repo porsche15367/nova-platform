@@ -1,0 +1,107 @@
+/** Phone pushes: registering a phone, the words in each person's language, and forgetting dead tokens. */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { eq } from 'drizzle-orm';
+import { resetInfra } from './setup';
+import { createApp } from '../src/main';
+import { seedDemo } from '../src/seed';
+import { DB } from '../src/common/tokens';
+import type { Db } from '../src/database/db';
+import { pushDevices, users } from '../src/database/schema';
+import { NotificationsService } from '../src/notifications/notifications.service';
+import { PushService, type PushMessage } from '../src/notifications/push.service';
+import { resetEnvForTests } from '../src/config/env';
+
+let app: INestApplication;
+let db: Db;
+let svc: NotificationsService;
+let push: PushService;
+let seed: Awaited<ReturnType<typeof seedDemo>> & { skipped: false };
+let agent: ReturnType<typeof request.agent>;
+const sent: PushMessage[][] = [];
+let reply: (m: PushMessage[]) => Array<{ status: string; details?: { error?: string } }> = (m) => m.map(() => ({ status: 'ok' }));
+const me = () => seed.users['youssef@nova.test'];
+const TOKEN = 'ExponentPushToken[abc123DEF]';
+const flush = () => new Promise((r) => setTimeout(r, 150));
+
+beforeAll(async () => {
+  process.env.PUSH_ENABLED = 'true';
+  resetEnvForTests();
+  await resetInfra();
+  app = await createApp();
+  await app.init();
+  db = app.get(DB);
+  svc = app.get(NotificationsService);
+  push = app.get(PushService);
+  push.transport = async (m) => {
+    sent.push(m);
+    return reply(m);
+  };
+  seed = (await seedDemo(db, 'push-password-123')) as typeof seed;
+  agent = request.agent(app.getHttpServer());
+  await agent.post('/api/auth/login').send({ email: 'youssef@nova.test', password: seed.password }).expect(200);
+});
+
+afterAll(async () => {
+  delete process.env.PUSH_ENABLED;
+  resetEnvForTests();
+  await app?.close();
+});
+
+describe('push notifications', () => {
+  it('rejects anything that is not an Expo push token', async () => {
+    await agent.post('/api/notifications/devices').send({ token: 'hello', platform: 'ios' }).expect(400);
+  });
+
+  it('a registered phone gets the alert in the reader language, with the lead to open', async () => {
+    await agent.post('/api/notifications/devices').send({ token: TOKEN, platform: 'ios' }).expect(200);
+    await db.update(users).set({ locale: 'ar' }).where(eq(users.id, me()));
+    sent.length = 0;
+    const [row] = await svc.send([me()], {
+      companyId: seed.companyId,
+      type: 'LEAD_MOVED',
+      title: 'fallback',
+      body: 'fallback',
+      data: { client: 'Mona Adel', toName: 'Karim' },
+    });
+    await flush();
+    expect(sent).toHaveLength(1);
+    const m = sent[0]![0]!;
+    expect(m.to).toBe(TOKEN);
+    expect(m.title).not.toBe('fallback');
+    expect(m.title + m.body).toMatch(/[\u0600-\u06ff]/);
+    expect(m.data).toMatchObject({ notificationId: row!.id, companyId: seed.companyId, type: 'LEAD_MOVED' });
+    expect(m.badge).toBeGreaterThan(0);
+  });
+
+  it('a phone signed in by someone else moves to them', async () => {
+    const other = seed.users['karim@nova.test'] ?? Object.values(seed.users).find((u) => u !== me())!;
+    await push.register(other, TOKEN, 'ios');
+    const rows = await db.select().from(pushDevices).where(eq(pushDevices.token, TOKEN));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.userId).toBe(other);
+    await agent.post('/api/notifications/devices').send({ token: TOKEN, platform: 'ios' }).expect(200);
+  });
+
+  it('forgets a token Expo says is no longer registered', async () => {
+    reply = (m) => m.map(() => ({ status: 'error', details: { error: 'DeviceNotRegistered' } }));
+    await svc.send([me()], { companyId: seed.companyId, type: 'LEAD_ASSIGNED', title: 't', body: 'b' });
+    await flush();
+    expect(await db.select().from(pushDevices).where(eq(pushDevices.token, TOKEN))).toHaveLength(0);
+    reply = (m) => m.map(() => ({ status: 'ok' }));
+  });
+
+  it('signing out removes the phone, and a failing push never breaks sending', async () => {
+    await agent.post('/api/notifications/devices').send({ token: TOKEN, platform: 'android' }).expect(200);
+    await agent.post('/api/notifications/devices/remove').send({ token: TOKEN }).expect(200);
+    expect(await db.select().from(pushDevices).where(eq(pushDevices.token, TOKEN))).toHaveLength(0);
+    await agent.post('/api/notifications/devices').send({ token: TOKEN, platform: 'android' }).expect(200);
+    push.transport = async () => {
+      throw new Error('network down');
+    };
+    const rows = await svc.send([me()], { companyId: seed.companyId, type: 'LEAD_ASSIGNED', title: 't', body: 'b' });
+    expect(rows).toHaveLength(1);
+    await flush();
+  });
+});
