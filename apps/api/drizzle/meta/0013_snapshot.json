@@ -1,5 +1,5 @@
 {
-  "id": "3e6a1bc8-6904-41cd-9cf3-091c8f085fb7",
+  "id": "bb509611-8a26-41cc-b61b-9e99fe66d37b",
   "prevId": "d43052de-0d0a-47a0-a97f-b641745f2a22",
   "version": "7",
   "dialect": "postgresql",
@@ -3046,6 +3046,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3105,6 +3111,19 @@
             "id"
           ],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "push_devices_session_id_sessions_id_fk": {
+          "name": "push_devices_session_id_sessions_id_fk",
+          "tableFrom": "push_devices",
+          "tableTo": "sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

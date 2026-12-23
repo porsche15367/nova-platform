@@ -102,6 +102,8 @@ export const MoveLead = forwardRef<SheetRef, Props>(function MoveLead({ lead, on
               ? i.t('moveDlg.useRecycle', { status: i.t(`actions.${lead.status}`) })
               : errorText(e, i.t('common.error')),
       );
+      // Choose again from the real state.
+      if (code === 'HOLDER_CHANGED') setTo(null);
       refreshLeads();
       void targets.refetch();
     } finally {
@@ -133,6 +135,8 @@ export const MoveLead = forwardRef<SheetRef, Props>(function MoveLead({ lead, on
       {error ? <Notice tone="error" text={error} onClose={() => setError(null)} /> : null}
       {targets.isLoading ? (
         <Text tone="muted">{i.t('common.loading')}</Text>
+      ) : targets.error ? (
+        <Notice tone="error" text={errorText(targets.error, i.t('common.error'))} />
       ) : list.length ? (
         <PickList
           label={recycle ? i.t('moveDlg.recycleTo') : i.t('history.moveTo')}

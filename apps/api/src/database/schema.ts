@@ -436,6 +436,10 @@ export const pushDevices = pgTable(
       .references(() => users.id),
     token: text('token').notNull(),
     platform: text('platform').notNull(),
+    /** The sign-in it came from: signing out, a password reset or an expired session ends its pushes. */
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
     createdAt: createdAt(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
   },

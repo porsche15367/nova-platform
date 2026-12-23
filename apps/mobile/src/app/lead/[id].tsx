@@ -50,12 +50,15 @@ export default function LeadScreen() {
       />
     );
 
-  const mine = !!me && l.holder?.id === me.id;
+  const holds = !!me && l.holder?.id === me.id;
+  // A salesman records outcomes on their own lead. A manager who holds one (an auto-switch sent it up) moves it on.
+  const mine = holds && l.stage === 'SALESMAN';
   // Managers move a lead on, or recycle a Not interested / Not reachable one when the company's rules allow it.
   const closed = RECYCLABLE_STATUSES.includes(l.status);
   const canMove =
     !mine &&
     !!l.holder &&
+    l.stage !== 'OPERATIONS' &&
     (closed
       ? roles.includes('CEO') || roles.some((r) => (rules.data?.recycleRoles ?? []).includes(r as never))
       : roles.some((r) => ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'].includes(r)));
@@ -68,7 +71,7 @@ export default function LeadScreen() {
     [i.t('common.source'), i.t(`sources.${l.source}`)],
     [i.t('mobile.assignedToYou'), l.assignedAt ? i.dt(l.assignedAt) : '—'],
   ];
-  if (l.holder && !mine) rows.push([i.t('common.holder'), l.holder.name]);
+  if (l.holder && !holds) rows.push([i.t('common.holder'), l.holder.name]);
   if (l.note) rows.push([i.t('leads.note'), l.note]);
 
   return (

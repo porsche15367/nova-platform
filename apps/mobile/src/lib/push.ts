@@ -42,6 +42,8 @@ async function ensureChannels(t: (k: string) => string) {
 /** Asks once after sign-in, then sends this phone's push token to the server. Quietly does nothing on failure. */
 export function usePushRegistration(signedIn: boolean, t: (k: string) => string) {
   useEffect(() => {
+    // Signed out: no count on the app icon.
+    if (!signedIn) void Notifications.setBadgeCountAsync(0).catch(() => undefined);
     if (!signedIn || Platform.OS === 'web' || !Device.isDevice) return;
     let cancelled = false;
     void (async () => {
@@ -84,4 +86,11 @@ export function usePushTaps(signedIn: boolean) {
     else router.navigate('/alerts');
     void Notifications.clearLastNotificationResponseAsync?.();
   }, [response, signedIn]);
+}
+
+/** The app icon's count follows the unread alerts as they're read, not only when a push arrives. */
+export function useIconBadge(unread: number) {
+  useEffect(() => {
+    void Notifications.setBadgeCountAsync(unread).catch(() => undefined);
+  }, [unread]);
 }

@@ -31,7 +31,7 @@ export class NotificationsController {
   @Post('devices')
   @HttpCode(200)
   async addDevice(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(deviceSchema)) b: z.infer<typeof deviceSchema>) {
-    await this.push.register(a.userId, b.token, b.platform);
+    await this.push.register(a.userId, a.sessionId, b.token, b.platform);
     return { ok: true };
   }
 

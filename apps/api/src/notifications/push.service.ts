@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { alertText, wordsFor, type Locale, type NotificationItem } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db } from '../database/db';
-import { notifications, pushDevices, users } from '../database/schema';
+import { notifications, pushDevices, sessions, users } from '../database/schema';
 import { env } from '../config/env';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
@@ -34,11 +34,11 @@ export class PushService {
   constructor(@Inject(DB) private readonly db: Db) {}
 
   /** The phone that signed in now belongs to this person; a token moves with whoever signed in last. */
-  async register(userId: string, token: string, platform: 'ios' | 'android') {
+  async register(userId: string, sessionId: string, token: string, platform: 'ios' | 'android') {
     await this.db
       .insert(pushDevices)
-      .values({ userId, token, platform })
-      .onConflictDoUpdate({ target: pushDevices.token, set: { userId, platform, lastSeenAt: sql`now()` } });
+      .values({ userId, sessionId, token, platform })
+      .onConflictDoUpdate({ target: pushDevices.token, set: { userId, sessionId, platform, lastSeenAt: sql`now()` } });
   }
 
   /** Signing out on a phone stops its pushes. Only the owner can remove their own token. */
@@ -55,7 +55,10 @@ export class PushService {
         .select({ userId: pushDevices.userId, token: pushDevices.token, locale: users.locale })
         .from(pushDevices)
         .innerJoin(users, eq(users.id, pushDevices.userId))
-        .where(inArray(pushDevices.userId, userIds));
+        // Only while that sign-in is still valid and the person still active: client names never reach a
+        // phone that was signed out, reset or turned off.
+        .innerJoin(sessions, eq(sessions.id, pushDevices.sessionId))
+        .where(and(inArray(pushDevices.userId, userIds), gt(sessions.expiresAt, sql`now()`), eq(users.isActive, true)));
       if (!devices.length) return;
       const unread = await this.unreadCounts(userIds);
       const messages: PushMessage[] = [];
@@ -76,10 +79,15 @@ export class PushService {
       }
       for (let i = 0; i < messages.length; i += BATCH) {
         const chunk = messages.slice(i, i + BATCH);
-        const tickets = await this.transport(chunk);
-        // A phone that uninstalled the app or turned notifications off for good: forget its token.
-        const gone = chunk.filter((_, k) => tickets[k]?.details?.error === 'DeviceNotRegistered').map((m) => m.to);
-        if (gone.length) await this.db.delete(pushDevices).where(inArray(pushDevices.token, gone));
+        try {
+          const tickets = await this.transport(chunk);
+          // A phone that uninstalled the app or turned notifications off for good: forget its token.
+          const gone = chunk.filter((_, k) => tickets[k]?.details?.error === 'DeviceNotRegistered').map((m) => m.to);
+          if (gone.length) await this.db.delete(pushDevices).where(inArray(pushDevices.token, gone));
+        } catch (e) {
+          // One failed batch never stops the rest.
+          this.log.warn(`Push batch failed: ${(e as Error).message}`);
+        }
       }
     } catch (e) {
       this.log.warn(`Push failed: ${(e as Error).message}`);
@@ -106,6 +114,7 @@ export class PushService {
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify(messages),
+      signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) throw new Error(`Expo push HTTP ${res.status}`);
     const json = (await res.json()) as { data?: Array<{ status: string; details?: { error?: string } }> };

@@ -8,7 +8,7 @@ import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
 import type { Db } from '../src/database/db';
-import { pushDevices, users } from '../src/database/schema';
+import { pushDevices, sessions, users } from '../src/database/schema';
 import { NotificationsService } from '../src/notifications/notifications.service';
 import { PushService, type PushMessage } from '../src/notifications/push.service';
 import { resetEnvForTests } from '../src/config/env';
@@ -77,7 +77,8 @@ describe('push notifications', () => {
 
   it('a phone signed in by someone else moves to them', async () => {
     const other = seed.users['karim@nova.test'] ?? Object.values(seed.users).find((u) => u !== me())!;
-    await push.register(other, TOKEN, 'ios');
+    const [sess] = await db.select().from(sessions).limit(1);
+    await push.register(other, sess!.id, TOKEN, 'ios');
     const rows = await db.select().from(pushDevices).where(eq(pushDevices.token, TOKEN));
     expect(rows).toHaveLength(1);
     expect(rows[0]!.userId).toBe(other);
@@ -90,6 +91,33 @@ describe('push notifications', () => {
     await flush();
     expect(await db.select().from(pushDevices).where(eq(pushDevices.token, TOKEN))).toHaveLength(0);
     reply = (m) => m.map(() => ({ status: 'ok' }));
+  });
+
+  it('sends nothing once the sign-in has expired or the person is turned off, and signing out removes the phone', async () => {
+    await agent.post('/api/notifications/devices').send({ token: TOKEN, platform: 'ios' }).expect(200);
+    await db.update(sessions).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(sessions.userId, me()));
+    sent.length = 0;
+    await svc.send([me()], { companyId: seed.companyId, type: 'LEAD_ASSIGNED', title: 't', body: 'b' });
+    await flush();
+    expect(sent).toHaveLength(0);
+    await db.update(sessions).set({ expiresAt: new Date(Date.now() + 86_400_000) }).where(eq(sessions.userId, me()));
+    await db.update(users).set({ isActive: false }).where(eq(users.id, me()));
+    await svc.send([me()], { companyId: seed.companyId, type: 'LEAD_ASSIGNED', title: 't', body: 'b' });
+    await flush();
+    expect(sent).toHaveLength(0);
+    await db.update(users).set({ isActive: true }).where(eq(users.id, me()));
+    const [dev] = await db.select().from(pushDevices).where(eq(pushDevices.token, TOKEN));
+    await db.delete(sessions).where(eq(sessions.id, dev!.sessionId));
+    expect(await db.select().from(pushDevices).where(eq(pushDevices.token, TOKEN))).toHaveLength(0);
+    await agent.post('/api/auth/login').send({ email: 'youssef@nova.test', password: seed.password }).expect(200);
+  });
+
+  it('a person cannot remove someone else’s phone', async () => {
+    const other = Object.values(seed.users).find((u) => u !== me())!;
+    const [sess] = await db.select().from(sessions).where(eq(sessions.userId, me())).limit(1);
+    await push.register(other, sess!.id, 'ExponentPushToken[otherPhone1]', 'ios');
+    await agent.post('/api/notifications/devices/remove').send({ token: 'ExponentPushToken[otherPhone1]' }).expect(200);
+    expect(await db.select().from(pushDevices).where(eq(pushDevices.token, 'ExponentPushToken[otherPhone1]'))).toHaveLength(1);
   });
 
   it('signing out removes the phone, and a failing push never breaks sending', async () => {

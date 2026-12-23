@@ -7,6 +7,7 @@ import { useNotifState } from '@/lib/live';
 import { isSalesman, rolesOf, seesInsights, useMe, useServerPrefs } from '@/lib/me';
 import { useColors } from '@/lib/use-theme';
 import { UrgentBanner } from '@/features/alerts/urgent-banner';
+import { useIconBadge } from '@/lib/push';
 
 /** Signing in, a cold start and a reload all open on My leads. */
 export const unstable_settings = { initialRouteName: '(leads)' };
@@ -39,6 +40,7 @@ export default function TabsLayout() {
   const notif = useNotifState();
   const needs = counts.data?.needsAction ?? 0;
   const unread = notif.data?.unread ?? 0;
+  useIconBadge(unread);
   const triggers = [
     <NativeTabs.Trigger key="leads" name="(leads)">
       <NativeTabs.Trigger.Label>{salesman ? t('nav.myLeads') : t('nav.allLeads')}</NativeTabs.Trigger.Label>
