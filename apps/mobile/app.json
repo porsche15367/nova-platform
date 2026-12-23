@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Nova Properties",
+    "name": "Nova Sales",
     "slug": "nova-properties",
     "owner": "jimmy69",
     "version": "1.0.0",
@@ -119,10 +119,10 @@
     "locales": {
       "ar": {
         "ios": {
-          "CFBundleDisplayName": "نوفا العقارية"
+          "CFBundleDisplayName": "نوفا للمبيعات"
         },
         "android": {
-          "app_name": "نوفا العقارية"
+          "app_name": "نوفا للمبيعات"
         }
       }
     },
