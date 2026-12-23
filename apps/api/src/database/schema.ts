@@ -426,6 +426,26 @@ export const notificationSeen = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.companyId] })],
 );
 
+/** Phones that get push notifications: one row per Expo push token, owned by whoever signed in on it last. */
+export const pushDevices = pgTable(
+  'push_devices',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    token: text('token').notNull(),
+    platform: text('platform').notNull(),
+    /** The sign-in it came from: signing out, a password reset or an expired session ends its pushes. */
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('push_devices_token_uq').on(t.token), index('push_devices_user_idx').on(t.userId)],
+);
+
 /** Counts per salesman per day, updated as actions happen. Teams and units roll up from here. */
 export const performanceDaily = pgTable(
   'performance_daily',

@@ -3,7 +3,7 @@ import { Tabs } from 'expo-router';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useNotifState } from '@/lib/live';
-import { isSalesman, rolesOf, useMe, useServerPrefs } from '@/lib/me';
+import { isSalesman, rolesOf, seesInsights, useMe, useServerPrefs } from '@/lib/me';
 import { headerFont } from '@/lib/theme';
 import { useColors } from '@/lib/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
@@ -18,7 +18,8 @@ export default function TabsLayout() {
   useServerPrefs();
   const c = useColors();
   const { t } = useI18n();
-  const salesman = isSalesman(rolesOf(useMe().data));
+  const roles = rolesOf(useMe().data);
+  const salesman = isSalesman(roles);
   const counts = useQuery({
     queryKey: ['counts', 'badges'],
     queryFn: () => api.leads.counts(),
@@ -47,6 +48,14 @@ export default function TabsLayout() {
           title: salesman ? t('nav.myLeads') : t('nav.allLeads'),
           tabBarIcon: icon(salesman ? 'users' : 'list'),
           tabBarBadge: needs || undefined,
+        }}
+      />
+      <Tabs.Screen
+        name="insights"
+        options={{
+          title: t('mobile.insights'),
+          tabBarIcon: icon('chart'),
+          href: seesInsights(roles) ? undefined : null,
         }}
       />
       <Tabs.Screen name="inventory" options={{ title: t('nav.inventory'), tabBarIcon: icon('home') }} />

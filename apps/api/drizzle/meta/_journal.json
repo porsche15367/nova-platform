@@ -92,6 +92,13 @@
       "when": 1797974531568,
       "tag": "0012_notifications_created_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797988218399,
+      "tag": "0013_push_devices",
+      "breakpoints": true
     }
   ]
 }

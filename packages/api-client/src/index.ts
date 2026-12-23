@@ -204,6 +204,10 @@ export function createApiClient(opts: ClientOptions) {
         call<{ ok: true } & NotificationState>('POST', '/notifications/read', { ids }),
       /** The bell or the page was opened. */
       seen: () => call<{ ok: true } & NotificationState>('POST', '/notifications/seen'),
+      /** A phone's Expo push token, so this person's alerts reach it when the app is closed. */
+      addDevice: (token: string, platform: 'ios' | 'android') =>
+        call<{ ok: true }>('POST', '/notifications/devices', { token, platform }),
+      removeDevice: (token: string) => call<{ ok: true }>('POST', '/notifications/devices/remove', { token }),
     },
     inventory: {
       developers: (q: { q?: string; limit?: number; cursor?: string } = {}) =>

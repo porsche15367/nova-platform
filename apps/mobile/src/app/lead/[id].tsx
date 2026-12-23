@@ -5,7 +5,9 @@ import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, errorText } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { useMe } from '@/lib/me';
+import { rolesOf, useMe } from '@/lib/me';
+import { MoveLead } from '@/features/leads/move-lead';
+import { RECYCLABLE_STATUSES } from '@nova/shared';
 import { space } from '@/lib/theme';
 import { useColors } from '@/lib/use-theme';
 import { budget, fmtPhone, isolate, telLink, waLink, want } from '@/features/leads/lead-text';
@@ -27,6 +29,13 @@ export default function LeadScreen() {
   const i = useI18n();
   const insets = useSafeAreaInsets();
   const me = useMe().data;
+  const roles = rolesOf(me);
+  const rules = useQuery({
+    queryKey: ['rules'],
+    queryFn: () => api.settings.rules(),
+    staleTime: 10 * 60_000,
+  });
+  const mover = useSheet();
   const sheet = useSheet();
   const lead = useQuery({ queryKey: ['lead', id], queryFn: () => api.leads.get(id) });
   const pull = usePullRefresh(() => lead.refetch());
@@ -41,7 +50,18 @@ export default function LeadScreen() {
       />
     );
 
-  const mine = !!me && l.holder?.id === me.id;
+  const holds = !!me && l.holder?.id === me.id;
+  // A salesman records outcomes on their own lead. A manager who holds one (an auto-switch sent it up) moves it on.
+  const mine = holds && l.stage === 'SALESMAN';
+  // Managers move a lead on, or recycle a Not interested / Not reachable one when the company's rules allow it.
+  const closed = RECYCLABLE_STATUSES.includes(l.status);
+  const canMove =
+    !mine &&
+    !!l.holder &&
+    l.stage !== 'OPERATIONS' &&
+    (closed
+      ? roles.includes('CEO') || roles.some((r) => (rules.data?.recycleRoles ?? []).includes(r as never))
+      : roles.some((r) => ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'].includes(r)));
   const phone = l.client.phone;
   const rows: Array<[string, string]> = [
     [i.t('leads.lookingFor'), want(i, l)],
@@ -51,7 +71,7 @@ export default function LeadScreen() {
     [i.t('common.source'), i.t(`sources.${l.source}`)],
     [i.t('mobile.assignedToYou'), l.assignedAt ? i.dt(l.assignedAt) : '—'],
   ];
-  if (l.holder && !mine) rows.push([i.t('common.holder'), l.holder.name]);
+  if (l.holder && !holds) rows.push([i.t('common.holder'), l.holder.name]);
   if (l.note) rows.push([i.t('leads.note'), l.note]);
 
   return (
@@ -59,7 +79,7 @@ export default function LeadScreen() {
       <Stack.Screen options={{ title: i.t('mobile.lead') }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: (mine ? 96 : space.xl) + insets.bottom }}
+        contentContainerStyle={{ paddingBottom: (mine || canMove ? 96 : space.xl) + insets.bottom }}
         refreshControl={<RefreshControl {...pull} tintColor={c.action} colors={[c.action]} />}
       >
         <View style={s.top}>
@@ -155,6 +175,34 @@ export default function LeadScreen() {
           />
           <Button label={i.t('leads.record')} onPress={sheet.open} grow haptic />
         </View>
+      ) : null}
+      {canMove ? (
+        <View
+          style={[
+            s.bar,
+            { backgroundColor: c.surface, borderTopColor: c.line, paddingBottom: insets.bottom + space.sm },
+          ]}
+        >
+          <Button
+            kind="move"
+            label={i.t(closed ? 'common.recycle' : 'common.moveLead')}
+            onPress={mover.open}
+            grow
+            haptic
+          />
+        </View>
+      ) : null}
+      {canMove ? (
+        <MoveLead
+          ref={mover.ref}
+          lead={l}
+          onCancel={mover.close}
+          onDone={(msg) => {
+            mover.close();
+            useToast.getState().show(msg);
+            void lead.refetch();
+          }}
+        />
       ) : null}
       {mine ? (
         <RecordOutcome
