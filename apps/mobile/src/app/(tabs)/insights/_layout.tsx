@@ -7,7 +7,7 @@ export default function Layout() {
   const options = useStackOptions();
   return (
     <Stack screenOptions={options}>
-      <Stack.Screen name="index" options={{ title: t('mobile.insights'), headerLargeTitleEnabled: true }} />
+      <Stack.Screen name="index" options={{ title: t('mobile.insights') }} />
       <Stack.Screen name="view" options={{ title: '' }} />
     </Stack>
   );

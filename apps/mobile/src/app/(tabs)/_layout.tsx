@@ -43,7 +43,7 @@ export default function TabsLayout() {
   useIconBadge(unread);
   const triggers = [
     <NativeTabs.Trigger key="leads" name="(leads)">
-      <NativeTabs.Trigger.Label>{salesman ? t('nav.myLeads') : t('nav.allLeads')}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger.Label>{salesman ? t('nav.myLeads') : t('mobile.tabLeads')}</NativeTabs.Trigger.Label>
       <NativeTabs.Trigger.Icon
         src={salesman ? require('../../../assets/tabs/users.png') : require('../../../assets/tabs/list.png')}
         renderingMode="template"
@@ -60,7 +60,7 @@ export default function TabsLayout() {
       <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/home.png')} renderingMode="template" />
     </NativeTabs.Trigger>,
     <NativeTabs.Trigger key="alerts" name="alerts">
-      <NativeTabs.Trigger.Label>{t('nav.alerts')}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger.Label>{t('mobile.tabAlerts')}</NativeTabs.Trigger.Label>
       <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/bell.png')} renderingMode="template" />
       {unread > 0 ? (
         <NativeTabs.Trigger.Badge>{unread > 99 ? '99+' : String(unread)}</NativeTabs.Trigger.Badge>
