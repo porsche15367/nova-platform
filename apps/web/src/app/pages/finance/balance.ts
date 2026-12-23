@@ -49,17 +49,17 @@ import { MonthRangePicker, type MonthRange } from './range';
                       }
                     </td>
                     <td class="text-end whitespace-nowrap">{{ sided(r.opening) }}</td>
-                    <td class="text-end whitespace-nowrap" dir="ltr">{{ r.debit ? egp(r.debit) : '' }}</td>
-                    <td class="text-end whitespace-nowrap" dir="ltr">{{ r.credit ? egp(r.credit) : '' }}</td>
+                    <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ r.debit ? egp(r.debit) : '' }}</bdi></td>
+                    <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ r.credit ? egp(r.credit) : '' }}</bdi></td>
                     <td class="text-end whitespace-nowrap">{{ sided(r.closing) }}</td>
                   </tr>
                 }
                 <tr class="font-semibold">
                   <td>{{ i.t('fin.total') }}</td>
-                  <td class="text-end" dir="ltr">{{ egp(t.opening) }}</td>
-                  <td class="text-end whitespace-nowrap" dir="ltr">{{ egp(t.debit) }}</td>
-                  <td class="text-end whitespace-nowrap" dir="ltr">{{ egp(t.credit) }}</td>
-                  <td class="text-end" dir="ltr">{{ egp(t.closing) }}</td>
+                  <td class="text-end"><bdi dir="ltr">{{ egp(t.opening) }}</bdi></td>
+                  <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ egp(t.debit) }}</bdi></td>
+                  <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ egp(t.credit) }}</bdi></td>
+                  <td class="text-end"><bdi dir="ltr">{{ egp(t.closing) }}</bdi></td>
                 </tr>
               </tbody>
             </table>

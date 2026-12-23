@@ -51,9 +51,9 @@ import { MonthRangePicker, type MonthRange } from './range';
                     <td class="whitespace-nowrap">{{ b.day(r.date) }}</td>
                     <td><a class="link" [routerLink]="['/accounting/entries', r.entryId]">{{ r.number }}</a></td>
                     <td class="min-w-48"><bdi>{{ r.memo }}</bdi></td>
-                    <td class="text-end whitespace-nowrap" dir="ltr">{{ r.amount > 0 ? egp(r.amount) : '' }}</td>
-                    <td class="text-end whitespace-nowrap" dir="ltr">{{ r.amount < 0 ? egp(-r.amount) : '' }}</td>
-                    <td class="text-end font-semibold whitespace-nowrap" dir="ltr">{{ egp(side(r.balance)) }}</td>
+                    <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ r.amount > 0 ? egp(r.amount) : '' }}</bdi></td>
+                    <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ r.amount < 0 ? egp(-r.amount) : '' }}</bdi></td>
+                    <td class="text-end font-semibold whitespace-nowrap"><bdi dir="ltr">{{ egp(side(r.balance)) }}</bdi></td>
                   </tr>
                 }
               </tbody>

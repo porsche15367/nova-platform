@@ -56,11 +56,11 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
                       <span class="block text-xs text-ink-muted"><bdi>{{ l.memo }}</bdi></span>
                     }
                   </td>
-                  <td class="text-end whitespace-nowrap" dir="ltr">{{ l.amount > 0 ? egp(l.amount) : '' }}</td>
-                  <td class="text-end whitespace-nowrap" dir="ltr">{{ l.amount < 0 ? egp(-l.amount) : '' }}</td>
+                  <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ l.amount > 0 ? egp(l.amount) : '' }}</bdi></td>
+                  <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ l.amount < 0 ? egp(-l.amount) : '' }}</bdi></td>
                 </tr>
               }
-              <tr class="font-semibold"><td>{{ i.t('fin.total') }}</td><td class="text-end whitespace-nowrap" dir="ltr">{{ egp(e.total) }}</td><td class="text-end whitespace-nowrap" dir="ltr">{{ egp(creditOf(e)) }}</td></tr>
+              <tr class="font-semibold"><td>{{ i.t('fin.total') }}</td><td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ egp(e.total) }}</bdi></td><td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ egp(creditOf(e)) }}</bdi></td></tr>
             </tbody>
           </table>
         </div>
@@ -116,7 +116,7 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
           </div>
           @for (r of rows(); track r.key; let n = $index) {
             <div class="line-grid max-md:rounded-lg max-md:border max-md:border-line max-md:p-3">
-              <input class="input max-md:col-span-full" list="fin-accounts" autocomplete="off" [placeholder]="i.t('fin.pickAccount')" [attr.aria-label]="i.t('fin.account') + ' ' + (n + 1)" [value]="r.account" (input)="set(r.key, { account: val($event) })" />
+              <input class="input max-md:col-span-full" list="fin-accounts" autocomplete="off" [placeholder]="i.t('fin.pickAccount')" [attr.aria-label]="i.t('fin.account') + ' ' + (n + 1)" [value]="r.account" (input)="set(r.key, { account: val($event) })" (blur)="tidy(r.key)" />
               <input class="input text-end" dir="ltr" inputmode="decimal" [placeholder]="i.t('fin.debit')" [attr.aria-label]="i.t('fin.debit') + ' ' + (n + 1)" [value]="r.debit" (input)="set(r.key, { debit: val($event), credit: '' })" (blur)="tidy(r.key)" />
               <input class="input text-end" dir="ltr" inputmode="decimal" [placeholder]="i.t('fin.credit')" [attr.aria-label]="i.t('fin.credit') + ' ' + (n + 1)" [value]="r.credit" (input)="set(r.key, { credit: val($event), debit: '' })" (blur)="tidy(r.key)" />
               <input class="input max-md:col-span-1" maxlength="300" [placeholder]="i.t('fin.lineMemo')" [attr.aria-label]="i.t('fin.lineMemo') + ' ' + (n + 1)" [value]="r.memo" (input)="set(r.key, { memo: val($event) })" />
@@ -225,12 +225,13 @@ export class EntryPage {
   protected set(key: number, patch: Partial<Row>) {
     this.rows.update((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   }
-  /** Show the amount the way it will be saved: 1250.5 → 1,250.50. */
+  /** Show the line the way it will be saved: 1250.5 → 1,250.50, and a typed code with its name. */
   protected tidy(key: number) {
     const r = this.rows().find((x) => x.key === key);
     if (!r) return;
     const show = (t: string) => (parseEgp(t) ? fmtEgp(parseEgp(t)!) : t);
-    this.set(key, { debit: show(r.debit), credit: show(r.credit) });
+    const acc = this.options().find((o) => o.code === r.account.trim());
+    this.set(key, { account: acc?.label ?? r.account, debit: show(r.debit), credit: show(r.credit) });
   }
   protected add() {
     this.rows.update((rs) => [...rs, blank()]);

@@ -61,7 +61,7 @@ const TABS = ['entries', 'tree', 'balance', 'months', 'history'] as const;
             <a class="nv-tab border-transparent text-ink-muted no-underline hover:text-ink" [routerLink]="'/accounting/' + t" routerLinkActive="border-action! text-action!" ariaCurrentWhenActive="page">{{ i.t('fin.tabs.' + t) }}</a>
           }
         </nav>
-        <router-outlet />
+        <router-outlet class="hidden" />
       }
     }
   `,

@@ -50,7 +50,7 @@ import { Books } from './books';
                       <span class="block text-xs text-ink-muted">{{ i.t('fin.reversesN', { n: r.number }) }}</span>
                     }
                   </td>
-                  <td class="text-end font-semibold whitespace-nowrap" dir="ltr">{{ egp(e.total) }}</td>
+                  <td class="text-end font-semibold whitespace-nowrap"><bdi dir="ltr">{{ egp(e.total) }}</bdi></td>
                   <td class="whitespace-nowrap">
                     <span class="chip" [class]="tone(e)">{{ label(e) }}</span>
                   </td>

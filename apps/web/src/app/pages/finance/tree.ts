@@ -36,12 +36,12 @@ type Panel = { kind: 'add'; parent: AccountItem } | { kind: 'edit'; item: Node }
                 <button type="button" class="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-start text-ink" [attr.aria-expanded]="!folded().has(a.id)" (click)="toggle(a.id)">
                   <nv-icon name="chevron" [size]="16" class="text-ink-muted transition-transform" [class]="folded().has(a.id) ? '-rotate-90 rtl:rotate-90' : ''" />
                   <span class="tabular text-ink-muted" dir="ltr">{{ a.code }}</span>
-                  <span class="truncate font-semibold">{{ b.name(a) }}</span>
+                  <span class="truncate max-sm:whitespace-normal font-semibold">{{ b.name(a) }}</span>
                 </button>
               } @else {
                 <a class="flex min-h-11 min-w-0 flex-1 items-center gap-2 ps-6 text-ink no-underline" [routerLink]="a.isLeaf ? ['/accounting/tree', a.id] : null">
                   <span class="tabular text-ink-muted" dir="ltr">{{ a.code }}</span>
-                  <span class="truncate" [class.font-semibold]="!a.isLeaf">{{ b.name(a) }}</span>
+                  <span class="truncate max-sm:whitespace-normal" [class.font-semibold]="!a.isLeaf">{{ b.name(a) }}</span>
                 </a>
               }
               @if (a.moneyKind) {
@@ -52,12 +52,12 @@ type Panel = { kind: 'add'; parent: AccountItem } | { kind: 'edit'; item: Node }
               }
               <span class="tabular ms-auto whitespace-nowrap" [class.font-semibold]="!a.isLeaf" [class.text-ink-muted]="!a.balance" dir="ltr">{{ egp(natural(a)) }}</span>
               @if (b.canWrite()) {
-                <span class="flex w-36 justify-end gap-1 max-sm:w-full">
+                <span class="flex w-48 justify-end gap-1 max-sm:w-full">
                   @if (a.active && (!a.isLeaf || !a.used)) {
-                    <button type="button" class="btn btn-ghost btn-sm" [attr.aria-label]="i.t('fin.addUnderOf', { name: b.name(a) })" (click)="open({ kind: 'add', parent: a })">{{ i.t('fin.addUnder') }}</button>
+                    <button type="button" class="btn btn-ghost btn-sm whitespace-nowrap" [attr.aria-label]="i.t('fin.addUnderOf', { name: b.name(a) })" (click)="open({ kind: 'add', parent: a })">{{ i.t('fin.addUnder') }}</button>
                   }
                   @if (a.parentId) {
-                    <button type="button" class="btn btn-ghost btn-sm" [attr.aria-label]="i.t('common.edit') + ' ' + b.name(a)" (click)="open({ kind: 'edit', item: a })">{{ i.t('common.edit') }}</button>
+                    <button type="button" class="btn btn-ghost btn-sm whitespace-nowrap" [attr.aria-label]="i.t('common.edit') + ' ' + b.name(a)" (click)="open({ kind: 'edit', item: a })">{{ i.t('common.edit') }}</button>
                   }
                 </span>
               }
