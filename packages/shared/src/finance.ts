@@ -1,0 +1,319 @@
+import { westernDigits } from './format';
+
+/** The five roots of the tree. An account keeps its root's type for life. */
+export const ACCOUNT_TYPES = ['ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE'] as const;
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
+
+/**
+ * Accounts that hold money or a promise of money. Taking from one of them is "money going out", which the CEO approves.
+ * Everything under a money account is a money account of the same kind.
+ */
+export const MONEY_KINDS = ['CASH', 'CHEQUES_IN', 'CHEQUES_OUT'] as const;
+export type MoneyKind = (typeof MONEY_KINDS)[number];
+
+export const ENTRY_STATUSES = ['DRAFT', 'POSTED'] as const;
+export type EntryStatus = (typeof ENTRY_STATUSES)[number];
+
+export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL'] as const;
+export type EntrySource = (typeof ENTRY_SOURCES)[number];
+
+export const FINANCE_EVENT_TYPES = [
+  'BOOKS_STARTED',
+  'START_CHANGED',
+  'ACCOUNT_ADDED',
+  'ACCOUNT_CHANGED',
+  'ACCOUNT_CLOSED',
+  'ACCOUNT_REOPENED',
+  'ACCOUNT_DELETED',
+  'ENTRY_POSTED',
+  'ENTRY_REVERSED',
+  'MONTH_LOCKED',
+  'MONTH_REOPENED',
+] as const;
+export type FinanceEventType = (typeof FINANCE_EVENT_TYPES)[number];
+
+/** Why the books refused something. The web shows its own words for each, in the reader's language. */
+export const FINANCE_ERRORS = [
+  'NOT_STARTED',
+  'ALREADY_USED',
+  'LINES',
+  'BALANCE',
+  'LOCKED',
+  'BEFORE_START',
+  'FUTURE',
+  'OPENING_DATE',
+  'OPENING_TWICE',
+  'NEEDS_APPROVAL',
+  'CLOSED_ACCOUNT',
+  'NOT_LEAF',
+  'POSTED',
+  'REVERSED',
+  'REVERSAL',
+  'USED_PARENT',
+  'HAS_CHILDREN',
+  'IN_USE',
+  'HAS_BALANCE',
+  'CODE_TAKEN',
+  'CODE_PARENT',
+  'ROOT',
+  'MONTH_ORDER',
+  'MONTH_OPEN',
+  'MONTH_DRAFTS',
+] as const;
+export type FinanceError = (typeof FINANCE_ERRORS)[number];
+
+/** All amounts in the books are whole piasters (100 to the pound), so sums are exact. */
+export interface BooksItem {
+  /** First month of the books, YYYY-MM. */
+  startMonth: string;
+  /** Opening balances are dated the day before the first month. */
+  openingDate: string;
+  /** Last day of the last locked month; nothing can be posted up to and including it. */
+  lockedThrough: string | null;
+  /** The opening entry in force (draft or posted), if there is one. */
+  openingEntryId: string | null;
+  /** The start can move until the first entry is posted. */
+  canChangeStart: boolean;
+}
+
+export interface AccountItem {
+  id: string;
+  parentId: string | null;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  type: AccountType;
+  /** Only a leaf takes entries; a group adds up what is under it. */
+  isLeaf: boolean;
+  moneyKind: MoneyKind | null;
+  active: boolean;
+  /** Has entries or drafts, so it can't become a group or be deleted. */
+  used: boolean;
+  /** Debit less credit, in piasters. A group holds the total of everything under it. */
+  balance: number;
+}
+
+export interface AccountInput {
+  parentId: string;
+  /** Left out: the next free code under the parent. */
+  code?: string;
+  nameEn: string;
+  nameAr: string;
+  isLeaf: boolean;
+}
+
+export interface EntryLineItem {
+  id: string;
+  accountId: string;
+  accountCode: string;
+  accountNameEn: string;
+  accountNameAr: string;
+  /** Debit positive, credit negative, in piasters. */
+  amount: number;
+  memo: string | null;
+}
+
+export interface EntryItem {
+  id: string;
+  /** Given when posted, with no gaps. */
+  number: number | null;
+  date: string;
+  memo: string;
+  status: EntryStatus;
+  source: EntrySource;
+  /** Total of the debit side, in piasters. */
+  total: number;
+  createdByName: string;
+  createdAt: string;
+  postedByName: string | null;
+  postedAt: string | null;
+  /** This entry undoes that one. */
+  reverses: { id: string; number: number } | null;
+  /** That entry undoes this one. */
+  reversedBy: { id: string; number: number } | null;
+}
+
+export interface EntryDetail extends EntryItem {
+  lines: EntryLineItem[];
+}
+
+export interface EntryInput {
+  date: string;
+  memo: string;
+  /** The opening balances: dated the day before the first month, once. */
+  opening?: boolean;
+  lines: Array<{ accountId: string; amount: number; memo?: string | null }>;
+}
+
+export interface StatementRow {
+  entryId: string;
+  number: number;
+  date: string;
+  memo: string;
+  amount: number;
+  /** The account's balance after this row. */
+  balance: number;
+}
+
+export interface AccountStatement {
+  account: Pick<AccountItem, 'id' | 'code' | 'nameEn' | 'nameAr' | 'type'>;
+  opening: number;
+  debit: number;
+  credit: number;
+  closing: number;
+  rows: StatementRow[];
+  page: number;
+  pages: number;
+}
+
+export interface TrialBalanceRow {
+  accountId: string;
+  parentId: string | null;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  isLeaf: boolean;
+  depth: number;
+  opening: number;
+  debit: number;
+  credit: number;
+  closing: number;
+}
+
+export interface TrialBalance {
+  from: string;
+  to: string;
+  rows: TrialBalanceRow[];
+  /** Leaf totals: debit equals credit, and opening and closing add up to 0. */
+  totals: { opening: number; debit: number; credit: number; closing: number };
+}
+
+export interface MonthItem {
+  month: string;
+  status: 'OPEN' | 'LOCKED';
+  entries: number;
+  drafts: number;
+  /** This is the next month to lock, and it has ended. */
+  canLock: boolean;
+  /** This is the last locked month. */
+  canReopen: boolean;
+}
+
+export interface FinanceEventItem {
+  id: string;
+  type: FinanceEventType;
+  actorName: string;
+  at: string;
+  data: Record<string, string | number | boolean | null>;
+}
+
+/** Largest amount on one line: 100 billion pounds, well inside what a JavaScript number holds exactly. */
+export const MAX_PIASTERS = 10_000_000_000_000;
+
+/** "1,250.5" → 125050 piasters. Null when it isn't an amount with at most two decimals. Never goes through a float. */
+export function parseEgp(text: string): number | null {
+  const s = westernDigits(text).replace(/٫/g, '.').replace(/[,٬\s]/g, '');
+  const m = /^(\d{1,12})(?:\.(\d{0,2}))?$/.exec(s);
+  if (!m) return null;
+  const n = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+  return n <= MAX_PIASTERS ? n : null;
+}
+
+/** 125050 → "1,250.50". Accounting shows every piaster, unlike fmtMoney. */
+export function fmtEgp(piasters: number): string {
+  const abs = Math.abs(piasters);
+  const whole = new Intl.NumberFormat('en-US').format(Math.floor(abs / 100));
+  return `${piasters < 0 ? '-' : ''}${whole}.${String(abs % 100).padStart(2, '0')}`;
+}
+
+/** The side a balance normally sits on: what Nova owns and spends is debit, everything else credit. */
+export function naturalBalance(type: AccountType, balance: number): number {
+  return type === 'ASSET' || type === 'EXPENSE' || balance === 0 ? balance : -balance;
+}
+
+/** 'YYYY-MM' moved by n months. */
+export function addMonths(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number);
+  const i = y * 12 + (m - 1) + n;
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
+}
+
+/** Last day of a month: '2027-02' → '2027-02-28'. */
+export function monthEnd(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+type StarterAccount = { code: string; en: string; ar: string; money?: MoneyKind };
+const g = (code: string, en: string, ar: string, money?: MoneyKind): StarterAccount => ({ code, en, ar, money });
+
+/**
+ * The tree a brokerage starts with. A code's parent is the longest other code it starts with; the first digit is the type.
+ * An account with nothing under it takes entries.
+ */
+export const STARTER_TREE: StarterAccount[] = [
+  g('1', 'Assets', 'الأصول'),
+  g('11', 'Cash and banks', 'النقدية والبنوك', 'CASH'),
+  g('1101', 'Cash box', 'الخزينة', 'CASH'),
+  g('1102', 'Main bank account', 'البنك - الحساب الرئيسي', 'CASH'),
+  g('12', 'Owed to the company', 'مستحقات للشركة'),
+  g('1201', 'Owed by developers', 'المطورون - عمولات مستحقة'),
+  g('1202', 'Staff advances', 'سلف العاملين'),
+  g('1203', 'VAT to recover', 'ضريبة القيمة المضافة على المشتريات'),
+  g('1204', 'Tax withheld from the company', 'ضريبة خصم وتحصيل لصالح الشركة'),
+  g('1205', 'Cheques received', 'شيكات تحت التحصيل', 'CHEQUES_IN'),
+  g('1206', 'Staff cash to settle', 'عهد العاملين'),
+  g('13', 'Paid ahead', 'مدفوعات مقدمة'),
+  g('1301', 'Prepaid rent', 'إيجار مدفوع مقدمًا'),
+  g('1302', 'Deposits paid', 'تأمينات لدى الغير'),
+  g('15', 'Fixed assets', 'الأصول الثابتة'),
+  g('1501', 'Furniture', 'أثاث وتجهيزات'),
+  g('1502', 'Computers', 'أجهزة كمبيوتر'),
+  g('1590', 'Accumulated depreciation', 'مجمع الإهلاك'),
+  g('2', 'Liabilities', 'الالتزامات'),
+  g('21', 'Owed by the company', 'مستحقات على الشركة'),
+  g('2101', 'Owed to suppliers', 'الموردون'),
+  g('2102', 'Owed to the sales team', 'عمولات مستحقة لفريق المبيعات'),
+  g('2103', 'Salaries due', 'رواتب مستحقة'),
+  g('2104', 'Client money held', 'أمانات العملاء'),
+  g('2105', 'Cheques given', 'أوراق دفع', 'CHEQUES_OUT'),
+  g('22', 'Taxes and insurance', 'الضرائب والتأمينات'),
+  g('2201', 'VAT to pay', 'ضريبة القيمة المضافة على المبيعات'),
+  g('2202', 'Withholding to pay', 'ضريبة خصم وإضافة مستحقة'),
+  g('2203', 'Salary tax', 'ضريبة كسب العمل'),
+  g('2204', 'Social insurance', 'التأمينات الاجتماعية'),
+  g('2205', 'Income tax', 'ضريبة الدخل'),
+  g('3', 'Equity', 'حقوق الملكية'),
+  g('31', 'Owners', 'الملاك'),
+  g('3101', 'Capital', 'رأس المال'),
+  g('3102', "Partners' current account", 'جاري الشركاء'),
+  g('3103', 'Retained earnings', 'أرباح مرحلة'),
+  g('4', 'Revenue', 'الإيرادات'),
+  g('41', 'Commission', 'العمولات'),
+  g('4101', 'Commission from developers', 'عمولات من المطورين'),
+  g('4102', 'Resale commission', 'عمولات إعادة البيع'),
+  g('49', 'Other income', 'إيرادات أخرى'),
+  g('4901', 'Other income', 'إيرادات متنوعة'),
+  g('5', 'Expenses', 'المصروفات'),
+  g('51', 'Cost of sales', 'تكلفة المبيعات'),
+  g('5101', 'Sales team commission', 'عمولات فريق المبيعات'),
+  g('5102', 'Outside brokers', 'وسطاء خارجيون'),
+  g('52', 'Marketing', 'التسويق'),
+  g('5201', 'Facebook ads', 'إعلانات فيسبوك'),
+  g('5202', 'Google ads', 'إعلانات جوجل'),
+  g('5203', 'Events', 'معارض وفعاليات'),
+  g('5204', 'Printing and billboards', 'مطبوعات ولوحات إعلانية'),
+  g('53', 'Staff', 'العاملون'),
+  g('5301', 'Salaries', 'الرواتب'),
+  g('5302', 'Social insurance, company share', 'التأمينات - حصة الشركة'),
+  g('54', 'Office', 'المكتب'),
+  g('5401', 'Rent', 'الإيجار'),
+  g('5402', 'Utilities and internet', 'المرافق والإنترنت'),
+  g('5403', 'Software', 'البرامج والاشتراكات'),
+  g('5404', 'Transport', 'الانتقالات'),
+  g('5405', 'Maintenance', 'الصيانة'),
+  g('55', 'Other costs', 'مصروفات أخرى'),
+  g('5501', 'Bank charges', 'مصاريف بنكية'),
+  g('5502', 'Legal and accounting fees', 'أتعاب قانونية ومحاسبية'),
+  g('5503', 'Depreciation', 'الإهلاك'),
+];

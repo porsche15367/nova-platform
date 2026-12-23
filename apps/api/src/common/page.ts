@@ -36,7 +36,7 @@ export interface Key {
   col: AnyColumn;
   dir: 'asc' | 'desc';
   nullable?: boolean;
-  cast: 'timestamptz' | 'text' | 'uuid' | 'bigint' | 'int';
+  cast: 'timestamptz' | 'date' | 'text' | 'uuid' | 'bigint' | 'int';
 }
 
 type CursorValue = string | null;
@@ -117,6 +117,7 @@ function inRange(v: string, bits: number): boolean {
 /** A cursor value must parse as its key's type, so an edited value is a 400, never a database cast error. */
 const CAST_OK: Record<Key['cast'], (v: string) => boolean> = {
   timestamptz: (v) => /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?([+-]\d{2}(:?\d{2})?|Z)?$/.test(v) && !Number.isNaN(Date.parse(v.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00'))),
+  date: (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)),
   uuid: (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v),
   bigint: (v) => inRange(v, 63),
   int: (v) => inRange(v, 31),

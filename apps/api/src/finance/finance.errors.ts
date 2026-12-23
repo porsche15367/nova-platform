@@ -1,0 +1,52 @@
+import { ConflictException } from '@nestjs/common';
+import { FINANCE_ERRORS, type FinanceError } from '@nova/shared';
+
+/** The words for API callers. The web shows its own, by code, in the reader's language. */
+const MESSAGES: Record<FinanceError, string> = {
+  NOT_STARTED: 'The books are not set up yet',
+  ALREADY_USED: 'The start month can no longer change: entries are already posted',
+  LINES: 'An entry needs at least two lines',
+  BALANCE: 'Debits and credits must be equal',
+  LOCKED: 'This month is locked',
+  BEFORE_START: 'This date is before the books start',
+  FUTURE: 'The date is too far ahead: use one up to the end of this month',
+  OPENING_DATE: 'Opening balances are dated the day before the books start',
+  OPENING_TWICE: 'Opening balances are already in. Reverse them first',
+  NEEDS_APPROVAL: 'This takes money out, which needs the CEO’s approval first',
+  CLOSED_ACCOUNT: 'One of the accounts is closed',
+  NOT_LEAF: 'Entries go on accounts with nothing under them',
+  POSTED: 'A posted entry can’t change. Reverse it instead',
+  REVERSED: 'This entry was already reversed',
+  REVERSAL: 'A reversal undoes one posted entry exactly, on its date or later',
+  USED_PARENT: 'This account already has entries, so nothing can go under it',
+  HAS_CHILDREN: 'There are accounts under this one',
+  IN_USE: 'This account has entries, so it can only be closed',
+  HAS_BALANCE: 'Bring the balance to zero before closing this account',
+  CODE_TAKEN: 'This code is already used',
+  CODE_PARENT: 'The code must start with the parent’s code',
+  ROOT: 'The five main groups stay as they are',
+  MONTH_ORDER: 'Months are locked in order and reopened from the last one',
+  MONTH_OPEN: 'This month has not ended yet',
+  MONTH_DRAFTS: 'There are drafts in this month. Post or delete them first',
+};
+
+/** A refusal by the rules of the books: 409 with a code. */
+export function refuse(code: FinanceError): never {
+  throw new ConflictException({ code, message: MESSAGES[code] });
+}
+
+type PgError = { code?: string; constraint?: string; message?: string; cause?: PgError };
+
+/** Turn a refusal by the database's own rules (0015_finance_rules.sql) into the same clear answer. */
+export async function asRefusal<T>(work: () => Promise<T>, constraints: Record<string, FinanceError> = {}): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    const pg = (e as PgError)?.cause ?? (e as PgError);
+    const code = /^FIN_([A-Z_]+)$/.exec(pg?.message ?? '')?.[1] as FinanceError | undefined;
+    if (code && FINANCE_ERRORS.includes(code)) refuse(code);
+    const known = pg?.constraint ? constraints[pg.constraint] : undefined;
+    if (known) refuse(known);
+    throw e;
+  }
+}
