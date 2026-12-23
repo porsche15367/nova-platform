@@ -19,7 +19,7 @@ export const ADMIN_ROLES: Role[] = ['GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEA
 
 /**
  * People-admin rank, the same as the server's: you can only give roles below your own,
- * and only change people below you. CEO > GM > Admin > everyone else.
+ * and only change people below you. CEO > GM and Finance > Admin > everyone else.
  */
 export const ROLE_RANK: Record<Role, number> = {
   GM: 3,
@@ -29,7 +29,8 @@ export const ROLE_RANK: Record<Role, number> = {
   TEAM_LEADER: 1,
   SALESMAN: 1,
   OPERATIONS: 1,
-  FINANCE: 1,
+  // Whoever holds this role sees the company's books, which the GM doesn't: only the CEO gives it or manages its login.
+  FINANCE: 3,
 };
 export const CEO_RANK = 4;
 

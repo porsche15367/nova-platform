@@ -67,6 +67,16 @@ describe('who may use the books', () => {
     await (await as('ceo')).get('/api/finance/books').expect(200);
   });
 
+  it('gives the GM no way in through people admin', async () => {
+    const { user_id, company_id, org_unit_id } = (await db.execute(sql`select m.user_id, m.company_id, m.org_unit_id from memberships m join users u on u.id = m.user_id where u.email = 'finance@nova.test'`)).rows[0];
+    const gm = await as('gm');
+    const person = { name: 'Second accountant', email: 'second@nova.test', password: 'long-password-1', companyId: company_id, orgUnitId: org_unit_id, role: 'FINANCE' };
+    await gm.post('/api/org/users').send(person).expect(403);
+    await gm.post(`/api/org/users/${user_id}/password`).send({ password: 'taken-over-123' }).expect(403);
+    await (await as('ceo')).post('/api/org/users').send(person).expect(201);
+    await gm.get('/api/finance/accounts').expect(403);
+  });
+
   it('lets the CEO look but not write', async () => {
     await (await as('ceo')).put('/api/finance/books').send({ startMonth: m1 }).expect(403);
   });
