@@ -71,9 +71,6 @@ export default function TabsLayout() {
       <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/menu.png')} renderingMode="template" />
     </NativeTabs.Trigger>,
   ];
-  // The tab bar is laid out once with its final set of tabs. Adding Insights after the first layout (when the
-  // person's roles arrive) left iOS with cut-off, low labels until each tab was selected.
-  if (!me.data && !me.error) return null;
   return (
     <>
       <NativeTabs
