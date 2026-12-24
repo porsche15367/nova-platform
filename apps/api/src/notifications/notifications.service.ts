@@ -18,7 +18,7 @@ export const ACTION_TYPES: ReadonlySet<NotificationItem['type']> = new Set([
   'AUTO_SWITCH_FAILED',
 ]);
 /** Alerts that ring for everyone they are sent to: the accountant's reminders, which belong to no lead. */
-const RING_ALL: ReadonlySet<NotificationItem['type']> = new Set(['COLLECT_DUE', 'COLLECT_MANY', 'CHEQUE_IN_DUE', 'CHEQUE_OUT_DUE', 'CHEQUE_MANY', 'STAFF_CASH_DUE', 'REGULAR_DUE']);
+const RING_ALL: ReadonlySet<NotificationItem['type']> = new Set(['COLLECT_DUE', 'COLLECT_MANY', 'CHEQUE_IN_DUE', 'CHEQUE_OUT_DUE', 'CHEQUE_MANY', 'STAFF_CASH_DUE', 'REGULAR_DUE', 'COMMISSION_DUE', 'COMMISSION_READY', 'COMMISSION_MANY']);
 /** Who gets the sound and popup. The GM and everyone else still get the normal alert. */
 export const URGENT_ROLES = ['SALESMAN', 'TEAM_LEADER', 'SALES_MANAGER'] as const;
 

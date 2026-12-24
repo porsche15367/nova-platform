@@ -9,6 +9,8 @@ export type CollectView = (typeof COLLECT_VIEWS)[number];
 export const FOLLOW_DEFAULT = 1_000;
 /** Reminders ring at this hour, Cairo time. */
 export const REMIND_HOUR = 10;
+/** A reminder can be put off by a year at most. */
+export const REMIND_MAX_MS = 366 * 86_400_000;
 /** Days after which the salesman is told that their client is late. */
 export const LATE_AFTER_DAYS = 7;
 

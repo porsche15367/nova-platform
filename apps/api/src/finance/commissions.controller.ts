@@ -4,6 +4,7 @@ import { COMMISSION_VIEWS, MAX_PIASTERS, TERM_PARTS_MAX } from '@nova/shared';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { pageQuery } from '../common/page';
 import { ZodPipe } from '../common/zod.pipe';
+import { CommissionForecast } from './commission-forecast.service';
 import { CommissionsService } from './commissions.service';
 import { day, positive, writer } from './finance.controller';
 import { FinanceGuard } from './finance.guard';
@@ -21,6 +22,8 @@ const receiptSchema = z.object({
   withheld: z.number().int().min(0).max(MAX_PIASTERS),
   parts: z.array(z.object({ id: z.uuid(), amount: positive })).min(1).max(100).refine((l) => new Set(l.map((p) => p.id)).size === l.length),
 });
+const filterSchema = z.object({ developer: z.string().max(160).optional(), project: z.string().max(160).optional(), teamId: z.uuid().optional() });
+const remindSchema = z.object({ at: z.iso.datetime(), reason: z.string().trim().min(3).max(300) });
 const termsSchema = z.object({
   developerId: z.uuid(),
   projectId: z.uuid().nullable(),
@@ -33,7 +36,10 @@ const termsSchema = z.object({
 @UseGuards(FinanceGuard)
 @Roles('FINANCE', 'GM')
 export class CommissionsController {
-  constructor(private readonly commissions: CommissionsService) {}
+  constructor(
+    private readonly commissions: CommissionsService,
+    private readonly forecast: CommissionForecast,
+  ) {}
 
   @Get()
   list(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(listSchema)) q: z.infer<typeof listSchema>) {
@@ -48,6 +54,16 @@ export class CommissionsController {
   @Get('developers')
   developers(@CurrentActor() a: CompanyActor) {
     return this.commissions.developers(a);
+  }
+
+  @Get('expected')
+  expected(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(filterSchema)) q: z.infer<typeof filterSchema>) {
+    return this.forecast.months(a, q);
+  }
+
+  @Get('expected/:bucket')
+  expectedParts(@CurrentActor() a: CompanyActor, @Param('bucket') bucket: string, @Query(new ZodPipe(filterSchema)) q: z.infer<typeof filterSchema>) {
+    return this.forecast.parts(a, bucket, q);
   }
 
   @Get('terms')
@@ -83,6 +99,11 @@ export class CommissionsController {
   @Post('parts/:id/unearn')
   unearn(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
     return this.commissions.unearn(writer(a), id);
+  }
+
+  @Post('parts/:id/remind')
+  remind(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(remindSchema)) b: z.infer<typeof remindSchema>) {
+    return this.forecast.remind(writer(a), id, b);
   }
 
   @Post('receipts')

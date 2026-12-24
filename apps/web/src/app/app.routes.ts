@@ -47,6 +47,7 @@ export const appRoutes: Routes = [
           { path: 'suppliers/invoices/:id', loadComponent: () => import('./pages/finance/invoice').then((m) => m.InvoicePage) },
           { path: 'commissions', canActivate: [sales], loadComponent: () => import('./pages/finance/commissions').then((m) => m.CommissionsPage) },
           { path: 'commissions/receive', canActivate: [sales], loadComponent: () => import('./pages/finance/commission-receive').then((m) => m.CommissionReceivePage) },
+          { path: 'commissions/expected', canActivate: [sales], loadComponent: () => import('./pages/finance/commission-expected').then((m) => m.CommissionExpectedPage) },
           { path: 'commissions/agreements', canActivate: [sales], loadComponent: () => import('./pages/finance/commission-terms').then((m) => m.CommissionTermsPage) },
           { path: 'commissions/deals/:id', canActivate: [sales], loadComponent: () => import('./pages/finance/commission-deal').then((m) => m.CommissionDealPage) },
           { path: 'staff-cash', loadComponent: () => import('./pages/finance/staff-cash').then((m) => m.StaffCashPage) },

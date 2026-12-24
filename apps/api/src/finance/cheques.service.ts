@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, ilike, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import type { ChequeDetail, ChequeDirection, ChequeInput, ChequeItem, ChequeStatus, ChequeSummary, Page } from '@nova/shared';
+import { REMIND_MAX_MS, type ChequeDetail, type ChequeDirection, type ChequeInput, type ChequeItem, type ChequeStatus, type ChequeSummary, type Page } from '@nova/shared';
 import type { CompanyActor } from '../auth/decorators';
 import { keyset, type Key } from '../common/page';
 import { addDays, businessDay } from '../common/time';
@@ -22,7 +22,6 @@ const NEWEST: Key[] = [
   { col: financeCheques.since, dir: 'desc', cast: 'date' },
   { col: financeCheques.id, dir: 'desc', cast: 'uuid' },
 ];
-const REMIND_MAX_MS = 366 * 86_400_000;
 const from = alias(financeAccounts, 'from_account');
 const bank = alias(financeAccounts, 'bank_account');
 export const CHEQUE_CLASHES = { finance_cheques_in_uq: 'CHEQUE_TAKEN', finance_cheques_out_uq: 'CHEQUE_TAKEN', finance_entries_reverses_uq: 'REVERSED' } as const;

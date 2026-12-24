@@ -56,24 +56,26 @@ export class CommissionFiller {
 }
 
 /** Every part with what the client paid and what the developer paid. A receipt counts until its entry is undone or its cheque bounces. */
-const PARTS = sql`
+export const PARTS = sql`
   select c.*, d.finance_status = 'CANCELLED' as cancelled, d.value * 100 as price, d.unit, d.project, nullif(trim(d.developer), '') as developer, cl.name as client_name,
     pay.paid * 10000 >= d.value * 100 * c.client_percent as reached,
     (select max(x.paid_on)::text from (select paid_on, sum(amount) over (order by paid_on, created_at) - amount as before from client_payments where deal_id = d.id and removed_at is null) x
       where x.before * 10000 < d.value * 100 * c.client_percent) as reached_on,
     commission_received(c.id) as received,
-    (select e.id from finance_entries e where c.earned_on is not null and e.commission_part_id = c.id order by e.number desc limit 1) as entry_id
+    (select e.id from finance_entries e where c.earned_on is not null and e.commission_part_id = c.id order by e.number desc limit 1) as entry_id,
+    r.remind_at, r.remind_reason
   from commission_parts c join deals d on d.id = c.deal_id join clients cl on cl.id = d.client_id
+  left join commission_reminders r on r.part_id = c.id and r.remind_due = c.due_date
   cross join lateral (select coalesce(sum(amount), 0)::bigint as paid from client_payments where deal_id = d.id and removed_at is null) pay`;
 const MISSING = sql`d.kind = 'DONE_DEAL' and d.finance_status <> 'CANCELLED' and not exists (select 1 from commission_parts c where c.deal_id = d.id and not c.dropped)`;
-const VIEWS: Record<Exclude<CommissionView, 'MISSING'>, SQL> = {
+export const VIEWS: Record<Exclude<CommissionView, 'MISSING'>, SQL> = {
   READY: sql`p.earned_on is null and p.reached and not p.cancelled`,
   OWED: sql`p.earned_on is not null and p.received < p.amount`,
   WAITING: sql`p.earned_on is null and not p.reached and not p.cancelled`,
 };
 const DAY = 86_400_000;
 
-function toPart(r: Record<string, unknown>): CommissionPart {
+export function toPart(r: Record<string, unknown>): CommissionPart {
   const [amount, received] = [Number(r.amount), Number(r.received)];
   const earned = r.earned_on as string | null;
   const due = r.due_date as string | null;
@@ -92,9 +94,11 @@ function toPart(r: Record<string, unknown>): CommissionPart {
     left,
     opening: r.opening as boolean,
     entryId: r.entry_id as string | null,
+    remind: earned && left && r.remind_at ? { at: new Date(r.remind_at as string).toISOString(), reason: r.remind_reason as string } : null,
   };
 }
-const COLUMNS = sql`p.*, p.earned_on::text as earned_on, p.due_date::text as due_date`;
+/** Dates as text, over the raw ones. */
+export const COLUMNS = (t: SQL) => sql`${t}.*, ${t}.earned_on::text as earned_on, ${t}.due_date::text as due_date, ${t}.remind_at::text as remind_at`;
 
 /** Nova's commission: what each deal should bring, when it is earned, and what the developers still owe. */
 @Injectable()
@@ -139,7 +143,7 @@ export class CommissionsService {
             select d.id as deal_id, d.unit, d.project, d.developer, cl.name as client_name from deals d join clients cl on cl.id = d.client_id
              where d.company_id = ${a.companyId} and ${MISSING} ${search(sql`d`, sql`cl.name`)} order by d.created_at desc, d.id limit ${limit + 1} offset ${from}`)
         : await this.db.execute(sql`with p as (${PARTS} where not c.dropped and c.company_id = ${a.companyId})
-            select ${COLUMNS} from p where ${VIEWS[f.view]} ${f.developer === undefined ? sql`` : sql`and coalesce(lower(p.developer), '') = ${f.developer.trim().toLowerCase()}`} ${search(sql`p`, sql`p.client_name`)}
+            select ${COLUMNS(sql`p`)} from p where ${VIEWS[f.view]} ${f.developer === undefined ? sql`` : sql`and coalesce(lower(p.developer), '') = ${f.developer.trim().toLowerCase()}`} ${search(sql`p`, sql`p.client_name`)}
              order by p.due_date nulls last, p.reached_on nulls last, p.deal_id, p.position limit ${limit + 1} offset ${from}`);
     return {
       items: rows.slice(0, limit).map((r) => ({
@@ -162,7 +166,7 @@ export class CommissionsService {
        where d.id = ${id} and d.company_id = ${a.companyId} and d.kind = 'DONE_DEAL'`);
     const d = rows[0];
     if (!d) throw new NotFoundException('Deal not found');
-    const parts = (await this.db.execute(sql`with p as (${PARTS} where not c.dropped and c.deal_id = ${id}) select ${COLUMNS} from p order by p.position`)).rows.map(toPart);
+    const parts = (await this.db.execute(sql`with p as (${PARTS} where not c.dropped and c.deal_id = ${id}) select ${COLUMNS(sql`p`)} from p order by p.position`)).rows.map(toPart);
     const receipts = await this.db.execute(sql`
       select r.id, coalesce(e.entry_date, q.date)::text as date, sum(rp.amount) as amount, not commission_receipt_live(r.id) as undone, e.id as entry_id, e.number, q.id as cheque_id, q.number as cheque_number, q.status as cheque_status,
              (select jsonb_build_object('nameEn', x.name_en, 'nameAr', x.name_ar) from finance_lines l join finance_accounts x on x.id = l.account_id where l.entry_id = e.id and l.amount > 0 order by l.position limit 1) as account
@@ -234,7 +238,7 @@ export class CommissionsService {
       this.db.transaction(async (tx) => {
         const books = await this.books.lock(tx, a.companyId);
         const d = await this.lockDeal(tx, a, found.dealId);
-        const { rows } = await tx.execute(sql`with p as (${PARTS} where not c.dropped and c.id = ${partId}) select ${COLUMNS} from p`);
+        const { rows } = await tx.execute(sql`with p as (${PARTS} where not c.dropped and c.id = ${partId}) select ${COLUMNS(sql`p`)} from p`);
         const p = rows[0] && toPart(rows[0]);
         if (!p || (p.state !== 'READY' && p.state !== 'WAITING')) refuse('COMMISSION_STATE');
         if ('opening' in b) {
