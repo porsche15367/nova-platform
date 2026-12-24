@@ -39,6 +39,8 @@ export const appRoutes: Routes = [
           { path: 'entries', loadComponent: () => import('./pages/finance/entries').then((m) => m.EntriesPage) },
           { path: 'entries/:id', loadComponent: () => import('./pages/finance/entry').then((m) => m.EntryPage) },
           { path: 'payments', loadComponent: () => import('./pages/finance/payments').then((m) => m.PaymentsPage) },
+          { path: 'payments/regular', loadComponent: () => import('./pages/finance/regulars').then((m) => m.RegularsPage) },
+          { path: 'payments/regular/:id', loadComponent: () => import('./pages/finance/regular').then((m) => m.RegularPage) },
           { path: 'payments/:id', loadComponent: () => import('./pages/finance/payment').then((m) => m.PaymentPage) },
           { path: 'suppliers', loadComponent: () => import('./pages/finance/suppliers').then((m) => m.SuppliersPage) },
           { path: 'suppliers/:id', loadComponent: () => import('./pages/finance/supplier').then((m) => m.SupplierPage) },

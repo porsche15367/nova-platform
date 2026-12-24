@@ -52,6 +52,7 @@ import {
   type ChequeStep,
   type FinanceEventType,
   type PlanStep,
+  type RegularEvery,
 } from '@nova/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -885,6 +886,9 @@ export const financePayments = pgTable(
     supplierId: uuid('supplier_id').references((): AnyPgColumn => financeSuppliers.id),
     /** Staff cash: when the person should bring the receipts. */
     settleBy: date('settle_by', { mode: 'string' }),
+    /** The regular payment it was prepared from, and which of its dates it pays. */
+    regularId: uuid('regular_id').references((): AnyPgColumn => financeRegulars.id),
+    regularDue: date('regular_due', { mode: 'string' }),
     preparedBy: uuid('prepared_by')
       .notNull()
       .references(() => users.id),
@@ -901,6 +905,8 @@ export const financePayments = pgTable(
     uniqueIndex('finance_payments_reversal_uq').on(t.reversesEntryId).where(sql`${t.status} in ('PENDING', 'APPROVED')`),
     uniqueIndex('finance_payments_pass_uq').on(t.passChequeId).where(sql`${t.status} in ('PENDING', 'APPROVED')`),
     uniqueIndex('finance_payments_cheque_uq').on(t.chequeBankId, t.chequeNumber).where(sql`${t.status} in ('PENDING', 'APPROVED')`),
+    uniqueIndex('finance_payments_regular_uq').on(t.regularId, t.regularDue).where(sql`${t.status} <> 'CANCELLED'`),
+    check('finance_payments_regular', sql`(${t.regularId} is null) = (${t.regularDue} is null)`),
     check('finance_payments_cheque', sql`(${t.chequeNumber} is null) = (${t.chequeBankId} is null) and (${t.chequeNumber} is null or ${t.passChequeId} is null)`),
     check('finance_payments_leaf', sql`${t.moneyAccountIsLeaf}`),
     check('finance_payments_amount', sql`${t.amount} > 0`),
@@ -972,6 +978,56 @@ export const financeStaffCash = pgTable(
     foreignKey({ name: 'finance_staff_cash_payment_fk', columns: [t.paymentId, t.companyId], foreignColumns: [financePayments.id, financePayments.companyId] }),
     index('finance_staff_cash_open_idx').on(t.companyId, t.settleBy).where(sql`${t.left} > 0`),
     check('finance_staff_cash_left', sql`${t.left} between 0 and ${t.amount}`),
+  ],
+);
+
+/** What the company pays again and again. Each turn becomes a payment of its own. */
+export const financeRegulars = pgTable(
+  'finance_regulars',
+  {
+    id: id(),
+    companyId: companyId(),
+    payee: text('payee').notNull(),
+    memo: text('memo').notNull(),
+    moneyAccountId: uuid('money_account_id').notNull(),
+    accountIsLeaf: boolean('account_is_leaf').notNull().default(true),
+    everyMonths: integer('every_months').$type<RegularEvery>().notNull(),
+    nextDue: date('next_due', { mode: 'string' }).notNull(),
+    /** Kept apart from nextDue, so the 31st comes back after February. */
+    dayOfMonth: integer('day_of_month').notNull(),
+    active: boolean('active').notNull().default(true),
+    lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('finance_regulars_company_key').on(t.id, t.companyId),
+    foreignKey({ name: 'finance_regulars_account_fk', columns: [t.moneyAccountId, t.companyId, t.accountIsLeaf], foreignColumns: [financeAccounts.id, financeAccounts.companyId, financeAccounts.isLeaf] }),
+    index('finance_regulars_due_idx').on(t.companyId, t.nextDue),
+    check('finance_regulars_leaf', sql`${t.accountIsLeaf}`),
+    check('finance_regulars_every', sql`${t.everyMonths} in (1, 2, 3, 6, 12)`),
+    check('finance_regulars_day', sql`${t.dayOfMonth} between 1 and 31`),
+  ],
+);
+
+export const financeRegularLines = pgTable(
+  'finance_regular_lines',
+  {
+    id: id(),
+    companyId: companyId(),
+    regularId: uuid('regular_id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    accountIsLeaf: boolean('account_is_leaf').notNull().default(true),
+    position: integer('position').notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    memo: text('memo'),
+  },
+  (t) => [
+    foreignKey({ name: 'finance_regular_lines_regular_fk', columns: [t.regularId, t.companyId], foreignColumns: [financeRegulars.id, financeRegulars.companyId] }),
+    foreignKey({ name: 'finance_regular_lines_account_fk', columns: [t.accountId, t.companyId, t.accountIsLeaf], foreignColumns: [financeAccounts.id, financeAccounts.companyId, financeAccounts.isLeaf] }),
+    index('finance_regular_lines_regular_idx').on(t.regularId, t.position),
+    index('finance_regular_lines_account_idx').on(t.accountId),
+    check('finance_regular_lines_leaf', sql`${t.accountIsLeaf}`),
+    check('finance_regular_lines_amount', sql`${t.amount} > 0`),
   ],
 );
 

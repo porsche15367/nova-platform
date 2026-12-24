@@ -25,6 +25,7 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   COLLECT_MANY: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
   CHEQUE_IN_DUE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   CHEQUE_OUT_DUE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
+  REGULAR_DUE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   STAFF_CASH_DUE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   CHEQUE_MANY: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   MONTH_SUMMARY: { icon: 'wallet', tint: 'bg-action-soft text-action' },
@@ -50,6 +51,7 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | nu
     if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;
     return n.data['chequeId'] ? ['/accounting/cheques', String(n.data['chequeId'])] : ['/accounting/cheques'];
   }
+  if (n.type === 'REGULAR_DUE') return s.modules().has('finance') && s.has('CEO', 'GM', 'FINANCE') ? ['/accounting/payments/regular'] : null;
   if (n.type === 'STAFF_CASH_DUE') {
     if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;
     return ['/accounting/staff-cash', String(n.data['staffCashId'])];

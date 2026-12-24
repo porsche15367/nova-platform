@@ -66,6 +66,10 @@ export const FINANCE_EVENT_TYPES = [
   'SUPPLIER_CHANGED',
   'INVOICE_SETTLED',
   'INVOICE_UNSETTLED',
+  'REGULAR_ADDED',
+  'REGULAR_CHANGED',
+  'REGULAR_SKIPPED',
+  'REGULAR_STOPPED',
 ] as const;
 export type FinanceEventType = (typeof FINANCE_EVENT_TYPES)[number];
 
@@ -138,6 +142,7 @@ export const FINANCE_ERRORS = [
   'STAFF_CASH_OVER',
   'STAFF_CASH_SETTLED',
   'STAFF_CASH_DATE',
+  'REGULAR_DONE',
 ] as const;
 export type FinanceError = (typeof FINANCE_ERRORS)[number];
 
@@ -402,6 +407,42 @@ export interface StaffSettleInput {
   returned?: { amount: number; accountId: string } | null;
 }
 
+/** How often a regular payment comes round, in months. */
+export const REGULAR_EVERY = [1, 2, 3, 6, 12] as const;
+export type RegularEvery = (typeof REGULAR_EVERY)[number];
+/** The accountant hears about a regular payment this many days before its date. */
+export const REGULAR_AHEAD_DAYS = 5;
+
+export interface RegularInput {
+  payee: string;
+  memo: string;
+  moneyAccountId: string;
+  every: RegularEvery;
+  nextDue: string;
+  lines: Array<{ accountId: string; amount: number; memo?: string | null }>;
+}
+
+/** Rent, internet, software: saved once, prepared again every time it comes round. Each one is still approved. */
+export interface RegularItem {
+  id: string;
+  payee: string;
+  memo: string;
+  amount: number;
+  every: RegularEvery;
+  nextDue: string;
+  active: boolean;
+  /** Its date is near or past, so it should be prepared now. */
+  due: boolean;
+  late: boolean;
+  /** The newest payment prepared from it. */
+  last: { id: string; number: number; status: PaymentStatus; due: string } | null;
+}
+
+export interface RegularDetail extends RegularItem {
+  moneyAccountId: string;
+  lines: Array<{ accountId: string; accountCode: string; accountNameEn: string; accountNameAr: string; amount: number; memo: string | null }>;
+}
+
 /** Unpaid invoices by how late they are, in piasters. */
 export interface InvoiceAges {
   notDue: number;
@@ -531,6 +572,8 @@ export function supplierKey(name: string): string {
 export interface PaymentDetail extends PaymentItem {
   /** Staff cash: when it should be settled. */
   settleBy: string | null;
+  /** The turn of a regular payment it pays. */
+  regular: { id: string; due: string } | null;
   supplier: { id: string; name: string } | null;
   /** The supplier invoices it pays, and how much of each. */
   invoices: Array<{ id: string; number: number; supplierNumber: string; date: string; total: number; amount: number }>;
@@ -554,6 +597,8 @@ export interface PaymentInput {
   dueDate?: string | null;
   /** Pays a supplier: these invoices, and an amount ahead of any invoice. The payee and the lines then come from here. */
   supplier?: { id: string; invoices: Array<{ id: string; amount: number }>; ahead: number } | null;
+  /** One turn of a regular payment: its date moves on once this is prepared. */
+  regular?: { id: string; due: string } | null;
   /** Cash handed to someone to spend for the company and settle by a date. The payee is that person. */
   staff?: { amount: number; settleBy: string } | null;
   lines: Array<{ accountId: string; amount: number; memo?: string | null }>;
@@ -725,6 +770,13 @@ export function fmtEgp(piasters: number): string {
 /** The side a balance normally sits on: what Nova owns and spends is debit, everything else credit. */
 export function naturalBalance(type: AccountType, balance: number): number {
   return type === 'ASSET' || type === 'EXPENSE' || balance === 0 ? balance : -balance;
+}
+
+/** The next date of something due on this day of the month. The 31st becomes the last day of a shorter month, then the 31st again. */
+export function nextDue(due: string, every: number, dayOfMonth: number): string {
+  const month = addMonths(due.slice(0, 7), every);
+  const last = Number(monthEnd(month).slice(8));
+  return `${month}-${String(Math.min(dayOfMonth, last)).padStart(2, '0')}`;
 }
 
 /** 'YYYY-MM' moved by n months. */

@@ -157,6 +157,7 @@ export const en = {
       CHEQUE_OUT_DUE: ['Has our cheque {code} cleared?', 'To {payee}: EGP {amount}, due {day}.'],
       MONTH_SUMMARY: ['The summary of {month} is ready', 'Money in and out, the bank, cheques and anything unusual.'],
       BANK_CHECK: ['Check the bank for {month}', 'Match each bank statement with Nova, and count the cash.'],
+      REGULAR_DUE: ['Time to pay {payee}', 'EGP {amount} for {memo}, due {day}. The payment is ready to send for approval.'],
       STAFF_CASH_DUE: ['Has {payee} settled their cash?', 'EGP {amount} is not settled yet. It was due by {day}.'],
       CHEQUE_MANY: ['{n} cheques are due', 'Check with the bank whether they cleared.'],
       COLLECT_DUE: ['Has {client} paid the developer?', 'Unit {code}: EGP {amount}, due {day}.'],
@@ -171,7 +172,7 @@ export const en = {
       LEAD_ASSIGNED: 'New lead', CLOCK_EXPIRED: 'No action in time', AUTO_SWITCHED: 'Moved automatically', CALLBACK_DUE: 'Callback due',
       DEAL_CREATED: 'Deal', LEAD_MOVED: 'Lead moved', AUTO_SWITCH_FAILED: 'Couldn’t move automatically', CALLBACK_MISSED: 'Callback missed', UNIT_RELEASED: 'Unit released',
       PAYMENT_TO_APPROVE: 'Payment to approve', PAYMENT_APPROVED: 'Payment approved', PAYMENT_REJECTED: 'Payment rejected', APPROVAL_HANDED: 'Approving payments',
-      PLAN_NEEDED: 'Payment plan missing', PLAN_RETURNED: 'Payment plan sent back', PLAN_READY: 'Payment plan to check', COLLECT_DUE: 'Payment to follow up', CHEQUE_IN_DUE: 'Cheque due', CHEQUE_OUT_DUE: 'Our cheque due', STAFF_CASH_DUE: 'Staff cash to settle', CHEQUE_MANY: 'Cheques due', MONTH_SUMMARY: 'Monthly summary', BANK_CHECK: 'Bank to check', COLLECT_MANY: 'Payments to follow up', CLIENT_LATE: 'Client payment late',
+      PLAN_NEEDED: 'Payment plan missing', PLAN_RETURNED: 'Payment plan sent back', PLAN_READY: 'Payment plan to check', COLLECT_DUE: 'Payment to follow up', CHEQUE_IN_DUE: 'Cheque due', CHEQUE_OUT_DUE: 'Our cheque due', REGULAR_DUE: 'Regular payment', STAFF_CASH_DUE: 'Staff cash to settle', CHEQUE_MANY: 'Cheques due', MONTH_SUMMARY: 'Monthly summary', BANK_CHECK: 'Bank to check', COLLECT_MANY: 'Payments to follow up', CLIENT_LATE: 'Client payment late',
     },
   },
   collect: {
@@ -293,6 +294,10 @@ export const en = {
       paying: 'What this pays', payAhead: 'Paid ahead, with no invoice yet', payAheadHint: 'For a deposit. You use it on the invoice when it arrives.', payNone: 'Tick an invoice, or enter an amount paid ahead.', payTooMuch: 'Invoice {n}: there is {left} left to pay.', payInvoice: 'Pay invoice {n}', payHint: 'Paying a supplier’s invoice? Start from the supplier, so the invoice is marked as paid.', noUnpaid: 'No unpaid invoices.', ofTotal: 'of {total}', openInvoice: 'Open the invoice', memoOf: 'Invoice {n}',
       need: { supplier: 'Enter the supplier.', tax: 'The tax number has 9 digits.', number: 'Enter the number on the invoice.', date: 'Enter both dates.', memo: 'Say what the invoice is for.', amount: 'Enter the amount, such as 1250.50.' },
     },
+    reg: {
+      title: 'Regular payments', hint: 'Rent, internet, software and anything else you pay again and again. Nova reminds the accountant 5 days before, with the payment filled in. The CEO still approves each one.', add: 'Add regular payment', edit: 'Edit regular payment', none: 'No regular payments yet.', every: 'How often', everyN: { 1: 'Every month', 2: 'Every 2 months', 3: 'Every 3 months', 6: 'Every 6 months', 12: 'Every year' }, next: 'Next payment date', nextOn: 'Next: {day}', late: 'Late: {day}',
+      last: 'Payment {n} for {day}', prepare: 'Prepare payment', skip: 'Skip this one', skipTitle: 'Skip the payment of {day}?', skipBody: 'Nothing is paid for {payee} this time.', skipped: 'Skipped. The next one is on {day}.', stop: 'Stop', stopTitle: 'Stop paying {payee} regularly?', stopBody: 'Nova no longer reminds you. Past payments stay, and you can start it again.', stopped: 'Stopped', start: 'Start again', saved: 'Regular payment saved.', split: 'Accounts', splitHint: 'What each payment is for. You can change the amount when you prepare one.', from: 'From regular payments, for {day}', needDate: 'Choose the next payment date.', dueN: '{n} to prepare',
+    },
     staff: {
       open: 'Not settled', late: 'Late', people: 'Still open', all: 'All', which: 'What to show', search: 'Name or what for', none: 'Nobody holds company cash now.', noMatch: 'Nothing matches.', give: 'Cash for staff', giveHint: 'The CEO approves it first. It counts as an expense only when the receipts come back.', payHint: 'Giving someone cash to spend for the company? Use Cash for staff.',
       gap: 'Staff cash in the tree is {books}, and the people here hold {left}. The difference comes from opening balances or entries made by hand.', who: 'Who takes it', what: 'What for', settleBy: 'Settle by', by: 'Settle by {day}', left: 'Left to settle', leftOf: '{left} left of {total}', done: 'Settled', lateChip: 'Late', given: 'Handed over on', took: 'They took', payment: 'Open the payment',
@@ -310,7 +315,7 @@ export const en = {
       APPROVER_SET: 'Chose {person} to approve payments', APPROVAL_HANDED: 'Handed approving payments to {person} from {fromDay} to {untilDay}', APPROVAL_TAKEN_BACK: 'Ended {person}’s turn approving payments',
       BOOKS_STARTED: 'Set up the books from {month}', START_CHANGED: 'Moved the start of the books from {from} to {month}', ACCOUNT_ADDED: 'Added account {code} {name}', ACCOUNT_CHANGED: 'Changed account {wasCode} {wasName} to {code} {name}',
       ACCOUNT_CLOSED: 'Closed account {code} {name}', ACCOUNT_REOPENED: 'Reopened account {code} {name}', ACCOUNT_DELETED: 'Deleted unused account {code} {name}', ENTRY_POSTED: 'Posted entry {number}: {memo}',
-      ENTRY_REVERSED: 'Reversed entry {number} with entry {by}: {reason}', MONTH_LOCKED: 'Locked {month}', MONTH_REOPENED: 'Reopened {month}: {reason}', BANK_CHECKED: 'Finished checking {code} {name} for {month}', BANK_REOPENED: 'Opened the check of {code} {name} for {month} again', SUPPLIER_ADDED: 'Added supplier {supplier}', SUPPLIER_CHANGED: 'Changed supplier {supplier}', INVOICE_SETTLED: 'Used payment {number} on invoice {invoice} from {payee}', INVOICE_UNSETTLED: 'Took payment {number} off invoice {invoice} from {payee}',
+      ENTRY_REVERSED: 'Reversed entry {number} with entry {by}: {reason}', MONTH_LOCKED: 'Locked {month}', MONTH_REOPENED: 'Reopened {month}: {reason}', BANK_CHECKED: 'Finished checking {code} {name} for {month}', BANK_REOPENED: 'Opened the check of {code} {name} for {month} again', SUPPLIER_ADDED: 'Added supplier {supplier}', SUPPLIER_CHANGED: 'Changed supplier {supplier}', INVOICE_SETTLED: 'Used payment {number} on invoice {invoice} from {payee}', INVOICE_UNSETTLED: 'Took payment {number} off invoice {invoice} from {payee}', REGULAR_ADDED: 'Added a regular payment to {payee}', REGULAR_CHANGED: 'Changed the regular payment to {payee}', REGULAR_SKIPPED: 'Skipped paying {payee} for {fromDay}', REGULAR_STOPPED: 'Stopped the regular payment to {payee}',
     },
     err: {
       NOT_STARTED: 'The books are not set up yet.', ALREADY_USED: 'Entries are already posted, so the first month can’t change.', LINES: 'An entry needs at least two lines.', BALANCE: 'Debits and credits must be equal before you post.',
@@ -330,6 +335,7 @@ export const en = {
       BANK_DONE: 'This month is already checked for this account. Open it again first.', BANK_SUM: 'The two sides must add up to the same amount.', BANK_CHANGED: 'Some of these lines were matched or removed meanwhile. Look again.', BANK_CLOSING: 'Enter the closing balance first.', BANK_GAP: 'The lines and the closing balance do not add up yet.',
       SYSTEM_ACCOUNT: 'Nova books to this account by itself, so it stays open with nothing under it.', SUPPLIER_TAKEN: 'This supplier is already in the list.', SUPPLIER_TAX_TAKEN: 'Another supplier already has this tax number.', SUPPLIER_CLOSED: 'This supplier is closed. Open it again first.', INVOICE_TAKEN: 'This supplier’s invoice with this number is already here.', INVOICE_TAX_TAKEN: 'An invoice with this Tax Authority ID is already here.', INVOICE_SIMILAR: 'An invoice that looks like this one is already here. Check that they are not the same.',
       INVOICE_LINES: 'Say what the invoice is for, on accounts that don’t hold money.', INVOICE_PAID: 'Payments are linked to this invoice. Take them off first.', INVOICE_OVERPAID: 'This is more than what is left to pay on the invoice, or left of the payment.', INVOICE_STATE: 'This invoice has moved on, so this can no longer be done.', INVOICE_OPENING: 'These invoices add up to more than the opening balance owed to suppliers.',
+      REGULAR_DONE: 'This one is already prepared, or its date changed. Open Regular payments again.',
       STAFF_ACCOUNT: 'Use “Cash for staff” for this account, so Nova knows who holds the cash and when to ask for it.', STAFF_CASH_OVER: 'This is more than what is left to settle. If they spent more than they took, prepare a payment for the extra.', STAFF_CASH_SETTLED: 'Part of this cash was already settled. Undo those settlements first.', STAFF_CASH_DATE: 'This date is before the cash was handed over.',
       CHEQUE_OPENING: 'These cheques add up to more than the opening balance of their account. Correct the opening balances first.',
     },
@@ -567,6 +573,7 @@ export const ar: Dict = {
       CHEQUE_OUT_DUE: ['هل صُرف شيكنا {code}؟', 'إلى {payee}: {amount} جنيه، مستحق في {day}.'],
       MONTH_SUMMARY: ['ملخص {month} جاهز', 'الوارد والصادر والبنك والشيكات وكل ما هو غير معتاد.'],
       BANK_CHECK: ['راجع البنك لشهر {month}', 'طابق كل كشف بنك مع نوفا، واجرد الخزينة.'],
+      REGULAR_DUE: ['حان موعد الدفع إلى {payee}', '{amount} جنيه مقابل {memo}، بتاريخ {day}. الدفعة جاهزة للإرسال للموافقة.'],
       STAFF_CASH_DUE: ['هل سوّى {payee} العهدة؟', '{amount} جنيه لم تتم تسويتها. كان الموعد {day}.'],
       CHEQUE_MANY: ['{n} شيكات مستحقة', 'راجع البنك لمعرفة ما تم تحصيله.'],
       COLLECT_DUE: ['هل دفع {client} للمطور؟', 'الوحدة {code}: {amount} جنيه، مستحقة في {day}.'],
@@ -581,7 +588,7 @@ export const ar: Dict = {
       LEAD_ASSIGNED: 'عميل جديد', CLOCK_EXPIRED: 'لا إجراء في الوقت', AUTO_SWITCHED: 'نُقل تلقائيًا', CALLBACK_DUE: 'موعد معاودة',
       DEAL_CREATED: 'صفقة', LEAD_MOVED: 'نُقل العميل', AUTO_SWITCH_FAILED: 'تعذّر النقل التلقائي', CALLBACK_MISSED: 'فات موعد المعاودة', UNIT_RELEASED: 'تحرير وحدة',
       PAYMENT_TO_APPROVE: 'دفعة تنتظر الموافقة', PAYMENT_APPROVED: 'دفعة معتمدة', PAYMENT_REJECTED: 'دفعة مرفوضة', APPROVAL_HANDED: 'الموافقة على المدفوعات',
-      PLAN_NEEDED: 'خطة سداد ناقصة', PLAN_RETURNED: 'خطة سداد أُعيدت', PLAN_READY: 'خطة سداد للمراجعة', COLLECT_DUE: 'دفعة للمتابعة', CHEQUE_IN_DUE: 'شيك مستحق', CHEQUE_OUT_DUE: 'شيك منا مستحق', STAFF_CASH_DUE: 'عهدة للتسوية', CHEQUE_MANY: 'شيكات مستحقة', MONTH_SUMMARY: 'الملخص الشهري', BANK_CHECK: 'مراجعة البنك', COLLECT_MANY: 'دفعات للمتابعة', CLIENT_LATE: 'تأخر دفعة عميل',
+      PLAN_NEEDED: 'خطة سداد ناقصة', PLAN_RETURNED: 'خطة سداد أُعيدت', PLAN_READY: 'خطة سداد للمراجعة', COLLECT_DUE: 'دفعة للمتابعة', CHEQUE_IN_DUE: 'شيك مستحق', CHEQUE_OUT_DUE: 'شيك منا مستحق', REGULAR_DUE: 'دفعة دورية', STAFF_CASH_DUE: 'عهدة للتسوية', CHEQUE_MANY: 'شيكات مستحقة', MONTH_SUMMARY: 'الملخص الشهري', BANK_CHECK: 'مراجعة البنك', COLLECT_MANY: 'دفعات للمتابعة', CLIENT_LATE: 'تأخر دفعة عميل',
     },
   },
   collect: {
@@ -703,6 +710,10 @@ export const ar: Dict = {
       paying: 'ماذا تغطي هذه الدفعة', payAhead: 'مدفوع مقدمًا بلا فاتورة بعد', payAheadHint: 'للعربون. تستخدمه على الفاتورة عند وصولها.', payNone: 'اختر فاتورة أو أدخل مبلغًا مدفوعًا مقدمًا.', payTooMuch: 'الفاتورة {n}: المتبقي منها {left}.', payInvoice: 'دفع الفاتورة {n}', payHint: 'هل تدفع فاتورة مورد؟ ابدأ من المورد حتى تُسجَّل الفاتورة كمدفوعة.', noUnpaid: 'لا توجد فواتير غير مدفوعة.', ofTotal: 'من {total}', openInvoice: 'فتح الفاتورة', memoOf: 'فاتورة {n}',
       need: { supplier: 'أدخل المورد.', tax: 'الرقم الضريبي 9 أرقام.', number: 'أدخل الرقم الموجود على الفاتورة.', date: 'أدخل التاريخين.', memo: 'اكتب البيان.', amount: 'أدخل المبلغ مثل 1250.50.' },
     },
+    reg: {
+      title: 'المدفوعات الدورية', hint: 'الإيجار والإنترنت والبرامج وكل ما تدفعه بانتظام. يذكّر نوفا المحاسب قبل الموعد بخمسة أيام والدفعة جاهزة. ويوافق الرئيس التنفيذي على كل دفعة.', add: 'إضافة دفعة دورية', edit: 'تعديل الدفعة الدورية', none: 'لا توجد مدفوعات دورية بعد.', every: 'التكرار', everyN: { 1: 'كل شهر', 2: 'كل شهرين', 3: 'كل 3 أشهر', 6: 'كل 6 أشهر', 12: 'كل سنة' }, next: 'موعد الدفعة القادمة', nextOn: 'القادمة: {day}', late: 'متأخرة: {day}',
+      last: 'الدفعة {n} عن {day}', prepare: 'تجهيز دفعة', skip: 'تخطي هذه المرة', skipTitle: 'تخطي دفعة {day}؟', skipBody: 'لن يُدفع شيء إلى {payee} هذه المرة.', skipped: 'تم التخطي. الموعد التالي {day}.', stop: 'إيقاف', stopTitle: 'إيقاف الدفع الدوري إلى {payee}؟', stopBody: 'لن يذكّرك نوفا بها. تبقى المدفوعات السابقة، ويمكنك تشغيلها مرة أخرى.', stopped: 'متوقفة', start: 'تشغيل مرة أخرى', saved: 'تم حفظ الدفعة الدورية.', split: 'الحسابات', splitHint: 'مقابل ماذا تُدفع كل مرة. يمكنك تغيير المبلغ عند تجهيز الدفعة.', from: 'من المدفوعات الدورية، عن {day}', needDate: 'اختر موعد الدفعة القادمة.', dueN: '{n} للتجهيز',
+    },
     staff: {
       open: 'لم تتم تسويته', late: 'متأخرة', people: 'المفتوحة', all: 'الكل', which: 'ماذا تعرض', search: 'الاسم أو الغرض', none: 'لا توجد عهد مفتوحة الآن.', noMatch: 'لا توجد نتائج.', give: 'عهدة لموظف', giveHint: 'يوافق عليها الرئيس التنفيذي أولًا. ولا تُحسب مصروفًا إلا عند تقديم الفواتير.', payHint: 'تسلّم أحدًا نقدية ليصرفها للشركة؟ استخدم «عهدة لموظف».',
       gap: 'رصيد العهد في الشجرة {books}، ومجموع ما مع الأشخاص هنا {left}. الفرق من الأرصدة الافتتاحية أو قيود يدوية.', who: 'من يستلمها', what: 'الغرض', settleBy: 'تُسوّى قبل', by: 'تُسوّى قبل {day}', left: 'المتبقي للتسوية', leftOf: 'متبقي {left} من {total}', done: 'تمت التسوية', lateChip: 'متأخرة', given: 'سُلّمت في', took: 'المبلغ المستلم', payment: 'افتح الدفعة',
@@ -720,7 +731,7 @@ export const ar: Dict = {
       APPROVER_SET: 'اختار {person} للموافقة على المدفوعات', APPROVAL_HANDED: 'فوّض {person} بالموافقة على المدفوعات من {fromDay} إلى {untilDay}', APPROVAL_TAKEN_BACK: 'أنهى تفويض {person} بالموافقة على المدفوعات',
       BOOKS_STARTED: 'جهّز الدفاتر بدءًا من {month}', START_CHANGED: 'نقل بداية الدفاتر من {from} إلى {month}', ACCOUNT_ADDED: 'أضاف الحساب {code} {name}', ACCOUNT_CHANGED: 'غيّر الحساب {wasCode} {wasName} إلى {code} {name}',
       ACCOUNT_CLOSED: 'أغلق الحساب {code} {name}', ACCOUNT_REOPENED: 'أعاد فتح الحساب {code} {name}', ACCOUNT_DELETED: 'حذف الحساب غير المستخدم {code} {name}', ENTRY_POSTED: 'رحّل القيد رقم {number}: {memo}',
-      ENTRY_REVERSED: 'عكس القيد رقم {number} بالقيد رقم {by}: {reason}', MONTH_LOCKED: 'أغلق {month}', MONTH_REOPENED: 'أعاد فتح {month}: {reason}', BANK_CHECKED: 'أنهى مراجعة {code} {name} لشهر {month}', BANK_REOPENED: 'أعاد فتح مراجعة {code} {name} لشهر {month}', SUPPLIER_ADDED: 'أضاف المورد {supplier}', SUPPLIER_CHANGED: 'عدّل المورد {supplier}', INVOICE_SETTLED: 'استخدم الدفعة {number} على الفاتورة {invoice} من {payee}', INVOICE_UNSETTLED: 'أزال الدفعة {number} من الفاتورة {invoice} من {payee}',
+      ENTRY_REVERSED: 'عكس القيد رقم {number} بالقيد رقم {by}: {reason}', MONTH_LOCKED: 'أغلق {month}', MONTH_REOPENED: 'أعاد فتح {month}: {reason}', BANK_CHECKED: 'أنهى مراجعة {code} {name} لشهر {month}', BANK_REOPENED: 'أعاد فتح مراجعة {code} {name} لشهر {month}', SUPPLIER_ADDED: 'أضاف المورد {supplier}', SUPPLIER_CHANGED: 'عدّل المورد {supplier}', INVOICE_SETTLED: 'استخدم الدفعة {number} على الفاتورة {invoice} من {payee}', INVOICE_UNSETTLED: 'أزال الدفعة {number} من الفاتورة {invoice} من {payee}', REGULAR_ADDED: 'أضاف دفعة دورية إلى {payee}', REGULAR_CHANGED: 'عدّل الدفعة الدورية إلى {payee}', REGULAR_SKIPPED: 'تخطى الدفع إلى {payee} عن {fromDay}', REGULAR_STOPPED: 'أوقف الدفعة الدورية إلى {payee}',
     },
     err: {
       NOT_STARTED: 'لم تُجهَّز الدفاتر بعد.', ALREADY_USED: 'توجد قيود مُرحّلة، فلا يمكن تغيير أول شهر.', LINES: 'القيد يحتاج سطرين على الأقل.', BALANCE: 'يجب أن يتساوى المدين والدائن قبل الترحيل.',
@@ -740,6 +751,7 @@ export const ar: Dict = {
       BANK_DONE: 'تمت مراجعة هذا الشهر لهذا الحساب. افتحها أولًا.', BANK_SUM: 'يجب أن يتساوى المجموعان.', BANK_CHANGED: 'تمت مطابقة بعض هذه البنود أو حذفها. راجعها من جديد.', BANK_CLOSING: 'أدخل الرصيد الختامي أولًا.', BANK_GAP: 'البنود والرصيد الختامي غير متوافقين بعد.',
       SYSTEM_ACCOUNT: 'يستخدم نوفا هذا الحساب تلقائيًا، فيبقى مفتوحًا وبلا حسابات تحته.', SUPPLIER_TAKEN: 'هذا المورد موجود بالفعل.', SUPPLIER_TAX_TAKEN: 'هذا الرقم الضريبي لمورد آخر.', SUPPLIER_CLOSED: 'هذا المورد مغلق. افتحه أولًا.', INVOICE_TAKEN: 'فاتورة هذا المورد بهذا الرقم مسجلة بالفعل.', INVOICE_TAX_TAKEN: 'توجد فاتورة مسجلة بنفس رقم مصلحة الضرائب.', INVOICE_SIMILAR: 'توجد فاتورة مشابهة مسجلة بالفعل. تأكد أنهما ليستا نفس الفاتورة.',
       INVOICE_LINES: 'حدد بنود الفاتورة على حسابات لا تحمل نقودًا.', INVOICE_PAID: 'هناك دفعات مرتبطة بهذه الفاتورة. أزلها أولًا.', INVOICE_OVERPAID: 'هذا أكثر من المتبقي على الفاتورة أو المتبقي من الدفعة.', INVOICE_STATE: 'تغيرت حالة هذه الفاتورة ولم يعد هذا ممكنًا.', INVOICE_OPENING: 'مجموع هذه الفواتير أكبر من الرصيد الافتتاحي للموردين.',
+      REGULAR_DONE: 'تم تجهيز هذه الدفعة بالفعل أو تغيّر موعدها. افتح المدفوعات الدورية مرة أخرى.',
       STAFF_ACCOUNT: 'استخدم «عهدة لموظف» لهذا الحساب، ليعرف نوفا من يحمل النقدية ومتى يطلب تسويتها.', STAFF_CASH_OVER: 'هذا أكثر من المتبقي للتسوية. إذا صرف أكثر مما أخذ فجهّز دفعة بالفرق.', STAFF_CASH_SETTLED: 'تمت تسوية جزء من هذه العهدة. اعكس التسويات أولًا.', STAFF_CASH_DATE: 'هذا التاريخ قبل تسليم العهدة.',
       CHEQUE_OPENING: 'مجموع هذه الشيكات أكبر من الرصيد الافتتاحي لحسابها. صحّح الأرصدة الافتتاحية أولًا.',
     },

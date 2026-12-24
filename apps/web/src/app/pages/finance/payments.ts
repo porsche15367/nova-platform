@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { fmtEgp, PAYMENT_STATUSES, type PaymentItem, type PaymentStatus } from '@nova/shared';
-import { api, debounced, pagedQuery } from '../../core/api';
+import { api, debounced, pagedQuery, query } from '../../core/api';
 import { LoadMore } from '../../ui/paging';
 import { Select, type SelectOption } from '../../ui/select';
 import { Empty, Notice } from '../../ui/ui';
@@ -21,8 +21,13 @@ import { Decide, PAY_TONE } from './decide';
       <div class="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
         <input class="input w-64 max-sm:w-full" type="search" [placeholder]="i.t('fin.searchPayments')" [attr.aria-label]="i.t('fin.searchPayments')" [(ngModel)]="q" />
         <nv-select class="w-56" [ariaLabel]="i.t('common.status')" [options]="statuses" [(ngModel)]="status" />
+        <a class="btn btn-secondary ms-auto" routerLink="/accounting/payments/regular">{{ i.t('fin.reg.title') }}
+          @if (dueRegulars(); as n) {
+            <span class="rounded-full bg-clock-soft px-2 text-xs font-semibold text-clock-ink">{{ i.t('fin.reg.dueN', { n }) }}</span>
+          }
+        </a>
         @if (b.canWrite()) {
-          <a class="btn btn-primary ms-auto" routerLink="/accounting/payments/new">{{ i.t('fin.newPayment') }}</a>
+          <a class="btn btn-primary" routerLink="/accounting/payments/new">{{ i.t('fin.newPayment') }}</a>
         }
       </div>
       @if (error()) {
@@ -89,6 +94,8 @@ export class PaymentsPage {
   private readonly decider = inject(Decide);
   protected readonly egp = fmtEgp;
   protected readonly tone = PAY_TONE;
+  private readonly regulars = query(() => ['fin-regulars'], () => api.finance.regulars());
+  protected readonly dueRegulars = computed(() => (this.regulars.data() ?? []).filter((r) => r.due).length);
   protected readonly q = signal('');
   protected readonly status = signal<PaymentStatus | ''>('');
   private readonly qd = debounced(this.q);

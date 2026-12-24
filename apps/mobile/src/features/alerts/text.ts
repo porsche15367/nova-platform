@@ -19,6 +19,7 @@ const LOOK: Partial<Record<NotificationItem['type'], { icon: IconName; tint: Tin
   PLAN_READY: { icon: 'calendar', tint: 'action' },
   CHEQUE_IN_DUE: { icon: 'wallet', tint: 'clock' },
   CHEQUE_OUT_DUE: { icon: 'wallet', tint: 'clock' },
+  REGULAR_DUE: { icon: 'wallet', tint: 'clock' },
   STAFF_CASH_DUE: { icon: 'wallet', tint: 'clock' },
   CHEQUE_MANY: { icon: 'wallet', tint: 'clock' },
   MONTH_SUMMARY: { icon: 'wallet', tint: 'action' },

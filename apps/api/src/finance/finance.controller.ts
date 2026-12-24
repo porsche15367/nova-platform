@@ -52,6 +52,7 @@ const paymentSchema = z.object({
       ahead: z.number().int().min(0).max(MAX_PIASTERS),
     })
     .nullish(),
+  regular: z.object({ id: z.uuid(), due: day }).nullish(),
   staff: z.object({ amount: positive, settleBy: day }).nullish(),
   lines: z.array(z.object({ accountId: z.uuid(), amount: positive, memo: z.string().trim().max(300).nullish() })).max(100),
 });

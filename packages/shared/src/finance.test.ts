@@ -1,6 +1,6 @@
 import { invoiceKey, invoiceLike, supplierKey } from './finance';
 import { describe, expect, it } from 'vitest';
-import { addMonths, fmtEgp, monthEnd, naturalBalance, parseEgp, STARTER_TREE } from './index';
+import { addMonths, fmtEgp, monthEnd, naturalBalance, nextDue, parseEgp, STARTER_TREE } from './index';
 
 describe('amounts in piasters', () => {
   it('reads what people type, exactly', () => {
@@ -29,6 +29,14 @@ describe('months', () => {
     expect(addMonths('2026-12', 1)).toBe('2027-01');
     expect(addMonths('2027-01', -1)).toBe('2026-12');
     expect(monthEnd('2028-02')).toBe('2028-02-29');
+  });
+});
+
+describe('regular payments', () => {
+  it('keep their day of the month', () => {
+    expect(nextDue('2027-01-31', 1, 31)).toBe('2027-02-28');
+    expect(nextDue('2027-02-28', 1, 31)).toBe('2027-03-31');
+    expect(nextDue('2027-11-05', 3, 5)).toBe('2028-02-05');
   });
 });
 

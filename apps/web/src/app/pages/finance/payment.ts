@@ -33,7 +33,9 @@ import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
       <nv-empty>{{ i.t('common.loading') }}</nv-empty>
     } @else if (editing()) {
       <form class="panel flex flex-col gap-4 p-5" (submit)="$event.preventDefault(); send()">
-        @if (staff()) {
+        @if (regular(); as r) {
+          <p class="m-0 text-ink-muted">{{ i.t('fin.reg.from', { day: b.day(r.due) }) }}</p>
+        } @else if (staff()) {
           <p class="m-0 text-ink-muted">{{ i.t('fin.staff.giveHint') }}</p>
         } @else if (isNew() && !supplier()) {
           <a class="link self-start" routerLink="/accounting/suppliers">{{ i.t('fin.sup.payHint') }}</a>
@@ -119,6 +121,9 @@ import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
           }
           @if (p.dueDate && !p.cheque?.bankAccount) {
             <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.dueDate') }}</dt><dd class="m-0">{{ b.day(p.dueDate) }}</dd></div>
+          }
+          @if (p.regular; as r) {
+            <a class="link self-end" routerLink="/accounting/payments/regular">{{ i.t('fin.reg.from', { day: b.day(r.due) }) }}</a>
           }
           @if (p.settleBy) {
             <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.staff.settleBy') }}</dt><dd class="m-0">{{ b.day(p.settleBy) }}</dd></div>
@@ -272,6 +277,8 @@ export class PaymentPage {
   protected readonly rows = signal<AccountRow[]>([accountRow()]);
   /** Paying a supplier: the payee is theirs, and the amounts come from their invoices. */
   protected readonly supplier = signal<{ id: string; name: string } | null>(null);
+  /** Prepared from a regular payment, for this date. */
+  protected readonly regular = signal<{ id: string; due: string } | null>(null);
   /** Staff cash: someone takes it to spend for the company, and settles it by a date. */
   protected readonly staff = signal(false);
   protected readonly staffAmount = signal('');
@@ -311,6 +318,9 @@ export class PaymentPage {
           this.already.set(from.get('owed') === null);
           this.rows.set([accountRow({ amount: fmtEgp(Number(from.get('amount'))) })]);
         }
+        this.regular.set(null);
+        const regular = isNew ? from.get('regular') : null;
+        if (regular) void this.payRegular(regular);
         this.staff.set(isNew && staff);
         this.staffAmount.set('');
         this.settleBy.set('');
@@ -323,6 +333,20 @@ export class PaymentPage {
         if (isNew && !this.b.canWrite()) void this.router.navigate(['/accounting/payments']);
       });
     });
+  }
+
+  private async payRegular(id: string) {
+    try {
+      const r = await api.finance.regular(id);
+      this.regular.set({ id: r.id, due: r.nextDue });
+      this.payee.set(r.payee);
+      this.memo.set(`${r.memo}, ${this.b.day(r.nextDue)}`);
+      this.from.set(r.moneyAccountId);
+      this.due.set(r.nextDue);
+      this.rows.set(toRows(this.b, r.lines));
+    } catch (e) {
+      this.error.set(this.b.error(e));
+    }
   }
 
   private async paySupplier(id: string, invoice: string | null) {
@@ -358,6 +382,7 @@ export class PaymentPage {
     this.passId.set(p.cheque?.passes?.id ?? '');
     this.due.set(p.dueDate ?? '');
     this.already.set(p.alreadyPaid);
+    this.regular.set(p.regular);
     this.staff.set(!!p.settleBy);
     this.staffAmount.set(fmtEgp(p.amount));
     this.settleBy.set(p.settleBy ?? '');
@@ -397,6 +422,7 @@ export class PaymentPage {
       alreadyPaid: this.already(),
       dueDate: this.already() && how !== 'cheque' ? null : this.due() || null,
       supplier,
+      regular: this.regular(),
       staff,
       lines,
     };
@@ -407,7 +433,7 @@ export class PaymentPage {
     this.error.set('');
     try {
       await work();
-      this.registry.invalidate('fin-approver', 'fin-invoices', 'fin-invoice', 'fin-suppliers', 'fin-supplier', 'fin-supplier-summary', 'fin-staff', 'fin-staff-one', 'fin-staff-summary');
+      this.registry.invalidate('fin-approver', 'fin-invoices', 'fin-invoice', 'fin-suppliers', 'fin-supplier', 'fin-supplier-summary', 'fin-staff', 'fin-staff-one', 'fin-staff-summary', 'fin-regulars');
     } catch (e) {
       this.error.set(this.b.error(e));
     } finally {
