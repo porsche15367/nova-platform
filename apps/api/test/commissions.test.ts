@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { addMonths, type AccountItem, type CollectionDetail, type CommissionRow, type CommissionSummary, type DealCommission, type DeveloperOwed, type EntryItem, type TeamRates, type ExpectedCommission, type ExpectedRow, type TermsItem } from '@nova/shared';
+import { addMonths, type AccountItem, type CollectionDetail, type CommissionRow, type CommissionSummary, type DealCommission, type DeveloperOwed, type EntryItem, type PaymentDetail, type TeamMemberOwed, type TeamOwedList, type TeamRates, type ExpectedCommission, type ExpectedRow, type TermsItem } from '@nova/shared';
 import { resetInfra } from './setup';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
@@ -392,6 +392,76 @@ describe('commissions', () => {
     const [o1] = (await commission(over)).parts;
     await earn(o1.id);
     expect((await send(`commissions/parts/${o1.id}/share`, { date: plus(0) }, 409)).code).toBe('SHARE_OVER');
+  });
+
+  it('pay the team as the developer pays, once the CEO approves', async () => {
+    const cash = acc('1101');
+    const owed = async (who = 'youssef'): Promise<TeamMemberOwed> => read(`team/owed/${U(who)}`);
+    const extra = async () => ((await read('team/owed')) as TeamOwedList).extra;
+    const prepare = (shares: Array<{ id: string; amount: number }>, status = 201, who = 'youssef') =>
+      send('payments', { payee: 'Someone', memo: 'Commission', moneyAccountId: cash, alreadyPaid: false, lines: [], team: { id: U(who), shares } }, status);
+    const decide = async (id: string, decision = 'APPROVED', who = 'ceo', status = 201) => {
+      const p: PaymentDetail = await read(`payments/${id}`);
+      return (await (await as(who)).post('/api/finance/payments/decide').send({ items: [{ id, version: p.version }], decision, reason: 'Checked' }).expect(status)).body;
+    };
+    await (await as('ceo')).put('/api/finance/approver').send({ userId: U('ceo') }).expect(200);
+    const x = await sold();
+    await app.get(CommissionFiller).sweep();
+    await (await as('ceo')).post('/api/finance/team/rates').send({ userId: U('youssef'), dealId: x, percent: 2500, reason: 'Huge deals' }).expect(201);
+    await pay(x, 50_000_00);
+    const [part] = (await commission(x)).parts;
+    await earn(part.id);
+    const id = (await commission(x)).parts[0].share!.entryId;
+    const mine = async () => (await owed()).shares.find((s) => s.id === id);
+    const before = await extra();
+    expect(await mine()).toMatchObject({ amount: 3_125_00, usual: 2000, percent: 2500, paid: 0, waiting: 0, payable: 0 });
+    expect((await prepare([{ id, amount: 1 }], 409)).code).toBe('PAYOUT_OVER');
+
+    // Half by transfer allows half. The rest is a cheque, which counts once it clears.
+    const half = part.amount / 2;
+    const receive = (b: object) => send('commissions/receipts', { payer: 'Dev', date: plus(0), withheld: 0, accountId: null, parts: [{ id: part.id, amount: half }], ...b });
+    await receive({ accountId: cash });
+    await receive({ cheque: { number: 'TEAM-1', bank: 'CIB', dueDate: plus(0) } });
+    expect((await mine())!.payable).toBe(1_562_50);
+    expect((await prepare([{ id, amount: 1_562_51 }], 409)).code).toBe('PAYOUT_OVER');
+    expect((await prepare([{ id, amount: 100 }], 409, 'finance')).code).toBe('SHARE_STATE');
+    // Paying the account without naming the share is refused too.
+    expect((await send('payments', { payee: 'Someone', memo: 'Commission', moneyAccountId: cash, alreadyPaid: false, lines: [{ accountId: acc('2102'), amount: before + 1 }] }, 409)).code).toBe('TEAM_ACCOUNT');
+
+    const p = await prepare([{ id, amount: 1_562_50 }]);
+    expect(await mine()).toMatchObject({ payable: 0, waiting: 1_562_50 });
+    expect((await prepare([{ id, amount: 1 }], 409)).code).toBe('PAYOUT_OVER');
+    const d: PaymentDetail = await read(`payments/${p.id}`);
+    expect(d).toMatchObject({ amount: 1_562_50, unusual: true, team: { id: U('youssef'), shares: [{ id, percent: 2500, usual: 2000, amount: 3_125_00, paying: 1_562_50 }] } });
+    expect(d.payee).toBe(d.team!.name);
+    expect((await send(`payments/${p.id}/paid`, { date: plus(0) }, 409)).code).toBe('PAYMENT_STATE');
+
+    // Rejected, it frees the share. Sent again, it takes it back.
+    await decide(p.id, 'REJECTED');
+    expect((await mine())!.payable).toBe(1_562_50);
+    await (await as('finance')).put(`/api/finance/payments/${p.id}`).send({ payee: 'x y', memo: 'Commission again', moneyAccountId: cash, alreadyPaid: false, lines: [], team: { id: U('youssef'), shares: [{ id, amount: 1_000_00 }] } }).expect(200);
+    await decide(p.id);
+    const paid = await send(`payments/${p.id}/paid`, { date: plus(0) });
+    expect(await mine()).toMatchObject({ paid: 1_000_00, waiting: 0, payable: 562_50 });
+    expect(await extra()).toBe(before);
+    expect((await owed()).payments[0]).toMatchObject({ id: p.id, status: 'PAID', amount: 1_000_00 });
+    expect((await send(`entries/${id}/reverse`, { date: plus(0), reason: 'Mistake' }, 409)).code).toBe('SHARE_PAID');
+
+    // The cheque clears, and the rest can go.
+    const cheque = (await commission(x)).receipts.find((r) => r.cheque)!.cheque!;
+    await send(`cheques/${cheque.id}/clear`, { date: plus(0), bankAccountId: acc('1102') });
+    expect((await mine())!.payable).toBe(2_125_00);
+    const rest = await prepare([{ id, amount: 2_125_00 }]);
+    await decide(rest.id);
+    await send(`payments/${rest.id}/paid`, { date: plus(0) });
+    expect(await mine()).toBeUndefined();
+    // Undoing the first payment owes it again.
+    await send(`entries/${paid.entryId}/reverse`, { date: plus(0), reason: 'Mistake' });
+    expect((await mine())!.payable).toBe(1_000_00);
+    expect(await extra()).toBe(before);
+    expect(await pgError(sql`update team_payouts set amount = 1`)).toContain('FIN_PAYMENT_STATE');
+    await (await as('youssef')).get('/api/finance/team/owed').expect(403);
+    await (await as('gm')).get('/api/finance/team/owed').expect(200);
   });
 
   it('are seen by the CEO and the GM, and never by sales', async () => {

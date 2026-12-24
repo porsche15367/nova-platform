@@ -276,7 +276,7 @@ export class EntriesService {
   }
 
   /** Book what the team earned of a part. The database checks it against each person's share. */
-  async bookShare(tx: Tx, a: CompanyActor, s: { partId: string; date: string; memo: string; lines: EntryInput['lines']; people: Array<{ userId: string; role: ShareRole; percent: number; amount: number }> }): Promise<{ id: string; number: number }> {
+  async bookShare(tx: Tx, a: CompanyActor, s: { partId: string; date: string; memo: string; lines: EntryInput['lines']; people: Array<{ userId: string; role: ShareRole; percent: number; usual: number | null; amount: number }> }): Promise<{ id: string; number: number }> {
     this.assertDate(s.date);
     const [e] = await tx
       .insert(financeEntries)

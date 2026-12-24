@@ -5,6 +5,7 @@ import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { day } from './finance.controller';
 import { FinanceGuard } from './finance.guard';
+import { TeamPayoutsService } from './team-payouts.service';
 import { TeamSharesService } from './team-shares.service';
 
 const percent = z.number().int().min(0).max(10_000);
@@ -17,12 +18,25 @@ const rateSchema = z.union([
 ]);
 const decideSchema = z.object({ approve: z.boolean() });
 
-/** The team's percentages. The CEO sets them, the GM proposes, and the accountant reads them. */
+/** The team's percentages, which the CEO sets, the GM proposes and the accountant reads, and what each person is owed. */
 @Controller('finance/team')
 @UseGuards(FinanceGuard)
 @Roles('FINANCE', 'GM')
 export class TeamSharesController {
-  constructor(private readonly shares: TeamSharesService) {}
+  constructor(
+    private readonly shares: TeamSharesService,
+    private readonly payouts: TeamPayoutsService,
+  ) {}
+
+  @Get('owed')
+  owed(@CurrentActor() a: CompanyActor) {
+    return this.payouts.list(a);
+  }
+
+  @Get('owed/:userId')
+  owedTo(@CurrentActor() a: CompanyActor, @Param('userId', ParseUUIDPipe) userId: string) {
+    return this.payouts.person(a, userId);
+  }
 
   @Get('rates')
   rates(@CurrentActor() a: CompanyActor) {

@@ -246,6 +246,20 @@
       "when": 1798095575543,
       "tag": "0034_team_share_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798096702387,
+      "tag": "0035_team_payouts",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798096703294,
+      "tag": "0036_team_payout_rules",
+      "breakpoints": true
     }
   ]
 }

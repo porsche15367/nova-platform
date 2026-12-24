@@ -1,3 +1,4 @@
+import type { PaymentStatus } from './finance';
 import type { Role } from './roles';
 
 /** The team's share of Nova's commission. Percentages are hundredths of a percent of a part, and amounts are piasters. */
@@ -66,6 +67,52 @@ export interface PartShare {
   people: Array<{ userId: string; name: string; percent: number; amount: number }>;
   total: number;
 }
+
+/** Someone the company owes a share. */
+export interface TeamOwed {
+  id: string;
+  name: string;
+  /** Their shares, less what they were paid. */
+  owed: number;
+  /** What the developers' money already allows, less what is paid or in a payment on its way. */
+  payable: number;
+  /** In payments that wait for approval or to be paid. */
+  waiting: number;
+}
+
+export interface TeamOwedList {
+  people: TeamOwed[];
+  /** What the account Owed to the sales team holds beyond these shares: from the opening balances, or entered by hand. */
+  extra: number;
+}
+
+/** One person's share of one part, and how far it is paid. `id` is the entry that recorded it. */
+export interface OwedShare {
+  id: string;
+  dealId: string;
+  unit: string;
+  project: string | null;
+  developer: string | null;
+  clientName: string;
+  /** Which part of the deal's commission, from 0. */
+  position: number;
+  percent: number;
+  /** The usual percentage of their role, when theirs differs. */
+  usual: number | null;
+  amount: number;
+  paid: number;
+  waiting: number;
+  payable: number;
+}
+
+export interface TeamMemberOwed extends TeamOwed {
+  /** Shares not fully paid, oldest first. */
+  shares: OwedShare[];
+  payments: Array<{ id: string; number: number; status: PaymentStatus; paidOn: string | null; amount: number }>;
+}
+
+/** A share inside a payment. */
+export type PaidShare = Pick<OwedShare, 'id' | 'dealId' | 'unit' | 'clientName' | 'position' | 'percent' | 'usual' | 'amount'> & { paying: number };
 
 /** A member's amount of a part. */
 export const shareOf = (amount: number, percent: number) => Math.round((amount * percent) / 10_000);

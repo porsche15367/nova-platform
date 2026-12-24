@@ -30,6 +30,7 @@ const VIEWS = ['READY', 'OWED', 'DEVELOPERS', 'WAITING', 'MISSING', 'SHARES'] as
       @if (b.canWrite()) {
         <a class="btn btn-primary" routerLink="/accounting/commissions/receive">{{ i.t('fin.com.receive') }}</a>
       }
+      <a class="btn btn-secondary" routerLink="/accounting/commissions/pay-team">{{ i.t(b.canWrite() ? 'fin.com.pay.link' : 'fin.com.pay.title') }}@if (sum.data()?.payTeam; as n) { ({{ n }}) }</a>
       <a class="btn btn-secondary" routerLink="/accounting/commissions/expected">{{ i.t('fin.com.exp.link') }}</a>
       <a class="btn btn-secondary" routerLink="/accounting/commissions/agreements">{{ i.t('fin.com.agreements') }}</a>
       <a class="btn btn-secondary" routerLink="/accounting/commissions/team">{{ i.t('fin.com.team.link') }}</a>
@@ -133,4 +134,4 @@ export function partLine(b: Books, p: CommissionPart): string {
 export const partWhen = (b: Books, clientPercent: number) => (clientPercent ? b.i.t('fin.com.when', { p: fmtPercent(clientPercent) }) : b.i.t('fin.com.atContract'));
 
 /** What to read again after commission or money moved. */
-export const COMMISSION_KEYS = ['fin-com', 'fin-com-summary', 'fin-com-developers', 'fin-com-deal', 'fin-com-expected', 'fin-team-rates', 'fin-entries', 'fin-entry', 'fin-accounts', 'fin-history', 'fin-cheques', 'fin-cheque-summary'] as const;
+export const COMMISSION_KEYS = ['fin-com', 'fin-com-summary', 'fin-com-developers', 'fin-com-deal', 'fin-com-expected', 'fin-team-rates', 'fin-team-owed', 'fin-team-one', 'fin-entries', 'fin-entry', 'fin-accounts', 'fin-history', 'fin-cheques', 'fin-cheque-summary'] as const;

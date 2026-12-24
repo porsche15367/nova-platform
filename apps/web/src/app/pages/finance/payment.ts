@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { fmtEgp, parseEgp, type PaymentDetail, type PaymentInput } from '@nova/shared';
+import { fmtEgp, fmtPercent, parseEgp, type PaymentDetail, type PaymentInput } from '@nova/shared';
 import { api, query, QueryRegistry } from '../../core/api';
 import { Confirm } from '../../ui/confirm';
 import { Flash } from '../../ui/flash';
@@ -13,11 +13,12 @@ import { AccountLines, accountRow, costOptions, readRows, rowsTotal, toRows, typ
 import { Books, today } from './books';
 import { Decide, PAY_TONE } from './decide';
 import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
+import { PayTeam, shareLine } from './pay-team';
 
 /** One payment: the accountant's form, the approver's decision, and marking it paid. The id 'new' starts one. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, AccountLines, Empty, Icon, Notice, PayInvoices, Select],
+  imports: [RouterLink, AccountLines, Empty, Icon, Notice, PayInvoices, PayTeam, Select],
   host: { class: 'contents' },
   template: `
     <div class="flex flex-wrap items-center gap-3">
@@ -37,12 +38,12 @@ import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
           <p class="m-0 text-ink-muted">{{ i.t('fin.reg.from', { day: b.day(r.due) }) }}</p>
         } @else if (staff()) {
           <p class="m-0 text-ink-muted">{{ i.t('fin.staff.giveHint') }}</p>
-        } @else if (isNew() && !supplier()) {
+        } @else if (isNew() && !supplier() && !team()) {
           <a class="link self-start" routerLink="/accounting/suppliers">{{ i.t('fin.sup.payHint') }}</a>
           <a class="link self-start" routerLink="/accounting/payments/new" [queryParams]="{ staff: 1 }">{{ i.t('fin.staff.payHint') }}</a>
         }
         <div class="flex flex-wrap gap-3">
-          <label class="field flex-[1_1_220px]">{{ i.t(staff() ? 'fin.staff.who' : 'fin.payee') }}<input class="input" maxlength="160" [disabled]="!!supplier()" [value]="payee()" (input)="payee.set(val($event))" /></label>
+          <label class="field flex-[1_1_220px]">{{ i.t(staff() ? 'fin.staff.who' : 'fin.payee') }}<input class="input" maxlength="160" [disabled]="!!supplier() || !!team()" [value]="payee()" (input)="payee.set(val($event))" /></label>
           <label class="field flex-[2_1_280px]">{{ i.t('fin.payFor') }}<input class="input" maxlength="300" [value]="memo()" (input)="memo.set(val($event))" /></label>
         </div>
         <div class="flex flex-wrap gap-3">
@@ -68,6 +69,8 @@ import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
             <label class="field w-44">{{ i.t('fin.amount') }}<input class="input" dir="ltr" inputmode="decimal" [value]="staffAmount()" (input)="staffAmount.set(val($event))" /></label>
             <label class="field w-44">{{ i.t('fin.staff.settleBy') }}<input class="input" type="date" [value]="settleBy()" (input)="settleBy.set(val($event))" /></label>
           </div>
+        } @else if (team(); as t) {
+          <nv-pay-team [person]="t" [payment]="payment()" [(covers)]="shares" />
         } @else if (supplier(); as sup) {
           <nv-pay-invoices [supplierId]="sup.id" [payment]="payment()" [first]="firstInvoice()" [(covers)]="covers" />
         } @else {
@@ -91,6 +94,8 @@ import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
           <div class="min-w-0 flex-[1_1_260px]">
             @if (p.supplier; as sup) {
               <a class="link text-lg" [routerLink]="['/accounting/suppliers', sup.id]"><bdi>{{ p.payee }}</bdi></a>
+            } @else if (p.team; as t) {
+              <a class="link text-lg" [routerLink]="['/accounting/commissions/pay-team', t.id]"><bdi>{{ p.payee }}</bdi></a>
             } @else {
               <div class="text-lg font-semibold"><bdi>{{ p.payee }}</bdi></div>
             }
@@ -145,7 +150,25 @@ import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
             <a class="link self-end" [routerLink]="['/accounting/entries', e.id]">{{ i.t('fin.entryN', { n: e.number }) }}</a>
           }
         </dl>
-        @if (p.supplier) {
+        @if (p.team; as t) {
+          <ul class="m-0 list-none p-0">
+            @for (s of t.shares; track s.id) {
+              <li class="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-5 py-3">
+                <span class="min-w-0 flex-[1_1_220px]"><a class="link" [routerLink]="['/accounting/commissions/deals', s.dealId]"><bdi>{{ s.unit }}</bdi></a> · <bdi>{{ s.clientName }}</bdi>
+                  <span class="block text-[13px] text-ink-muted">{{ share(s) }}</span>
+                  @if (s.usual !== null) {
+                    <span class="block text-[13px] font-medium text-clock-ink">{{ i.t('fin.com.pay.unusualBy', { p: pct(s.percent), usual: pct(s.usual) }) }}</span>
+                  }
+                </span>
+                <span class="text-end"><b class="tabular"><bdi dir="ltr">{{ egp(s.paying) }}</bdi></b>
+                  @if (s.paying < s.amount) {
+                    <span class="tabular block text-[13px] text-ink-muted">{{ i.t('fin.com.pay.ofShare', { total: egp(s.amount) }) }}</span>
+                  }
+                </span>
+              </li>
+            }
+          </ul>
+        } @else if (p.supplier) {
           <ul class="m-0 list-none p-0">
             @for (v of p.invoices; track v.id) {
               <li class="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-5 py-3">
@@ -287,6 +310,12 @@ export class PaymentPage {
   protected readonly covers = signal<Covers>({ invoices: {}, ahead: '' });
   private readonly picker = viewChild(PayInvoices);
   protected readonly ahead = (p: PaymentDetail) => p.amount - p.invoices.reduce((n, v) => n + v.amount, 0);
+  /** Paying someone of the sales team: the amounts come from their shares of commission. */
+  protected readonly team = signal<{ id: string; name: string } | null>(null);
+  protected readonly shares = signal<Record<string, string>>({});
+  private readonly sharePicker = viewChild(PayTeam);
+  protected share = (s: Parameters<typeof shareLine>[1]) => shareLine(this.b, s);
+  protected readonly pct = fmtPercent;
   protected readonly paying = signal(false);
   protected readonly date = signal(today());
   protected readonly reference = signal('');
@@ -297,7 +326,7 @@ export class PaymentPage {
   private readonly open = computed(() => (this.accounts.data() ?? []).filter((a) => a.isLeaf && a.active));
   protected readonly moneyAccounts = computed<SelectOption[]>(() => this.open().filter((a) => a.moneyKind === 'CASH').map((a) => ({ value: a.id, label: `${a.code} ${this.b.name(a)}` })));
   protected readonly options = computed(() => costOptions(this.b, (this.accounts.data() ?? []).filter((a) => a.purpose !== 'STAFF_CASH')));
-  protected readonly total = computed(() => (this.staff() ? (parseEgp(this.staffAmount()) ?? 0) : this.supplier() ? coversTotal(this.covers()) : rowsTotal(this.rows())));
+  protected readonly total = computed(() => (this.staff() ? (parseEgp(this.staffAmount()) ?? 0) : this.team() ? Object.values(this.shares()).reduce((n, t) => n + (parseEgp(t) ?? 0), 0) : this.supplier() ? coversTotal(this.covers()) : rowsTotal(this.rows())));
 
   constructor() {
     // Moving between payments, or to a new one, starts clean.
@@ -328,6 +357,10 @@ export class PaymentPage {
         this.supplier.set(null);
         this.covers.set({ invoices: {}, ahead: '' });
         this.firstInvoice.set(isNew ? from.get('invoice') : null);
+        this.team.set(null);
+        this.shares.set({});
+        const person = isNew ? from.get('team') : null;
+        if (person) void this.payTeam(person);
         const sup = isNew ? from.get('supplier') : null;
         if (sup) void this.paySupplier(sup, from.get('invoice'));
         if (isNew && !this.b.canWrite()) void this.router.navigate(['/accounting/payments']);
@@ -344,6 +377,19 @@ export class PaymentPage {
       this.from.set(r.moneyAccountId);
       this.due.set(r.nextDue);
       this.rows.set(toRows(this.b, r.lines));
+    } catch (e) {
+      this.error.set(this.b.error(e));
+    }
+  }
+
+  /** Starts with everything they can be paid now. */
+  private async payTeam(id: string) {
+    try {
+      const t = await api.finance.teamOwedTo(id);
+      this.team.set({ id: t.id, name: t.name });
+      this.payee.set(t.name);
+      this.memo.set(this.i.t('fin.com.pay.memo'));
+      this.shares.set(Object.fromEntries(t.shares.filter((s) => s.payable).map((s) => [s.id, fmtEgp(s.payable)])));
     } catch (e) {
       this.error.set(this.b.error(e));
     }
@@ -386,6 +432,8 @@ export class PaymentPage {
     this.staff.set(!!p.settleBy);
     this.staffAmount.set(fmtEgp(p.amount));
     this.settleBy.set(p.settleBy ?? '');
+    this.team.set(p.team);
+    this.shares.set(Object.fromEntries((p.team?.shares ?? []).map((s) => [s.id, fmtEgp(s.paying)])));
     this.supplier.set(p.supplier);
     this.covers.set({ invoices: Object.fromEntries(p.invoices.map((v) => [v.id, fmtEgp(v.amount)])), ahead: p.supplier && this.ahead(p) ? fmtEgp(this.ahead(p)) : '' });
     this.rows.set(p.supplier ? [accountRow()] : toRows(this.b, p.lines));
@@ -409,9 +457,11 @@ export class PaymentPage {
     if (this.staff() && !amount) return this.stop(this.i.t('fin.staff.need.amount'));
     if (this.staff() && !this.settleBy()) return this.stop(this.i.t('fin.staff.need.by'));
     const staff = this.staff() ? { amount: amount!, settleBy: this.settleBy() } : null;
+    const team = this.team() ? this.sharePicker()!.read() : null;
+    if (typeof team === 'string') return this.stop(team);
     const supplier = this.supplier() ? this.picker()!.read() : null;
     if (typeof supplier === 'string') return this.stop(supplier);
-    const lines = supplier || staff ? [] : readRows(this.b, this.rows(), this.options());
+    const lines = supplier || staff || team ? [] : readRows(this.b, this.rows(), this.options());
     if (typeof lines === 'string') return this.stop(lines);
     return {
       payee,
@@ -424,6 +474,7 @@ export class PaymentPage {
       supplier,
       regular: this.regular(),
       staff,
+      team,
       lines,
     };
   }
@@ -433,7 +484,7 @@ export class PaymentPage {
     this.error.set('');
     try {
       await work();
-      this.registry.invalidate('fin-approver', 'fin-invoices', 'fin-invoice', 'fin-suppliers', 'fin-supplier', 'fin-supplier-summary', 'fin-staff', 'fin-staff-one', 'fin-staff-summary', 'fin-regulars');
+      this.registry.invalidate('fin-approver', 'fin-invoices', 'fin-invoice', 'fin-suppliers', 'fin-supplier', 'fin-supplier-summary', 'fin-staff', 'fin-staff-one', 'fin-staff-summary', 'fin-regulars', 'fin-team-owed', 'fin-team-one', 'fin-com-summary');
     } catch (e) {
       this.error.set(this.b.error(e));
     } finally {

@@ -26,6 +26,7 @@ import { commissionParts, commissionReceiptParts, commissionReceipts, commission
 import { BooksService } from './books.service';
 import { CHEQUE_CLASHES, ChequesService } from './cheques.service';
 import { EntriesService } from './entries.service';
+import { owedShares } from './team-payouts.service';
 import { rememberTeams, TeamSharesService } from './team-shares.service';
 import { asRefusal, refuse } from './finance.errors';
 
@@ -125,10 +126,11 @@ export class CommissionsService {
              coalesce(sum(p.amount - p.received) filter (where ${VIEWS.OWED} and p.due_date < ${businessDay()}), 0) as late,
              count(*) filter (where ${VIEWS.READY}) as ready,
              count(*) filter (where ${VIEWS.SHARES}) as shares,
+             (select count(distinct t.user_id) from (${owedShares(sql`s.company_id = ${a.companyId}`)}) t where t.payable > 0) as pay_team,
              (select count(*) from deals d where d.company_id = ${a.companyId} and ${MISSING}) as missing,
              (select coalesce(sum(t.debit - t.credit), 0) from finance_month_totals t join finance_accounts x on x.id = t.account_id where t.company_id = ${a.companyId} and x.purpose = 'DEVELOPERS') as books from p`);
     const x = r.rows[0];
-    return { owed: Number(x.owed), late: Number(x.late), ready: Number(x.ready), missing: Number(x.missing), shares: Number(x.shares), books: Number(x.books) };
+    return { owed: Number(x.owed), late: Number(x.late), ready: Number(x.ready), missing: Number(x.missing), shares: Number(x.shares), payTeam: Number(x.pay_team), books: Number(x.books) };
   }
 
   /** Who owes what, the largest first. Names that differ only in capitals are one developer. */

@@ -73,6 +73,9 @@ import { Decide, PAY_TONE } from './decide';
                   @if (p.cheque) {
                     <span class="chip">{{ i.t('fin.chequeChip') }} <bdi dir="ltr">{{ p.cheque.number }}</bdi></span>
                   }
+                  @if (p.unusual) {
+                    <span class="chip bg-clock-soft! text-clock-ink!">{{ i.t('fin.com.pay.unusual') }}</span>
+                  }
                   @if (p.alreadyPaid && p.status !== 'PAID') {
                     <span class="chip bg-clock-soft! text-clock-ink!">{{ i.t('fin.alreadyPaid') }}</span>
                   }

@@ -77,6 +77,8 @@ export interface CommissionSummary {
   missing: number;
   /** Earned parts whose team share isn't in the books. */
   shares: number;
+  /** People of the sales team who can be paid now. */
+  payTeam: number;
   /** The balance of Owed by developers in the tree. */
   books: number;
 }

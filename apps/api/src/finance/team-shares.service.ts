@@ -77,7 +77,7 @@ export class TeamSharesService {
     const team = await this.team(p.dealId, tx);
     if (!team.length || team.some((m) => m.percent === null)) return quiet ? undefined : refuse('SHARE_NOT_SET');
     if (team.reduce((n, m) => n + m.percent!, 0) > 10_000) return quiet ? undefined : refuse('SHARE_OVER');
-    const people = team.map((m) => ({ userId: m.userId, role: m.role, percent: m.percent!, amount: shareOf(p.amount, m.percent!) })).filter((m) => m.amount > 0);
+    const people = team.map((m) => ({ userId: m.userId, role: m.role, percent: m.percent!, usual: m.usual, amount: shareOf(p.amount, m.percent!) })).filter((m) => m.amount > 0);
     if (!people.length) return quiet ? undefined : refuse('SHARE_NOT_SET');
     const total = people.reduce((n, m) => n + m.amount, 0);
     await this.entries.bookShare(tx, a, {

@@ -7,12 +7,13 @@ import { keyset, type Key } from '../common/page';
 import { businessDay, minutesFromNow } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx, Tx } from '../database/db';
-import { financeAccounts, financeApprovals, financeBooks, financeCheques, financeEntries, financeInvoices, financeLines, financePaymentLines, financePayments, financeSettlements, financeSuppliers, notifications, users } from '../database/schema';
+import { financeAccounts, financeApprovals, financeBooks, financeCheques, financeEntries, financeInvoices, financeLines, financePaymentLines, financePayments, financeSettlements, financeSuppliers, notifications, teamPayouts, users } from '../database/schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ApproverService } from './approver.service';
 import { BooksService } from './books.service';
 import { RegularsService } from './regulars.service';
 import { EntriesService } from './entries.service';
+import { TeamPayoutsService } from './team-payouts.service';
 import { asRefusal, refuse } from './finance.errors';
 
 type Payment = typeof financePayments.$inferSelect;
@@ -51,6 +52,7 @@ const COLUMNS = {
   chequeNumber: financePayments.chequeNumber,
   drawnOn: { id: drawnOn.id, code: drawnOn.code, nameEn: drawnOn.nameEn, nameAr: drawnOn.nameAr },
   passed: { id: passed.id, number: passed.number, bank: passed.bank, party: passed.party, dueDate: passed.dueDate },
+  unusual: sql<boolean>`${financePayments.teamUserId} is not null and exists (select 1 from team_payouts x join commission_shares s on s.entry_id = x.entry_id and s.user_id = x.user_id where x.payment_id = ${financePayments.id} and s.usual is not null)`,
   givenId: sql<string | null>`(select c.id from finance_cheques c where c.payment_id = ${financePayments.id} and c.direction = 'OUT')`,
 };
 
@@ -64,6 +66,7 @@ export class PaymentsService {
     private readonly approver: ApproverService,
     private readonly notify: NotificationsService,
     private readonly regulars: RegularsService,
+    private readonly payouts: TeamPayoutsService,
   ) {}
 
   private select<X extends Record<string, SQL<string | null>>>(extra: X) {
@@ -160,6 +163,7 @@ export class PaymentsService {
       regular: p.regularId ? { id: p.regularId, due: p.regularDue! } : null,
       supplier: supplier ?? null,
       invoices,
+      team: await this.payouts.ofPayment(id),
       lines,
       decisions,
       entry: entry ? { id: entry.id, number: entry.number! } : null,
@@ -169,9 +173,14 @@ export class PaymentsService {
 
   // ---------- preparing ----------
 
-  /** Staff cash, and paying a supplier: the payee and the lines come from the supplier and their invoices, so the approver sees each one. */
+  /** Staff cash, paying the team, and paying a supplier: the payee and the lines come from the supplier and their invoices, so the approver sees each one. */
   private async fill(tx: Tx, companyId: string, b: PaymentInput): Promise<PaymentInput> {
     if (b.staff) return { ...b, supplier: null, lines: [{ accountId: await this.books.accountFor(tx, companyId, 'STAFF_CASH'), amount: b.staff.amount }] };
+    if (b.team) {
+      const { name, units } = await this.payouts.payee(tx, companyId, b.team.id, b.team.shares.map((s) => s.id));
+      const accountId = await this.books.accountFor(tx, companyId, 'TEAM_OWED');
+      return { ...b, payee: name, supplier: null, lines: b.team.shares.map((s) => ({ accountId, amount: s.amount, memo: units.get(s.id) ?? refuse('SHARE_STATE') })) };
+    }
     if (!b.supplier) return b;
     const { id, ahead, invoices } = b.supplier;
     const [s] = await tx.select().from(financeSuppliers).where(and(eq(financeSuppliers.id, id), eq(financeSuppliers.companyId, companyId)));
@@ -185,9 +194,11 @@ export class PaymentsService {
     return { ...b, payee: s.name, lines };
   }
 
-  /** Links the payment to its invoices. The database refuses more than is left on any of them. */
+  /** Links the payment to its invoices or shares. The database refuses more than is left on any of them. */
   private async settle(tx: Tx, companyId: string, paymentId: string, b: PaymentInput) {
     await tx.delete(financeSettlements).where(eq(financeSettlements.paymentId, paymentId));
+    await tx.delete(teamPayouts).where(eq(teamPayouts.paymentId, paymentId));
+    for (const s of [...(b.team?.shares ?? [])].sort((x, y) => x.id.localeCompare(y.id))) await tx.insert(teamPayouts).values({ companyId, paymentId, entryId: s.id, userId: b.team!.id, amount: s.amount });
     // In id order, so two payments on the same invoices can't block each other.
     for (const i of [...(b.supplier?.invoices ?? [])].sort((x, y) => x.id.localeCompare(y.id)))
       await tx.insert(financeSettlements).values({ companyId, paymentId, invoiceId: i.id, amount: i.amount });
@@ -207,6 +218,7 @@ export class PaymentsService {
     if (b.lines.some((l) => by.get(l.accountId)!.moneyKind)) refuse('PAYMENT_LINES');
     // Otherwise nobody would be asked to settle it.
     if (!b.staff && rows.some((r) => r.purpose === 'STAFF_CASH')) refuse('STAFF_ACCOUNT');
+    if (!b.team) await this.payouts.assertExtra(tx, companyId, b.lines.filter((l) => by.get(l.accountId)!.purpose === 'TEAM_OWED'));
     const amount = b.lines.reduce((n, l) => n + l.amount, 0);
     const none = { chequeNumber: null, chequeBankId: null, passChequeId: null };
     if (b.passChequeId) {
@@ -248,6 +260,7 @@ export class PaymentsService {
       dueDate: b.dueDate || null,
       supplierId: b.supplier?.id ?? null,
       settleBy: b.staff?.settleBy ?? null,
+      teamUserId: b.team?.id ?? null,
     };
   }
 
@@ -360,7 +373,9 @@ export class PaymentsService {
           if (p.version !== item.version) refuse('PAYMENT_CHANGED');
           // An approval can still be withdrawn until the money is paid.
           if (p.status !== 'PENDING' && !(p.status === 'APPROVED' && b.decision === 'REJECTED')) refuse('PAYMENT_STATE');
+          if (b.decision === 'APPROVED' && p.teamUserId === a.userId) refuse('OWN_PAYOUT');
           const lines = await tx.select().from(financePaymentLines).where(eq(financePaymentLines.paymentId, p.id)).orderBy(asc(financePaymentLines.position));
+          const shares = await tx.select({ entryId: teamPayouts.entryId, amount: teamPayouts.amount }).from(teamPayouts).where(eq(teamPayouts.paymentId, p.id));
           const settles = await tx.select({ invoiceId: financeSettlements.invoiceId, amount: financeSettlements.amount }).from(financeSettlements).where(eq(financeSettlements.paymentId, p.id));
           await tx.insert(financeApprovals).values({
             companyId: a.companyId,
@@ -370,7 +385,7 @@ export class PaymentsService {
             reason: b.reason || null,
             decidedBy: a.userId,
             standingInFor,
-            snapshot: { ...p, lines: lines.map((l) => ({ accountId: l.accountId, amount: l.amount, memo: l.memo })), invoices: settles },
+            snapshot: { ...p, lines: lines.map((l) => ({ accountId: l.accountId, amount: l.amount, memo: l.memo })), invoices: settles, shares },
           });
           await tx.update(financePayments).set({ status: b.decision }).where(eq(financePayments.id, p.id));
           out.push(p);
@@ -408,6 +423,7 @@ export class PaymentsService {
           if (p.kind === 'REVERSAL') e = await this.entries.reverseIn(tx, a, p.reversesEntryId!, { date: b.date, reason: p.memo, paymentId: id });
           else {
             const lines = await tx.select().from(financePaymentLines).where(eq(financePaymentLines.paymentId, id)).orderBy(asc(financePaymentLines.position));
+            if (!p.teamUserId) await this.payouts.assertExtra(tx, a.companyId, lines);
             e = await this.entries.bookPayment(tx, a, {
               id,
               date: b.date,
@@ -506,5 +522,6 @@ function toItem(r: Row, decision: PaymentDecision | null): PaymentItem {
         ? { number: r.passed.number, bankAccount: null, passes: { id: r.passed.id, bank: r.passed.bank, party: r.passed.party, dueDate: r.passed.dueDate }, chequeId: null }
         : null,
     decision,
+    unusual: r.unusual,
   };
 }
