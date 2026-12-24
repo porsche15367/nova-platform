@@ -2,7 +2,7 @@ import { LEAD_KINDS, LEAD_SOURCES, PROPERTY_TYPES, type CreateLeadInput, type Le
 import { ar, en } from './dict';
 
 /** Split CSV text into rows, honouring quoted fields. Blank lines stay as empty rows, so row numbers match the sheet. */
-export function splitCsv(text: string): string[][] {
+export function splitCsv(text: string, comma = ','): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
@@ -16,7 +16,7 @@ export function splitCsv(text: string): string[][] {
       } else if (c === '"') q = false;
       else field += c;
     } else if (c === '"') q = true;
-    else if (c === ',') {
+    else if (c === comma) {
       row.push(field);
       field = '';
     } else if (c === '\n' || c === '\r') {
@@ -63,7 +63,7 @@ export type ImportProblem = { problem: 'source' | 'kind' | 'budget'; value: stri
 export type ImportRow = { row: number; data: CreateLeadInput | ImportProblem };
 
 /** Lowercase, plain Arabic letters, no spaces or punctuation, so "Facebook campaign", "facebook-campaign" and "حمله فيسبوك" compare equal. */
-function key(s: string): string {
+export function key(s: string): string {
   return s
     .toLowerCase()
     .replace(/[أإآ]/g, 'ا')

@@ -162,6 +162,13 @@
       "when": 1798075659090,
       "tag": "0022_cheque_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798076641568,
+      "tag": "0023_bank_matching",
+      "breakpoints": true
     }
   ]
 }
