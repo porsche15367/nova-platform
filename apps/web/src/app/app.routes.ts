@@ -28,7 +28,7 @@ export const appRoutes: Routes = [
       { path: 'deals', canActivate: [sales, roles(...MANAGERS, 'FINANCE')], loadComponent: () => import('./pages/dashboards').then((m) => m.DealsPage) },
       {
         path: 'accounting',
-        canActivate: [needsModule('finance'), roles('CEO', 'FINANCE')],
+        canActivate: [needsModule('finance'), roles('CEO', 'GM', 'FINANCE')],
         loadComponent: () => import('./pages/finance/finance').then((m) => m.FinancePage),
         children: [
           { path: '', pathMatch: 'full', redirectTo: 'entries' },

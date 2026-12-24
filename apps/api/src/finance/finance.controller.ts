@@ -29,7 +29,7 @@ const range = z.object({ from: month, to: month }).refine((r) => r.from <= r.to,
 const statementSchema = z.object({ from: month, to: month, page: z.coerce.number().int().min(1).max(10_000).optional() }).refine((r) => r.from <= r.to, { message: 'The first month is after the last' });
 const entriesQuery = z.object({ status: z.enum(ENTRY_STATUSES).optional(), q: z.string().max(80).optional(), accountId: z.uuid().optional(), ...pageQuery });
 
-/** The CEO reads everything here. Only the accountant writes, so the person who approves money isn't the one who books it. */
+/** The CEO and the GM read everything here. Only the accountant writes, so the person who approves money isn't the one who books it. */
 function writer(a: CompanyActor): CompanyActor {
   if (!hasRole(a, 'FINANCE')) throw new ForbiddenException('Only the accountant can change the books');
   return a;
@@ -37,7 +37,7 @@ function writer(a: CompanyActor): CompanyActor {
 
 @Controller('finance')
 @UseGuards(FinanceGuard)
-@Roles('FINANCE')
+@Roles('FINANCE', 'GM')
 export class FinanceController {
   constructor(
     private readonly books: BooksService,
