@@ -11,6 +11,7 @@ import {
   type DealCommission,
   type DeveloperOwed,
   type Page,
+  type PartShare,
   type ReceiptInput,
   type TermPart,
   type TermsInput,
@@ -25,6 +26,7 @@ import { commissionParts, commissionReceiptParts, commissionReceipts, commission
 import { BooksService } from './books.service';
 import { CHEQUE_CLASHES, ChequesService } from './cheques.service';
 import { EntriesService } from './entries.service';
+import { rememberTeams, TeamSharesService } from './team-shares.service';
 import { asRefusal, refuse } from './finance.errors';
 
 /** The agreement for a deal: its project's own, or else its developer's. Deals outside Inventory are matched by name. */
@@ -43,6 +45,7 @@ export class CommissionFiller {
   constructor(@Inject(DB) private readonly db: Db) {}
 
   async sweep(companyId?: string) {
+    await rememberTeams(this.db, companyId);
     const { rows } = await this.db.execute(sql`
       select d.id, d.company_id, d.value * 100 as price, t.rate, t.parts from deals d cross join lateral (${termsFor}) t
        where d.kind = 'DONE_DEAL' and d.finance_status <> 'CANCELLED' and ${companyId ? sql`d.company_id = ${companyId}` : sql`true`}
@@ -63,7 +66,9 @@ export const PARTS = sql`
       where x.before * 10000 < d.value * 100 * c.client_percent) as reached_on,
     commission_received(c.id) as received,
     (select e.id from finance_entries e where c.earned_on is not null and e.commission_part_id = c.id order by e.number desc limit 1) as entry_id,
-    r.remind_at, r.remind_reason
+    r.remind_at, r.remind_reason,
+    (select jsonb_build_object('entryId', s.entry_id, 'total', sum(s.amount), 'people', jsonb_agg(jsonb_build_object('userId', s.user_id, 'name', u.name, 'percent', s.percent, 'amount', s.amount) order by s.role))
+       from commission_shares s join users u on u.id = s.user_id where s.entry_id = commission_share_live(c.id) group by s.entry_id) as share
   from commission_parts c join deals d on d.id = c.deal_id join clients cl on cl.id = d.client_id
   left join commission_reminders r on r.part_id = c.id and r.remind_due = c.due_date
   cross join lateral (select coalesce(sum(amount), 0)::bigint as paid from client_payments where deal_id = d.id and removed_at is null) pay`;
@@ -71,6 +76,7 @@ const MISSING = sql`d.kind = 'DONE_DEAL' and d.finance_status <> 'CANCELLED' and
 export const VIEWS: Record<Exclude<CommissionView, 'MISSING'>, SQL> = {
   READY: sql`p.earned_on is null and p.reached and not p.cancelled`,
   OWED: sql`p.earned_on is not null and p.received < p.amount`,
+  SHARES: sql`p.earned_on is not null and not p.opening and p.share is null`,
   WAITING: sql`p.earned_on is null and not p.reached and not p.cancelled`,
 };
 const DAY = 86_400_000;
@@ -95,6 +101,7 @@ export function toPart(r: Record<string, unknown>): CommissionPart {
     opening: r.opening as boolean,
     entryId: r.entry_id as string | null,
     remind: earned && left && r.remind_at ? { at: new Date(r.remind_at as string).toISOString(), reason: r.remind_reason as string } : null,
+    share: r.share as PartShare | null,
   };
 }
 /** Dates as text, over the raw ones. */
@@ -109,6 +116,7 @@ export class CommissionsService {
     private readonly entries: EntriesService,
     private readonly cheques: ChequesService,
     private readonly filler: CommissionFiller,
+    private readonly shares: TeamSharesService,
   ) {}
 
   async summary(a: CompanyActor): Promise<CommissionSummary> {
@@ -116,10 +124,11 @@ export class CommissionsService {
       select coalesce(sum(p.amount - p.received) filter (where ${VIEWS.OWED}), 0) as owed,
              coalesce(sum(p.amount - p.received) filter (where ${VIEWS.OWED} and p.due_date < ${businessDay()}), 0) as late,
              count(*) filter (where ${VIEWS.READY}) as ready,
+             count(*) filter (where ${VIEWS.SHARES}) as shares,
              (select count(*) from deals d where d.company_id = ${a.companyId} and ${MISSING}) as missing,
              (select coalesce(sum(t.debit - t.credit), 0) from finance_month_totals t join finance_accounts x on x.id = t.account_id where t.company_id = ${a.companyId} and x.purpose = 'DEVELOPERS') as books from p`);
     const x = r.rows[0];
-    return { owed: Number(x.owed), late: Number(x.late), ready: Number(x.ready), missing: Number(x.missing), books: Number(x.books) };
+    return { owed: Number(x.owed), late: Number(x.late), ready: Number(x.ready), missing: Number(x.missing), shares: Number(x.shares), books: Number(x.books) };
   }
 
   /** Who owes what, the largest first. Names that differ only in capitals are one developer. */
@@ -196,6 +205,7 @@ export class CommissionsService {
           undone: r.undone as boolean,
         }),
       ),
+      team: await this.shares.team(id),
       terms: d.rate ? { rate: d.rate as number, parts: d.parts as TermPart[] } : null,
     };
   }
@@ -258,9 +268,25 @@ export class CommissionsService {
             { accountId: await this.books.accountFor(tx, a.companyId, 'COMMISSION'), amount: -p.amount },
           ],
         });
+        await this.shares.book(tx, a, { partId, dealId: d.id, amount: p.amount, date: b.date, memo: d.unit }, true);
       }),
     );
     return this.deal(a, found.dealId);
+  }
+
+  /** Books the team's share of an earned part, when it couldn't be booked with it. */
+  async share(a: CompanyActor, partId: string, date: string): Promise<DealCommission> {
+    if (date > businessDay()) refuse('PAID_FUTURE');
+    const [p] = await this.db.select().from(commissionParts).where(and(eq(commissionParts.id, partId), eq(commissionParts.companyId, a.companyId)));
+    if (!p) throw new NotFoundException('Commission not found');
+    await asRefusal(() =>
+      this.db.transaction(async (tx) => {
+        await this.books.lock(tx, a.companyId);
+        const d = await this.lockDeal(tx, a, p.dealId);
+        await this.shares.book(tx, a, { partId, dealId: d.id, amount: p.amount, date, memo: d.unit });
+      }),
+    );
+    return this.deal(a, p.dealId);
   }
 
   /** Takes back "from before the books", while nothing has been received for it. */

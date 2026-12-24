@@ -26,6 +26,9 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   CHEQUE_IN_DUE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   CHEQUE_OUT_DUE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   REGULAR_DUE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
+  RATE_TO_APPROVE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
+  RATE_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
+  RATE_REJECTED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
   COMMISSION_DUE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   COMMISSION_READY: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   COMMISSION_MANY: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
@@ -54,6 +57,7 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | nu
     if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;
     return n.data['chequeId'] ? ['/accounting/cheques', String(n.data['chequeId'])] : ['/accounting/cheques'];
   }
+  if (n.type.startsWith('RATE_')) return s.modules().has('finance') && s.has('CEO', 'GM', 'FINANCE') ? ['/accounting/commissions/team'] : null;
   if (n.type.startsWith('COMMISSION_')) {
     if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;
     return n.data['dealId'] ? ['/accounting/commissions/deals', String(n.data['dealId'])] : ['/accounting/commissions'];

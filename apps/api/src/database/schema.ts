@@ -54,6 +54,7 @@ import {
   type PlanStep,
   type RegularEvery,
   type TermPart,
+  type ShareRole,
 } from '@nova/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -776,6 +777,8 @@ export const financeEntries = pgTable(
     settlesId: uuid('settles_id').references((): AnyPgColumn => financePayments.id),
     /** The part of a deal's commission it records as earned. */
     commissionPartId: uuid('commission_part_id').references((): AnyPgColumn => commissionParts.id),
+    /** The part of a commission whose team share it records. */
+    sharePartId: uuid('share_part_id').references((): AnyPgColumn => commissionParts.id),
     /** Whose account it moves. Set by the database from the invoice, payment or cheque behind it. */
     supplierId: uuid('supplier_id').references((): AnyPgColumn => financeSuppliers.id),
     createdBy: uuid('created_by')
@@ -793,6 +796,7 @@ export const financeEntries = pgTable(
     index('finance_entries_cheque_idx').on(t.chequeId).where(sql`${t.chequeId} is not null`),
     unique('finance_entries_invoice_uq').on(t.invoiceId),
     index('finance_entries_commission_idx').on(t.commissionPartId).where(sql`${t.commissionPartId} is not null`),
+    index('finance_entries_share_idx').on(t.sharePartId).where(sql`${t.sharePartId} is not null`),
     index('finance_entries_settles_idx').on(t.settlesId).where(sql`${t.settlesId} is not null`),
     index('finance_entries_supplier_idx').on(t.supplierId, t.entryDate, t.number).where(sql`${t.supplierId} is not null`),
     index('finance_entries_page_idx').on(t.companyId, t.entryDate.desc().nullsLast(), t.createdAt.desc().nullsLast(), t.id.desc().nullsLast()),
@@ -1331,6 +1335,78 @@ export const commissionParts = pgTable(
     check('commission_parts_days', sql`${t.days} between 0 and 730`),
     check('commission_parts_earned', sql`(${t.earnedOn} is null) = (${t.dueDate} is null) and (not ${t.opening} or ${t.earnedOn} is not null) and (${t.opening} or ${t.paidBefore} = 0) and not (${t.dropped} and ${t.earnedOn} is not null)`),
   ],
+);
+
+export const rateStatusEnum = pgEnum('commission_rate_status', ['PENDING', 'APPROVED', 'REJECTED', 'REPLACED']);
+
+/**
+ * Every change of a share percentage, kept for good: a role's default, a person's own, or a person's on one deal. The latest
+ * approved one that had started when the deal closed is in force, so a later change never touches an older deal.
+ */
+export const commissionRates = pgTable(
+  'commission_rates',
+  {
+    id: id(),
+    companyId: companyId(),
+    role: roleEnum('role').$type<ShareRole>(),
+    userId: uuid('user_id').references(() => users.id),
+    dealId: uuid('deal_id').references(() => deals.id),
+    /** Hundredths of a percent. Null goes back to the percentage behind it. */
+    percent: integer('percent'),
+    was: integer('was'),
+    startsOn: date('starts_on', { mode: 'string' }),
+    reason: text('reason').notNull(),
+    status: rateStatusEnum('status').notNull(),
+    proposedBy: uuid('proposed_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('commission_rates_company_idx').on(t.companyId, t.status),
+    check('commission_rates_target', sql`(${t.role} is null) <> (${t.userId} is null) and (${t.dealId} is null or ${t.userId} is not null) and (${t.dealId} is null) = (${t.startsOn} is not null)`),
+    check('commission_rates_percent', sql`case when ${t.percent} is null then ${t.userId} is not null else ${t.percent} between 0 and 10000 end`),
+    check('commission_rates_decided', sql`(${t.status} in ('APPROVED', 'REJECTED')) = (${t.decidedAt} is not null) and (${t.decidedAt} is null) = (${t.decidedBy} is null)`),
+  ],
+);
+
+/** Who sold a done deal and who was above them then, so a later move between teams doesn't change who shares it. */
+export const dealTeam = pgTable(
+  'deal_team',
+  {
+    dealId: uuid('deal_id')
+      .notNull()
+      .references(() => deals.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    companyId: companyId(),
+    role: roleEnum('role').$type<ShareRole>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.dealId, t.userId] }), uniqueIndex('deal_team_role_uq').on(t.dealId, t.role)],
+);
+
+/** What each person earned of one part, as it went in the books. It counts while its entry stands. */
+export const commissionShares = pgTable(
+  'commission_shares',
+  {
+    entryId: uuid('entry_id')
+      .notNull()
+      .references(() => financeEntries.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    companyId: companyId(),
+    partId: uuid('part_id')
+      .notNull()
+      .references(() => commissionParts.id),
+    role: roleEnum('role').$type<ShareRole>().notNull(),
+    percent: integer('percent').notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.entryId, t.userId] }), index('commission_shares_part_idx').on(t.partId), index('commission_shares_user_idx').on(t.companyId, t.userId), check('commission_shares_amount', sql`${t.amount} > 0 and ${t.percent} between 1 and 10000`)],
 );
 
 /** When the accountant was last asked about a part, and when they want to be asked again. That counts only for the due day it was set on. */

@@ -22,6 +22,7 @@ const receiptSchema = z.object({
   withheld: z.number().int().min(0).max(MAX_PIASTERS),
   parts: z.array(z.object({ id: z.uuid(), amount: positive })).min(1).max(100).refine((l) => new Set(l.map((p) => p.id)).size === l.length),
 });
+const shareSchema = z.object({ date: day });
 const filterSchema = z.object({ developer: z.string().max(160).optional(), project: z.string().max(160).optional(), teamId: z.uuid().optional() });
 const remindSchema = z.object({ at: z.iso.datetime(), reason: z.string().trim().min(3).max(300) });
 const termsSchema = z.object({
@@ -94,6 +95,11 @@ export class CommissionsController {
   @Post('parts/:id/earn')
   earn(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(earnSchema)) b: z.infer<typeof earnSchema>) {
     return this.commissions.earn(writer(a), id, b);
+  }
+
+  @Post('parts/:id/share')
+  share(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(shareSchema)) b: z.infer<typeof shareSchema>) {
+    return this.commissions.share(writer(a), id, b.date);
   }
 
   @Post('parts/:id/unearn')

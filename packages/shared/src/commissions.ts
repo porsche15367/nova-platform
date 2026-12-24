@@ -1,3 +1,5 @@
+import type { PartShare, TeamMember } from './team-shares';
+
 /** What developers owe Nova. Percentages are hundredths of a percent and amounts are piasters, as everywhere. */
 
 /** One part of a commission: unlocked once the client has paid the developer this share of the price. */
@@ -29,8 +31,8 @@ export const TERM_PARTS_MAX = 12;
 
 /** WAITING: the client hasn't paid enough. READY: they have, and the accountant should record it. EARNED: in the books, owed until received. CLOSED: the deal was cancelled first. */
 export type CommissionState = 'WAITING' | 'READY' | 'EARNED' | 'RECEIVED' | 'CLOSED';
-export const COMMISSION_VIEWS = ['READY', 'OWED', 'WAITING', 'MISSING'] as const;
-/** MISSING lists deals with no commission set yet. The others list parts. */
+export const COMMISSION_VIEWS = ['READY', 'OWED', 'WAITING', 'MISSING', 'SHARES'] as const;
+/** SHARES lists earned parts whose team share isn't recorded. MISSING lists deals with no commission set yet. The others list parts. */
 export type CommissionView = (typeof COMMISSION_VIEWS)[number];
 
 export interface CommissionPart {
@@ -53,6 +55,8 @@ export interface CommissionPart {
   entryId: string | null;
   /** "Ask again", for a part the developer is late on. */
   remind: { at: string; reason: string } | null;
+  /** The team's share, once recorded. */
+  share: PartShare | null;
 }
 
 export interface CommissionRow {
@@ -71,6 +75,8 @@ export interface CommissionSummary {
   /** Parts the client has paid enough for, not in the books yet. */
   ready: number;
   missing: number;
+  /** Earned parts whose team share isn't in the books. */
+  shares: number;
   /** The balance of Owed by developers in the tree. */
   books: number;
 }
@@ -109,6 +115,8 @@ export interface DealCommission {
   amount: number | null;
   parts: CommissionPart[];
   receipts: CommissionReceipt[];
+  /** Who has a share of it. */
+  team: TeamMember[];
   /** The agreement that applies to this deal, to start from. */
   terms: { rate: number; parts: TermPart[] } | null;
 }

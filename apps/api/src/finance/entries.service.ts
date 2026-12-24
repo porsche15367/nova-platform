@@ -1,13 +1,13 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, exists, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { monthEnd, type EntryDetail, type EntryInput, type EntryItem, type EntryStatus, type Page } from '@nova/shared';
+import { monthEnd, type EntryDetail, type EntryInput, type EntryItem, type EntryStatus, type Page, type ShareRole } from '@nova/shared';
 import type { CompanyActor } from '../auth/decorators';
 import { keyset, type Key } from '../common/page';
 import { addDays, businessDay } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx, Tx } from '../database/db';
-import { financeAccounts, financeEntries, financeLines, financePayments, users } from '../database/schema';
+import { commissionShares, financeAccounts, financeEntries, financeLines, financePayments, users } from '../database/schema';
 import { BooksService } from './books.service';
 import { asRefusal, refuse } from './finance.errors';
 
@@ -43,7 +43,7 @@ const COLUMNS = {
   chequeId: financeEntries.chequeId,
   invoiceId: financeEntries.invoiceId,
   settlesId: financeEntries.settlesId,
-  commissionDealId: sql<string | null>`(select deal_id from commission_parts cp where cp.id = ${financeEntries.commissionPartId})`,
+  commissionDealId: sql<string | null>`(select deal_id from commission_parts cp where cp.id = coalesce(${financeEntries.commissionPartId}, ${financeEntries.sharePartId}))`,
 };
 
 /** Journal entries: drafts that can change, and posted ones that never do. */
@@ -272,6 +272,20 @@ export class EntriesService {
     await this.writeLines(tx, a.companyId, e.id, c.lines);
     const number = await this.markPosted(tx, a, e.id);
     await this.books.log(tx, a, 'ENTRY_POSTED', { entryId: e.id, number, memo: c.memo, opening: false });
+    return { id: e.id, number };
+  }
+
+  /** Book what the team earned of a part. The database checks it against each person's share. */
+  async bookShare(tx: Tx, a: CompanyActor, s: { partId: string; date: string; memo: string; lines: EntryInput['lines']; people: Array<{ userId: string; role: ShareRole; percent: number; amount: number }> }): Promise<{ id: string; number: number }> {
+    this.assertDate(s.date);
+    const [e] = await tx
+      .insert(financeEntries)
+      .values({ companyId: a.companyId, entryDate: s.date, memo: s.memo, source: 'SHARE', sharePartId: s.partId, createdBy: a.userId })
+      .returning({ id: financeEntries.id });
+    await tx.insert(commissionShares).values(s.people.map((p) => ({ ...p, entryId: e.id, partId: s.partId, companyId: a.companyId })));
+    await this.writeLines(tx, a.companyId, e.id, s.lines);
+    const number = await this.markPosted(tx, a, e.id);
+    await this.books.log(tx, a, 'ENTRY_POSTED', { entryId: e.id, number, memo: s.memo, opening: false });
     return { id: e.id, number };
   }
 

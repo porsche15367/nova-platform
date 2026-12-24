@@ -7,7 +7,7 @@ import { Empty, Notice, Stat } from '../../ui/ui';
 import { LoadMore } from '../../ui/paging';
 import { Books } from './books';
 
-const VIEWS = ['READY', 'OWED', 'DEVELOPERS', 'WAITING', 'MISSING'] as const;
+const VIEWS = ['READY', 'OWED', 'DEVELOPERS', 'WAITING', 'MISSING', 'SHARES'] as const;
 
 /** Nova's commission: what to record, and what each developer owes. */
 @Component({
@@ -32,12 +32,13 @@ const VIEWS = ['READY', 'OWED', 'DEVELOPERS', 'WAITING', 'MISSING'] as const;
       }
       <a class="btn btn-secondary" routerLink="/accounting/commissions/expected">{{ i.t('fin.com.exp.link') }}</a>
       <a class="btn btn-secondary" routerLink="/accounting/commissions/agreements">{{ i.t('fin.com.agreements') }}</a>
+      <a class="btn btn-secondary" routerLink="/accounting/commissions/team">{{ i.t('fin.com.team.link') }}</a>
     </div>
     <section class="panel min-w-0 overflow-hidden">
       <div class="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
         <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="i.t('fin.com.which')">
           @for (v of views; track v) {
-            <button type="button" class="btn btn-sm" [class]="view() === v ? 'btn-primary' : 'btn-secondary'" [attr.aria-pressed]="view() === v" (click)="view.set(v)">{{ i.t('fin.com.view.' + v) }}</button>
+            <button type="button" class="btn btn-sm" [class]="view() === v ? 'btn-primary' : 'btn-secondary'" [attr.aria-pressed]="view() === v" (click)="view.set(v)">{{ i.t('fin.com.view.' + v) }}@if (v === 'SHARES' && sum.data()?.shares; as n) { ({{ n }}) }</button>
           }
         </div>
         @if (view() !== 'DEVELOPERS') {
@@ -82,8 +83,8 @@ const VIEWS = ['READY', 'OWED', 'DEVELOPERS', 'WAITING', 'MISSING'] as const;
                 </span>
                 <span class="flex flex-col items-end gap-1 max-sm:items-start">
                   @if (r.part; as p) {
-                    <span class="tabular font-semibold"><bdi dir="ltr">{{ egp(p.left) }}</bdi></span>
-                    @if (p.state === 'EARNED' && p.received) {
+                    <span class="tabular font-semibold"><bdi dir="ltr">{{ egp(view() === 'SHARES' ? p.amount : p.left) }}</bdi></span>
+                    @if (view() !== 'SHARES' && p.state === 'EARNED' && p.received) {
                       <span class="tabular text-[13px] text-ink-muted">{{ i.t('fin.com.leftOf', { left: egp(p.left), total: egp(p.amount) }) }}</span>
                     }
                     <span class="text-[13px]" [class]="p.daysLate ? 'font-medium text-urgent' : 'text-ink-muted'">{{ line(p) }}</span>
@@ -132,4 +133,4 @@ export function partLine(b: Books, p: CommissionPart): string {
 export const partWhen = (b: Books, clientPercent: number) => (clientPercent ? b.i.t('fin.com.when', { p: fmtPercent(clientPercent) }) : b.i.t('fin.com.atContract'));
 
 /** What to read again after commission or money moved. */
-export const COMMISSION_KEYS = ['fin-com', 'fin-com-summary', 'fin-com-developers', 'fin-com-deal', 'fin-com-expected', 'fin-entries', 'fin-entry', 'fin-accounts', 'fin-history', 'fin-cheques', 'fin-cheque-summary'] as const;
+export const COMMISSION_KEYS = ['fin-com', 'fin-com-summary', 'fin-com-developers', 'fin-com-deal', 'fin-com-expected', 'fin-team-rates', 'fin-entries', 'fin-entry', 'fin-accounts', 'fin-history', 'fin-cheques', 'fin-cheque-summary'] as const;
