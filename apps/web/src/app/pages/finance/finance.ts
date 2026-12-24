@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { addMonths } from '@nova/shared';
-import { api, QueryRegistry } from '../../core/api';
+import { api, query, QueryRegistry } from '../../core/api';
 import { Flash } from '../../ui/flash';
 import { Select, type SelectOption } from '../../ui/select';
 import { Empty, Notice, PageHeader } from '../../ui/ui';
 import { Books, today } from './books';
 
-const TABS = ['entries', 'payments', 'tree', 'balance', 'months', 'history'] as const;
+const TABS = ['entries', 'payments', 'cheques', 'tree', 'balance', 'months', 'history'] as const;
 
 /** The accounting section: set the books up once, then the tabs. */
 @Component({
@@ -62,6 +62,9 @@ const TABS = ['entries', 'payments', 'tree', 'balance', 'months', 'history'] as 
               @if (t === 'payments' && b.approver.data()?.pending; as n) {
                 <span class="rounded-full px-2 text-xs font-semibold" [class]="b.approver.data()!.canApprove ? 'bg-urgent text-urgent-ink' : 'bg-clock-soft text-clock-ink'"><span class="sr-only">{{ i.t('fin.payStatus.PENDING') }}: </span>{{ n }}</span>
               }
+              @if (t === 'cheques' && b.canWrite() && dueCheques(); as n) {
+                <span class="rounded-full bg-clock-soft px-2 text-xs font-semibold text-clock-ink">{{ n }}</span>
+              }
             </a>
           }
         </nav>
@@ -76,6 +79,8 @@ export class FinancePage {
   private readonly flash = inject(Flash);
   private readonly registry = inject(QueryRegistry);
   protected readonly tabs = TABS;
+  private readonly cheques = query(() => (this.b.books() ? ['fin-cheque-summary'] : null), () => api.finance.chequeSummary());
+  protected readonly dueCheques = computed(() => (this.cheques.data() ? this.cheques.data()!.IN.due + this.cheques.data()!.OUT.due : 0));
   protected readonly start = signal(today().slice(0, 7));
   protected readonly moving = signal(false);
   protected readonly busy = signal(false);

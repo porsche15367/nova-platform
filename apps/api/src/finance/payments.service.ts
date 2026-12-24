@@ -1,13 +1,13 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, desc, eq, gt, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { fmtEgp, type Page, type PaymentDecision, type PaymentDetail, type PaymentInput, type PaymentItem, type PaymentStatus } from '@nova/shared';
+import { fmtEgp, type AccountName, type Page, type PaymentDecision, type PaymentDetail, type PaymentInput, type PaymentItem, type PaymentStatus } from '@nova/shared';
 import type { CompanyActor } from '../auth/decorators';
 import { keyset, type Key } from '../common/page';
 import { businessDay, minutesFromNow } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx, Tx } from '../database/db';
-import { financeAccounts, financeApprovals, financeBooks, financeEntries, financeLines, financePaymentLines, financePayments, notifications, users } from '../database/schema';
+import { financeAccounts, financeApprovals, financeBooks, financeCheques, financeEntries, financeLines, financePaymentLines, financePayments, notifications, users } from '../database/schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ApproverService } from './approver.service';
 import { BooksService } from './books.service';
@@ -21,6 +21,8 @@ const QUIET_MINUTES = 10;
 const preparer = alias(users, 'preparer');
 const decider = alias(users, 'decider');
 const absent = alias(users, 'absent');
+const drawnOn = alias(financeAccounts, 'drawn_on');
+const passed = alias(financeCheques, 'passed');
 
 const COLUMNS = {
   id: financePayments.id,
@@ -42,6 +44,10 @@ const COLUMNS = {
   accountCode: financeAccounts.code,
   accountNameEn: financeAccounts.nameEn,
   accountNameAr: financeAccounts.nameAr,
+  chequeNumber: financePayments.chequeNumber,
+  drawnOn: { id: drawnOn.id, code: drawnOn.code, nameEn: drawnOn.nameEn, nameAr: drawnOn.nameAr },
+  passed: { id: passed.id, number: passed.number, bank: passed.bank, party: passed.party, dueDate: passed.dueDate },
+  givenId: sql<string | null>`(select c.id from finance_cheques c where c.payment_id = ${financePayments.id} and c.direction = 'OUT')`,
 };
 
 /** Money going out: the accountant prepares it, the approver decides, the accountant marks it paid, and only then is it booked. */
@@ -60,7 +66,9 @@ export class PaymentsService {
       .select({ ...COLUMNS, ...extra })
       .from(financePayments)
       .innerJoin(preparer, eq(preparer.id, financePayments.preparedBy))
-      .leftJoin(financeAccounts, eq(financeAccounts.id, financePayments.moneyAccountId));
+      .leftJoin(financeAccounts, eq(financeAccounts.id, financePayments.moneyAccountId))
+      .leftJoin(drawnOn, eq(drawnOn.id, financePayments.chequeBankId))
+      .leftJoin(passed, eq(passed.id, financePayments.passChequeId));
   }
 
   /** Every decision on these payments, newest first. */
@@ -94,7 +102,7 @@ export class PaymentsService {
         and(
           eq(financePayments.companyId, a.companyId),
           q.status ? eq(financePayments.status, q.status) : undefined,
-          text ? or(ilike(financePayments.payee, `%${text}%`), ilike(financePayments.memo, `%${text}%`), sql`${financePayments.number}::text = ${text}`) : undefined,
+          text ? or(ilike(financePayments.payee, `%${text}%`), ilike(financePayments.memo, `%${text}%`), ilike(financePayments.chequeNumber, `%${text}%`), sql`${financePayments.number}::text = ${text}`) : undefined,
           k.where,
         ),
       )
@@ -141,14 +149,35 @@ export class PaymentsService {
 
   // ---------- preparing ----------
 
+  /** Checks what is being paid and how, and says which money account it leaves: cash, Cheques given, or Cheques received. */
   private async check(tx: Tx, companyId: string, b: PaymentInput) {
-    const ids = [...new Set([b.moneyAccountId, ...b.lines.map((l) => l.accountId)])];
+    const from = b.passChequeId ? null : b.moneyAccountId;
+    if (!b.passChequeId && !from) refuse('PAYMENT_ACCOUNT');
+    const ids = [...new Set([...(from ? [from] : []), ...b.lines.map((l) => l.accountId)])];
     const rows = await tx.select().from(financeAccounts).where(and(eq(financeAccounts.companyId, companyId), inArray(financeAccounts.id, ids)));
     if (rows.length !== ids.length || rows.some((r) => !r.isLeaf)) refuse('NOT_LEAF');
     if (rows.some((r) => !r.active)) refuse('CLOSED_ACCOUNT');
     const by = new Map(rows.map((r) => [r.id, r]));
-    if (by.get(b.moneyAccountId)!.moneyKind !== 'CASH') refuse('PAYMENT_ACCOUNT');
+    if (from && by.get(from)!.moneyKind !== 'CASH') refuse('PAYMENT_ACCOUNT');
     if (b.lines.some((l) => by.get(l.accountId)!.moneyKind)) refuse('PAYMENT_LINES');
+    const amount = b.lines.reduce((n, l) => n + l.amount, 0);
+    const none = { chequeNumber: null, chequeBankId: null, passChequeId: null };
+    if (b.passChequeId) {
+      const [c] = await tx.select().from(financeCheques).where(and(eq(financeCheques.id, b.passChequeId), eq(financeCheques.companyId, companyId)));
+      if (!c || c.direction !== 'IN' || c.status !== 'WAITING') refuse('CHEQUE_STATE');
+      if (c.amount !== amount) refuse('CHEQUE_AMOUNT');
+      return { ...none, passChequeId: c.id, moneyAccountId: c.holdAccountId, amount };
+    }
+    if (b.chequeNumber) {
+      if (!b.dueDate) refuse('CHEQUE_DETAILS');
+      const [used] = await tx
+        .select({ id: financeCheques.id })
+        .from(financeCheques)
+        .where(and(eq(financeCheques.bankAccountId, from!), eq(financeCheques.direction, 'OUT'), eq(financeCheques.number, b.chequeNumber), ne(financeCheques.status, 'CANCELLED')));
+      if (used) refuse('CHEQUE_TAKEN');
+      return { ...none, chequeNumber: b.chequeNumber, chequeBankId: from!, moneyAccountId: await this.books.chequeAccount(tx, companyId, 'OUT'), amount };
+    }
+    return { ...none, moneyAccountId: from!, amount };
   }
 
   private async writeLines(tx: Tx, companyId: string, paymentId: string, b: PaymentInput) {
@@ -163,25 +192,28 @@ export class PaymentsService {
     return b.nextPaymentNumber;
   }
 
-  private content(b: PaymentInput) {
+  private content(b: PaymentInput, how: Awaited<ReturnType<PaymentsService['check']>>) {
     return {
       payee: b.payee,
       memo: b.memo,
-      moneyAccountId: b.moneyAccountId,
-      amount: b.lines.reduce((n, l) => n + l.amount, 0),
+      ...how,
       alreadyPaid: b.alreadyPaid,
       dueDate: b.dueDate || null,
     };
   }
 
   async create(a: CompanyActor, b: PaymentInput): Promise<{ id: string; number: number }> {
-    const p = await this.db.transaction(async (tx) => {
-      const number = await this.nextNumber(tx, a);
-      await this.check(tx, a.companyId, b);
-      const [row] = await tx.insert(financePayments).values({ companyId: a.companyId, number, ...this.content(b), preparedBy: a.userId }).returning();
-      await this.writeLines(tx, a.companyId, row.id, b);
-      return row;
-    });
+    const p = await asRefusal(
+      () =>
+        this.db.transaction(async (tx) => {
+          const number = await this.nextNumber(tx, a);
+          const how = await this.check(tx, a.companyId, b);
+          const [row] = await tx.insert(financePayments).values({ companyId: a.companyId, number, ...this.content(b, how), preparedBy: a.userId }).returning();
+          await this.writeLines(tx, a.companyId, row.id, b);
+          return row;
+        }),
+      CHEQUE_CLASHES,
+    );
     await this.askApproval(a, p);
     return { id: p.id, number: p.number };
   }
@@ -202,16 +234,17 @@ export class PaymentsService {
       this.db.transaction(async (tx) => {
         const was = await this.lock(tx, a, id);
         if (was.kind !== 'PAYMENT' || was.status === 'PAID' || was.status === 'CANCELLED') refuse('PAYMENT_STATE');
-        await this.check(tx, a.companyId, b);
+        const how = await this.check(tx, a.companyId, b);
         const [row] = await tx
           .update(financePayments)
-          .set({ ...this.content(b), preparedBy: a.userId, status: 'PENDING', version: was.version + 1 })
+          .set({ ...this.content(b, how), preparedBy: a.userId, status: 'PENDING', version: was.version + 1 })
           .where(eq(financePayments.id, id))
           .returning();
         await tx.delete(financePaymentLines).where(eq(financePaymentLines.paymentId, id));
         await this.writeLines(tx, a.companyId, id, b);
         return row;
       }),
+      CHEQUE_CLASHES,
     );
     await this.askApproval(a, p);
     return { ok: true };
@@ -236,6 +269,7 @@ export class PaymentsService {
           if (e.status !== 'POSTED' || e.source === 'REVERSAL') refuse('REVERSAL');
           const [undo] = await tx.select({ id: financeEntries.id }).from(financeEntries).where(eq(financeEntries.reversesEntryId, entryId));
           if (undo) refuse('REVERSED');
+          if (e.chequeId) refuse('NEEDS_CHEQUE');
           const [m] = await tx
             .select({
               out: sql<string>`coalesce(sum(${financeLines.amount}) filter (where ${financeAccounts.moneyKind} is not null and ${financeLines.amount} > 0), 0)`,
@@ -327,7 +361,7 @@ export class PaymentsService {
           }
           return { entryId: e.id, number: e.number };
         }),
-      { finance_entries_reverses_uq: 'REVERSED' },
+      { finance_entries_reverses_uq: 'REVERSED', ...CHEQUE_CLASHES },
     );
   }
 
@@ -378,13 +412,19 @@ export class PaymentsService {
   }
 }
 
-type Row = Omit<PaymentItem, 'createdAt' | 'moneyAccount' | 'decision'> & {
+const CHEQUE_CLASHES = { finance_cheques_out_uq: 'CHEQUE_TAKEN', finance_payments_cheque_uq: 'CHEQUE_TAKEN', finance_payments_pass_uq: 'CHEQUE_PASSING' } as const;
+
+type Row = Omit<PaymentItem, 'cheque' | 'createdAt' | 'moneyAccount' | 'decision'> & {
   createdAt: Date;
   accountId: string | null;
   accountCode: string | null;
   accountNameEn: string | null;
   accountNameAr: string | null;
   reversesEntryId: string | null;
+  chequeNumber: string | null;
+  drawnOn: AccountName | null;
+  passed: { id: string; number: string; bank: string; party: string; dueDate: string } | null;
+  givenId: string | null;
 };
 
 function toItem(r: Row, decision: PaymentDecision | null): PaymentItem {
@@ -404,6 +444,11 @@ function toItem(r: Row, decision: PaymentDecision | null): PaymentItem {
     createdAt: r.createdAt.toISOString(),
     paidOn: r.paidOn,
     reference: r.reference,
+    cheque: r.chequeNumber
+      ? { number: r.chequeNumber, bankAccount: r.drawnOn, passes: null, chequeId: r.givenId }
+      : r.passed
+        ? { number: r.passed.number, bankAccount: null, passes: { id: r.passed.id, bank: r.passed.bank, party: r.passed.party, dueDate: r.passed.dueDate }, chequeId: null }
+        : null,
     decision,
   };
 }

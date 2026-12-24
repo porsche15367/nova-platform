@@ -14,7 +14,7 @@ export type MoneyKind = (typeof MONEY_KINDS)[number];
 export const ENTRY_STATUSES = ['DRAFT', 'POSTED'] as const;
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
 
-export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT'] as const;
+export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE'] as const;
 export type EntrySource = (typeof ENTRY_SOURCES)[number];
 
 /** PAYMENT pays someone; REVERSAL undoes an entry that brought money in, so money goes back out. */
@@ -24,6 +24,18 @@ export type PaymentKind = (typeof PAYMENT_KINDS)[number];
 /** PENDING waits for the CEO, APPROVED waits for the accountant to pay, PAID is in the books. */
 export const PAYMENT_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'PAID', 'CANCELLED'] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+/** IN: someone paid Nova with it. OUT: Nova gave it to someone. */
+export const CHEQUE_DIRECTIONS = ['IN', 'OUT'] as const;
+export type ChequeDirection = (typeof CHEQUE_DIRECTIONS)[number];
+
+/** NEW lasts only until the first entry is posted. PASSED: a received cheque handed on to pay someone else. */
+export const CHEQUE_STATUSES = ['NEW', 'WAITING', 'CLEARED', 'BOUNCED', 'PASSED', 'CANCELLED'] as const;
+export type ChequeStatus = (typeof CHEQUE_STATUSES)[number];
+
+/** What an entry did to its cheque. */
+export const CHEQUE_STEPS = ['TAKE', 'GIVE', 'PASS', 'CLEAR', 'BOUNCE', 'UNDO'] as const;
+export type ChequeStep = (typeof CHEQUE_STEPS)[number];
 
 export const FINANCE_EVENT_TYPES = [
   'BOOKS_STARTED',
@@ -82,6 +94,15 @@ export const FINANCE_ERRORS = [
   'PAID_FUTURE',
   'ALREADY_ASKED',
   'NOT_MONEY_OUT',
+  'NEEDS_CHEQUE',
+  'CHEQUE_STATE',
+  'CHEQUE_DATE',
+  'CHEQUE_TAKEN',
+  'CHEQUE_PASSING',
+  'CHEQUE_AMOUNT',
+  'CHEQUE_ACCOUNT',
+  'CHEQUE_DETAILS',
+  'CHEQUE_OPENING',
 ] as const;
 export type FinanceError = (typeof FINANCE_ERRORS)[number];
 
@@ -156,6 +177,8 @@ export interface EntryItem {
   reversedBy: { id: string; number: number } | null;
   /** The approved payment behind this entry. */
   payment: { id: string; number: number } | null;
+  /** The cheque this entry is about. It is undone from the cheque's page. */
+  chequeId: string | null;
 }
 
 export interface EntryDetail extends EntryItem {
@@ -251,8 +274,27 @@ export interface PaymentItem {
   createdAt: string;
   paidOn: string | null;
   reference: string | null;
+  /** Paid by cheque: one Nova writes (bank is Nova's account), or a received one passed on. */
+  cheque: PaymentCheque | null;
   /** The last decision, if any. It may be about an earlier version. */
   decision: PaymentDecision | null;
+}
+
+export interface PaymentCheque {
+  number: string;
+  /** The account Nova's own cheque draws on. Null for one passed on. */
+  bankAccount: AccountName | null;
+  /** The received cheque passed on. */
+  passes: { id: string; bank: string; party: string; dueDate: string } | null;
+  /** Nova's cheque once handed over. */
+  chequeId: string | null;
+}
+
+export interface AccountName {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
 }
 
 export interface PaymentDecision {
@@ -276,11 +318,67 @@ export interface PaymentDetail extends PaymentItem {
 export interface PaymentInput {
   payee: string;
   memo: string;
-  moneyAccountId: string;
+  /** The cash or bank account it leaves, or that Nova's cheque draws on. Null when a received cheque is passed on. */
+  moneyAccountId: string | null;
+  /** Pay with a cheque Nova writes, dated dueDate. */
+  chequeNumber?: string | null;
+  /** Pay by passing on this received cheque. */
+  passChequeId?: string | null;
   alreadyPaid: boolean;
   dueDate?: string | null;
   lines: Array<{ accountId: string; amount: number; memo?: string | null }>;
 }
+
+export interface ChequeItem {
+  id: string;
+  direction: ChequeDirection;
+  status: ChequeStatus;
+  number: string;
+  /** The bank printed on it. For Nova's own cheques, the account it draws on is in bankAccount. */
+  bank: string;
+  /** Who gave it, or who got it. */
+  party: string;
+  amount: number;
+  dueDate: string;
+  /** Waiting, and its date has come. */
+  due: boolean;
+  /** The date of the last step. */
+  since: string;
+  remind: { at: string; reason: string } | null;
+  /** The account Nova's cheque draws on, or a received one cleared into. */
+  bankAccount: AccountName | null;
+}
+
+export interface ChequeDetail extends ChequeItem {
+  /** The account a received cheque settles. */
+  fromAccount: AccountName | null;
+  /** It was already held when the books started. */
+  opening: boolean;
+  payment: { id: string; number: number } | null;
+  steps: Array<{ entryId: string; number: number; step: ChequeStep; date: string; memo: string; byName: string }>;
+  /** The last step can be taken back. */
+  canUndo: boolean;
+}
+
+export interface ChequeInput {
+  /** Always IN, unless it was already given when the books started. */
+  direction: ChequeDirection;
+  opening: boolean;
+  number: string;
+  bank: string;
+  party: string;
+  amount: number;
+  dueDate: string;
+  /** The day it was received. Left out for an opening one. */
+  date?: string | null;
+  /** IN: what it settles, such as Owed by developers. OUT: what comes back if it bounces, such as Owed to suppliers. */
+  fromAccountId: string;
+  /** OUT only: the account it draws on. */
+  bankAccountId?: string | null;
+}
+
+/** Waiting cheques: how many and how much, and how many are due. */
+export type ChequeSummary = Record<ChequeDirection, { waiting: number; amount: number; due: number }>;
 
 export interface ApproverPerson {
   id: string;

@@ -148,6 +148,20 @@
       "when": 1798074767233,
       "tag": "0020_collection_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798075658324,
+      "tag": "0021_cheques",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798075659090,
+      "tag": "0022_cheque_rules",
+      "breakpoints": true
     }
   ]
 }
