@@ -17,6 +17,8 @@ export const ACTION_TYPES: ReadonlySet<NotificationItem['type']> = new Set([
   'CALLBACK_MISSED',
   'AUTO_SWITCH_FAILED',
 ]);
+/** Alerts that ring for everyone they are sent to: the accountant's reminders, which belong to no lead. */
+const RING_ALL: ReadonlySet<NotificationItem['type']> = new Set(['COLLECT_DUE', 'COLLECT_MANY']);
 /** Who gets the sound and popup. The GM and everyone else still get the normal alert. */
 export const URGENT_ROLES = ['SALESMAN', 'TEAM_LEADER', 'SALES_MANAGER'] as const;
 
@@ -55,7 +57,7 @@ export class NotificationsService implements OnModuleDestroy {
   async send(userIds: string[], n: NewNotification, db: DbOrTx = this.db) {
     const unique = [...new Set(userIds.filter(Boolean))];
     if (!unique.length) return [];
-    const urgent = ACTION_TYPES.has(n.type) && n.leadId ? await this.urgentFor(unique, n.companyId, n.leadId, db) : new Set<string>();
+    const urgent = RING_ALL.has(n.type) ? new Set(unique) : ACTION_TYPES.has(n.type) && n.leadId ? await this.urgentFor(unique, n.companyId, n.leadId, db) : new Set<string>();
     const rows = await db
       .insert(notifications)
       .values(
@@ -221,7 +223,7 @@ function toItem(r: typeof notifications.$inferSelect, stillWorks = true): Notifi
     body: r.body,
     leadId: r.leadId,
     data: r.data,
-    urgent: r.urgent && stillWorks,
+    urgent: r.urgent && (stillWorks || RING_ALL.has(r.type as NotificationItem['type'])),
     readAt: r.readAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
   };

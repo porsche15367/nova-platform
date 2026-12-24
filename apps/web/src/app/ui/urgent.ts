@@ -5,6 +5,7 @@ import type { NotificationItem } from '@nova/shared';
 import { I18n } from '../core/i18n';
 import { Live, notificationText } from '../core/live';
 import { Session } from '../core/session';
+import { notificationLink } from './notifications-menu';
 import { LeadMoveAccess, MoveLeadDialog, movable } from './move-lead-dialog';
 
 type Ctx = { close: (result?: unknown) => void };
@@ -23,7 +24,7 @@ type Ctx = { close: (result?: unknown) => void };
       <span class="nv-pulse inline-block size-2.5 rounded-full bg-urgent" aria-hidden="true"></span>
       {{ title() }}
     </h2>
-    <p brnDialogDescription class="mt-1 mb-0 text-sm text-ink-muted">{{ i.t('urgent.subtitle') }}</p>
+    <p brnDialogDescription class="mt-1 mb-0 text-sm text-ink-muted">{{ i.t(live.urgent().some((n) => n.leadId) ? 'urgent.subtitle' : 'urgent.collectSub') }}</p>
     <ul class="m-0 mt-4 flex max-h-[50vh] list-none flex-col gap-2 overflow-y-auto p-0">
       @for (n of live.urgent(); track n.id) {
         @let text = words(n);
@@ -37,7 +38,7 @@ type Ctx = { close: (result?: unknown) => void };
             @if (canMove(n)) {
               <button type="button" class="btn btn-move" (click)="move(n)">{{ i.t('common.moveLead') }}</button>
             }
-            @if (n.leadId && s.leadLink(n.leadId)) {
+            @if (linkOf(n)) {
               <button type="button" class="btn btn-secondary" (click)="open(n)">{{ i.t('common.open') }}</button>
             }
           </div>
@@ -66,7 +67,7 @@ export class UrgentDialog {
 
   /** Go to the lead and get out of the way. This alert counts as seen; the others stay unread and come back in a few minutes. */
   protected open(n: NotificationItem) {
-    const link = this.s.leadLink(n.leadId!);
+    const link = this.linkOf(n);
     void this.live.acknowledge([n.id]);
     this.live.later(this.live.urgent().map((x) => x.id));
     this.c.close('opened');
@@ -90,7 +91,13 @@ export class UrgentDialog {
     if (!this.live.urgent().length) this.c.close('seen');
   }
 
+  /** A lead alert opens its lead; the accountant's reminder opens its deal. */
+  protected linkOf(n: NotificationItem): string[] | null {
+    return n.leadId ? this.s.leadLink(n.leadId) : notificationLink(this.s, n);
+  }
+
   protected title() {
+    if (this.live.urgent().every((x) => !x.leadId)) return this.i.t('urgent.collect');
     const n = this.live.urgent().length;
     if (n === 1) return this.i.t('urgent.titleOne');
     if (n === 2) return this.i.t('urgent.titleTwo');

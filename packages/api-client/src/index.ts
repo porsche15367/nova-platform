@@ -25,6 +25,10 @@ import type {
   CompanyRules,
   CreateLeadInput,
   Dashboard,
+  CollectionDetail,
+  CollectionItem,
+  CollectionSummary,
+  CollectView,
   DealItem,
   DealPlanDetail,
   DealPlanInput,
@@ -192,6 +196,15 @@ export function createApiClient(opts: ClientOptions) {
         return call<{ id: string; fileName: string }>('POST', '/attachments', fd);
       },
       url: (id: string) => call<{ url: string }>('GET', `/attachments/${id}/url`),
+    },
+    collections: {
+      list: (q: { view: CollectView; q?: string; limit?: number; cursor?: string }) => call<Page<CollectionItem>>('GET', '/collections', undefined, q),
+      summary: () => call<CollectionSummary>('GET', '/collections/summary'),
+      get: (dealId: string) => call<CollectionDetail>('GET', `/collections/${dealId}`),
+      addPayment: (dealId: string, b: { paidOn: string; amount: number; proofId: string; note?: string | null }) => call<CollectionDetail>('POST', `/collections/${dealId}/payments`, b),
+      removePayment: (id: string, reason: string) => call<CollectionDetail>('POST', `/collections/payments/${id}/remove`, { reason }),
+      remind: (dealId: string, b: { at: string; reason: string }) => call<CollectionDetail>('POST', `/collections/${dealId}/remind`, b),
+      follow: (dealId: string, percent: number) => call<CollectionDetail>('PUT', `/collections/${dealId}/follow`, { percent }),
     },
     plans: {
       forProject: (projectId: string) => call<PaymentPlanItem[]>('GET', `/inventory/projects/${projectId}/plans`),

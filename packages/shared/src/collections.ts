@@ -1,0 +1,78 @@
+import type { DealInstallment, PlanStatus } from './payment-plans';
+
+/** Following what the client pays the developer, because that is what earns Nova its commission. */
+export const COLLECT_VIEWS = ['now', 'later', 'plan'] as const;
+/** now: due or its reminder has come. later: still ahead. plan: done deals whose plan isn't there or isn't checked. */
+export type CollectView = (typeof COLLECT_VIEWS)[number];
+
+/** A deal is followed until the client has paid this share of the price, in hundredths of a percent, unless the accountant changes it. */
+export const FOLLOW_DEFAULT = 1_000;
+/** Reminders ring at this hour, Cairo time. */
+export const REMIND_HOUR = 10;
+/** Days after which the salesman is told that their client is late. */
+export const LATE_AFTER_DAYS = 7;
+
+export const COLLECTION_EVENTS = ['PAYMENT_ADDED', 'PAYMENT_REMOVED', 'REMIND_AGAIN', 'FOLLOW_CHANGED'] as const;
+export type CollectionEventType = (typeof COLLECTION_EVENTS)[number];
+
+export interface CollectionItem {
+  dealId: string;
+  clientName: string;
+  salesmanName: string;
+  unit: string;
+  project: string | null;
+  developer: string | null;
+  planStatus: PlanStatus;
+  /** Piasters, like every amount here. */
+  price: number;
+  paid: number;
+  /** What is left of the next installment, and its day. Null when the deal has no plan. */
+  next: { amount: number; dueDate: string; daysLate: number } | null;
+  /** The accountant's own reminder for that installment. */
+  remind: { at: string; reason: string } | null;
+}
+
+export interface CollectionSummary {
+  now: number;
+  later: number;
+  plan: number;
+}
+
+export interface ClientPayment {
+  id: string;
+  paidOn: string;
+  amount: number;
+  note: string | null;
+  proofId: string;
+  byName: string;
+  createdAt: string;
+  removed: { byName: string; reason: string; at: string } | null;
+}
+
+export interface CollectionEvent {
+  id: number;
+  type: CollectionEventType;
+  byName: string;
+  at: string;
+  data: { amount?: number; date?: string; at?: string; dueDate?: string; reason?: string; percent?: number; was?: number };
+}
+
+export interface CollectionDetail extends CollectionItem {
+  /** Followed until the client has paid this share. */
+  followPercent: number;
+  /** False once the client paid enough, or the deal was collected or cancelled. */
+  open: boolean;
+  installments: Array<DealInstallment & { paid: number }>;
+  payments: ClientPayment[];
+  history: CollectionEvent[];
+}
+
+/** Spreads what the client paid over the installments in order, so a part payment shows as one. */
+export function spreadPaid<T extends { amount: number }>(installments: T[], paid: number): Array<T & { paid: number }> {
+  let left = paid;
+  return installments.map((x) => {
+    const got = Math.min(left, x.amount);
+    left -= got;
+    return { ...x, paid: got };
+  });
+}

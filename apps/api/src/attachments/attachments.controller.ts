@@ -19,6 +19,7 @@ import type { Response } from 'express';
 import { DB } from '../common/tokens';
 import type { Db } from '../database/db';
 import { attachments, deals } from '../database/schema';
+import { hasRole } from '../auth/actor';
 import { CurrentActor, Public, type CompanyActor } from '../auth/decorators';
 import { AccessService } from '../leads/access.service';
 import { StorageService } from './storage.service';
@@ -67,6 +68,8 @@ export class AttachmentsController {
     if (att.ownerType === 'deal' && att.ownerId) {
       const [deal] = await this.db.select().from(deals).where(eq(deals.id, att.ownerId));
       if (!deal || !(await this.access.canSeeDeal(a, deal))) throw new ForbiddenException();
+    } else if (att.ownerType === 'client_payment') {
+      if (!hasRole(a, 'CEO', 'GM', 'FINANCE')) throw new ForbiddenException();
     } else if (att.uploadedBy !== a.userId) {
       throw new ForbiddenException();
     }

@@ -134,6 +134,20 @@
       "when": 1798073760761,
       "tag": "0018_payment_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798074766351,
+      "tag": "0019_collections",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798074767233,
+      "tag": "0020_collection_rules",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,7 @@ import { I18n } from '../core/i18n';
 @Component({
   selector: 'nv-load-more',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex flex-wrap items-center justify-center gap-3 p-3 text-sm text-ink-muted' },
+  host: { class: 'flex flex-wrap items-center justify-center gap-3 p-3 empty:hidden text-sm text-ink-muted' },
   template: `
     @if (hasMore()) {
       <span aria-live="polite">{{ total() != null ? i.t('paging.showing', { n: shown(), total: total()! }) : i.t('paging.showingN', { n: shown() }) }}</span>
