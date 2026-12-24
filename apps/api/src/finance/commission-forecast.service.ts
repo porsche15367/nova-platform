@@ -41,7 +41,7 @@ const expected = (companyId: string): SQL => sql`
            where n.cum > (select coalesce(sum(amount), 0) from client_payments where deal_id = d.id and removed_at is null) order by n.position limit 1)
        where i.cum * 10000 >= p.price * p.client_percent order by i.position limit 1) un on true
     where ${VIEWS.OWED} or (p.earned_on is null and not p.cancelled)),
-  x as (select dated.*, case when day is null then 'NO_PLAN' when day < ${businessDay()}::date or client_late then 'LATE' else to_char(day, 'YYYY-MM') end as bucket, amount - case when earned_on is null then 0 else received end as due from dated)`;
+  x as (select dated.*, case when day is null then 'NO_PLAN' when day < ${businessDay()}::date or client_late then 'LATE' else to_char(day, 'YYYY-MM') end as bucket, case when earned_on is null then amount + round(amount::numeric * coalesce(tax_rate(company_id, 'VAT', ${businessDay()}::date), 0) / 10000)::bigint else total - received end as due from dated)`;
 
 const wanted = (f: ExpectedFilter) => sql`${f.developer ? sql`lower(x.developer) = ${f.developer.trim().toLowerCase()}` : sql`true`} and ${f.project ? sql`lower(trim(x.project)) = ${f.project.trim().toLowerCase()}` : sql`true`} and ${f.teamId ? sql`x.team_id = ${f.teamId}` : sql`true`}`;
 

@@ -13,7 +13,7 @@ export const MONEY_KINDS = ['CASH', 'CHEQUES_IN', 'CHEQUES_OUT'] as const;
 export type MoneyKind = (typeof MONEY_KINDS)[number];
 
 /** Accounts Nova books to by itself. They stay open, with nothing under them. */
-export const ACCOUNT_PURPOSES = ['SUPPLIERS', 'STAFF_CASH', 'DEVELOPERS', 'COMMISSION', 'TAX_WITHHELD', 'TEAM_OWED', 'TEAM_COST'] as const;
+export const ACCOUNT_PURPOSES = ['SUPPLIERS', 'STAFF_CASH', 'DEVELOPERS', 'COMMISSION', 'TAX_WITHHELD', 'TEAM_OWED', 'TEAM_COST', 'VAT_OUT'] as const;
 export type AccountPurpose = (typeof ACCOUNT_PURPOSES)[number];
 
 /** NEW lasts only until its entry is posted. */
@@ -23,7 +23,7 @@ export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export const ENTRY_STATUSES = ['DRAFT', 'POSTED'] as const;
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
 
-export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE', 'INVOICE', 'SETTLEMENT', 'COMMISSION', 'RECEIPT', 'SHARE'] as const;
+export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE', 'INVOICE', 'SETTLEMENT', 'COMMISSION', 'RECEIPT', 'SHARE', 'VAT'] as const;
 export type EntrySource = (typeof ENTRY_SOURCES)[number];
 
 /** PAYMENT pays someone; REVERSAL undoes an entry that brought money in, so money goes back out. */
@@ -75,6 +75,7 @@ export const FINANCE_EVENT_TYPES = [
   'TERMS_REMOVED',
   'COMMISSION_SET',
   'COMMISSION_LATER',
+  'TAX_SET',
   'RATE_SET',
   'RATE_PROPOSED',
   'RATE_REJECTED',
@@ -157,6 +158,8 @@ export const FINANCE_ERRORS = [
   'COMMISSION_OVER',
   'COMMISSION_PARTS',
   'COMMISSION_SHARED',
+  'COMMISSION_VAT',
+  'VAT_STATE',
   'SHARE_NOT_SET',
   'SHARE_STATE',
   'SHARE_OVER',
@@ -932,7 +935,7 @@ export const STARTER_TREE: StarterAccount[] = [
   g('2104', 'Client money held', 'أمانات العملاء'),
   g('2105', 'Cheques given', 'أوراق دفع', 'CHEQUES_OUT'),
   g('22', 'Taxes and insurance', 'الضرائب والتأمينات'),
-  g('2201', 'VAT to pay', 'ضريبة القيمة المضافة على المبيعات'),
+  { ...g('2201', 'VAT to pay', 'ضريبة القيمة المضافة على المبيعات'), purpose: 'VAT_OUT' },
   g('2202', 'Withholding to pay', 'ضريبة خصم وإضافة مستحقة'),
   g('2203', 'Salary tax', 'ضريبة كسب العمل'),
   g('2204', 'Social insurance', 'التأمينات الاجتماعية'),

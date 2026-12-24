@@ -7,7 +7,7 @@ import { Empty, Notice, Stat } from '../../ui/ui';
 import { LoadMore } from '../../ui/paging';
 import { Books } from './books';
 
-const VIEWS = ['READY', 'OWED', 'DEVELOPERS', 'WAITING', 'MISSING', 'SHARES'] as const;
+const VIEWS = ['READY', 'OWED', 'DEVELOPERS', 'WAITING', 'MISSING', 'SHARES', 'VAT'] as const;
 
 /** Nova's commission: what to record, and what each developer owes. */
 @Component({
@@ -39,7 +39,7 @@ const VIEWS = ['READY', 'OWED', 'DEVELOPERS', 'WAITING', 'MISSING', 'SHARES'] as
       <div class="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
         <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="i.t('fin.com.which')">
           @for (v of views; track v) {
-            <button type="button" class="btn btn-sm" [class]="view() === v ? 'btn-primary' : 'btn-secondary'" [attr.aria-pressed]="view() === v" (click)="view.set(v)">{{ i.t('fin.com.view.' + v) }}@if (v === 'SHARES' && sum.data()?.shares; as n) { ({{ n }}) }</button>
+            <button type="button" class="btn btn-sm" [class]="view() === v ? 'btn-primary' : 'btn-secondary'" [attr.aria-pressed]="view() === v" (click)="view.set(v)">{{ i.t('fin.com.view.' + v) }}@if (count(v); as n) { ({{ n }}) }</button>
           }
         </div>
         @if (view() !== 'DEVELOPERS') {
@@ -84,9 +84,9 @@ const VIEWS = ['READY', 'OWED', 'DEVELOPERS', 'WAITING', 'MISSING', 'SHARES'] as
                 </span>
                 <span class="flex flex-col items-end gap-1 max-sm:items-start">
                   @if (r.part; as p) {
-                    <span class="tabular font-semibold"><bdi dir="ltr">{{ egp(view() === 'SHARES' ? p.amount : p.left) }}</bdi></span>
-                    @if (view() !== 'SHARES' && p.state === 'EARNED' && p.received) {
-                      <span class="tabular text-[13px] text-ink-muted">{{ i.t('fin.com.leftOf', { left: egp(p.left), total: egp(p.amount) }) }}</span>
+                    <span class="tabular font-semibold"><bdi dir="ltr">{{ egp(view() === 'SHARES' ? p.amount : view() === 'VAT' ? p.vatMissing : p.left) }}</bdi></span>
+                    @if (view() !== 'SHARES' && view() !== 'VAT' && p.state === 'EARNED' && p.received) {
+                      <span class="tabular text-[13px] text-ink-muted">{{ i.t('fin.com.leftOf', { left: egp(p.left), total: egp(p.amount + p.vat) }) }}</span>
                     }
                     <span class="text-[13px]" [class]="p.daysLate ? 'font-medium text-urgent' : 'text-ink-muted'">{{ line(p) }}</span>
                   } @else {
@@ -112,6 +112,7 @@ export class CommissionsPage {
   protected signed = (n: number) => `\u2066${fmtEgp(n)}\u2069`;
   protected readonly views = VIEWS;
   protected readonly view = signal<(typeof VIEWS)[number]>('READY');
+  protected count = (v: string) => (v === 'SHARES' ? this.sum.data()?.shares : v === 'VAT' ? this.sum.data()?.vat : 0);
   protected readonly q = signal('');
   private readonly qd = debounced(this.q);
   protected readonly sum = query(() => ['fin-com-summary'], () => api.finance.commissionSummary());

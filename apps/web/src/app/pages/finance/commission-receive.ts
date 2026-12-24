@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { fmtEgp, parseEgp, type ReceiptInput } from '@nova/shared';
+import { fmtEgp, fmtPercent, parseEgp, taxOn, type ReceiptInput } from '@nova/shared';
 import { api, pagedQuery, query, QueryRegistry } from '../../core/api';
 import { Flash } from '../../ui/flash';
 import { Icon } from '../../ui/icons';
@@ -69,6 +69,9 @@ const NONE = '-';
           </fieldset>
           <label class="field max-w-md">{{ i.t('fin.com.withheld') }}<input class="input w-44" dir="ltr" inputmode="decimal" [value]="withheld()" (input)="withheld.set(val($event))" />
             <span class="text-[13px] font-normal text-ink-muted">{{ i.t('fin.com.withheldHint') }}</span></label>
+          @if (holds(); as h) {
+            <p class="m-0 text-[13px]">{{ i.t('fin.com.vat.holds', { p: h.percent, amount: egp(h.amount) }) }} <button type="button" class="link cursor-pointer border-0 bg-transparent p-0" (click)="withheld.set(egp(h.amount))">{{ i.t('fin.com.vat.use') }}</button></p>
+          }
           @if (money() !== 0) {
             <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
               <legend class="mb-1 p-0 text-[13px] font-medium">{{ i.t('fin.com.how') }}</legend>
@@ -130,6 +133,15 @@ export class CommissionReceivePage {
   protected readonly bank = signal('');
   protected readonly chequeDate = signal('');
   protected readonly total = computed(() => Object.values(this.covers()).reduce((n, t) => n + (parseEgp(t) ?? 0), 0));
+  private readonly taxes = query(() => ['fin-taxes'], () => api.finance.taxes());
+  /** What the developer would hold back of the parts ticked: the rate counts on the commission without its VAT. */
+  protected readonly holds = computed(() => {
+    const percent = this.taxes.data()?.now.DEVELOPER_HOLDS?.percent;
+    if (!percent || !this.total()) return null;
+    const net = (this.owed.data() ?? []).reduce((n, r) => n + ((parseEgp(this.covers()[r.part!.id] ?? '') ?? 0) * r.part!.amount) / (r.part!.amount + r.part!.vat), 0);
+    const amount = taxOn(net, percent);
+    return amount && amount !== parseEgp(this.withheld()) ? { percent: fmtPercent(percent), amount } : null;
+  });
   /** What comes in, after the tax. */
   protected readonly money = computed(() => this.total() - (parseEgp(this.withheld()) ?? 0) || (this.total() ? 0 : -1));
   protected readonly busy = signal(false);

@@ -43,7 +43,7 @@ const COLUMNS = {
   chequeId: financeEntries.chequeId,
   invoiceId: financeEntries.invoiceId,
   settlesId: financeEntries.settlesId,
-  commissionDealId: sql<string | null>`(select deal_id from commission_parts cp where cp.id = coalesce(${financeEntries.commissionPartId}, ${financeEntries.sharePartId}))`,
+  commissionDealId: sql<string | null>`(select deal_id from commission_parts cp where cp.id = coalesce(${financeEntries.commissionPartId}, ${financeEntries.sharePartId}, ${financeEntries.vatPartId}))`,
 };
 
 /** Journal entries: drafts that can change, and posted ones that never do. */
@@ -272,6 +272,19 @@ export class EntriesService {
     await this.writeLines(tx, a.companyId, e.id, c.lines);
     const number = await this.markPosted(tx, a, e.id);
     await this.books.log(tx, a, 'ENTRY_POSTED', { entryId: e.id, number, memo: c.memo, opening: false });
+    return { id: e.id, number };
+  }
+
+  /** Book the VAT on a part that is earned. The database puts it on the part. */
+  async bookVat(tx: Tx, a: CompanyActor, v: { partId: string; date: string; memo: string; lines: EntryInput['lines'] }): Promise<{ id: string; number: number }> {
+    this.assertDate(v.date);
+    const [e] = await tx
+      .insert(financeEntries)
+      .values({ companyId: a.companyId, entryDate: v.date, memo: v.memo, source: 'VAT', vatPartId: v.partId, createdBy: a.userId })
+      .returning({ id: financeEntries.id });
+    await this.writeLines(tx, a.companyId, e.id, v.lines);
+    const number = await this.markPosted(tx, a, e.id);
+    await this.books.log(tx, a, 'ENTRY_POSTED', { entryId: e.id, number, memo: v.memo, opening: false });
     return { id: e.id, number };
   }
 

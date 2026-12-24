@@ -260,6 +260,20 @@
       "when": 1798096703294,
       "tag": "0036_team_payout_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798097868637,
+      "tag": "0037_taxes",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798097869801,
+      "tag": "0038_tax_rules",
+      "breakpoints": true
     }
   ]
 }

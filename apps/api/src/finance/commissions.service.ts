@@ -28,6 +28,7 @@ import { CHEQUE_CLASHES, ChequesService } from './cheques.service';
 import { EntriesService } from './entries.service';
 import { owedShares } from './team-payouts.service';
 import { rememberTeams, TeamSharesService } from './team-shares.service';
+import { TaxesService } from './taxes.service';
 import { asRefusal, refuse } from './finance.errors';
 
 /** The agreement for a deal: its project's own, or else its developer's. Deals outside Inventory are matched by name. */
@@ -61,12 +62,14 @@ export class CommissionFiller {
 
 /** Every part with what the client paid and what the developer paid. A receipt counts until its entry is undone or its cheque bounces. */
 export const PARTS = sql`
-  select c.*, d.finance_status = 'CANCELLED' as cancelled, d.value * 100 as price, d.unit, d.project, nullif(trim(d.developer), '') as developer, cl.name as client_name,
+  select c.*, c.amount + c.vat as total, d.finance_status = 'CANCELLED' as cancelled, d.value * 100 as price, d.unit, d.project, nullif(trim(d.developer), '') as developer, cl.name as client_name,
     pay.paid * 10000 >= d.value * 100 * c.client_percent as reached,
     (select max(x.paid_on)::text from (select paid_on, sum(amount) over (order by paid_on, created_at) - amount as before from client_payments where deal_id = d.id and removed_at is null) x
       where x.before * 10000 < d.value * 100 * c.client_percent) as reached_on,
     commission_received(c.id) as received,
     (select e.id from finance_entries e where c.earned_on is not null and e.commission_part_id = c.id order by e.number desc limit 1) as entry_id,
+    case when c.earned_on is not null and not c.opening and c.vat = 0 then round(c.amount::numeric * coalesce(tax_rate(c.company_id, 'VAT', c.earned_on), 0) / 10000)::bigint else 0 end as vat_missing,
+    (select e.id from finance_entries e where c.vat > 0 and e.vat_part_id = c.id order by e.number desc limit 1) as vat_entry_id,
     r.remind_at, r.remind_reason,
     (select jsonb_build_object('entryId', s.entry_id, 'total', sum(s.amount), 'people', jsonb_agg(jsonb_build_object('userId', s.user_id, 'name', u.name, 'percent', s.percent, 'amount', s.amount) order by s.role))
        from commission_shares s join users u on u.id = s.user_id where s.entry_id = commission_share_live(c.id) group by s.entry_id) as share
@@ -76,8 +79,9 @@ export const PARTS = sql`
 const MISSING = sql`d.kind = 'DONE_DEAL' and d.finance_status <> 'CANCELLED' and not exists (select 1 from commission_parts c where c.deal_id = d.id and not c.dropped)`;
 export const VIEWS: Record<Exclude<CommissionView, 'MISSING'>, SQL> = {
   READY: sql`p.earned_on is null and p.reached and not p.cancelled`,
-  OWED: sql`p.earned_on is not null and p.received < p.amount`,
+  OWED: sql`p.earned_on is not null and p.received < p.total`,
   SHARES: sql`p.earned_on is not null and not p.opening and p.share is null`,
+  VAT: sql`p.vat_missing > 0`,
   WAITING: sql`p.earned_on is null and not p.reached and not p.cancelled`,
 };
 const DAY = 86_400_000;
@@ -86,12 +90,16 @@ export function toPart(r: Record<string, unknown>): CommissionPart {
   const [amount, received] = [Number(r.amount), Number(r.received)];
   const earned = r.earned_on as string | null;
   const due = r.due_date as string | null;
-  const left = earned ? amount - received : amount;
+  const vat = Number(r.vat);
+  const left = earned ? amount + vat - received : amount;
   return {
     id: r.id as string,
     position: r.position as number,
     clientPercent: r.client_percent as number,
     amount,
+    vat,
+    vatMissing: Number(r.vat_missing),
+    vatEntryId: r.vat_entry_id as string | null,
     days: r.days as number,
     state: earned ? (left ? 'EARNED' : 'RECEIVED') : r.cancelled ? 'CLOSED' : r.reached ? 'READY' : 'WAITING',
     earnedOn: earned ?? (r.reached ? (r.reached_on as string | null) : null),
@@ -118,26 +126,28 @@ export class CommissionsService {
     private readonly cheques: ChequesService,
     private readonly filler: CommissionFiller,
     private readonly shares: TeamSharesService,
+    private readonly taxes: TaxesService,
   ) {}
 
   async summary(a: CompanyActor): Promise<CommissionSummary> {
     const r = await this.db.execute(sql`with p as (${PARTS} where not c.dropped and c.company_id = ${a.companyId})
-      select coalesce(sum(p.amount - p.received) filter (where ${VIEWS.OWED}), 0) as owed,
-             coalesce(sum(p.amount - p.received) filter (where ${VIEWS.OWED} and p.due_date < ${businessDay()}), 0) as late,
+      select coalesce(sum(p.total - p.received) filter (where ${VIEWS.OWED}), 0) as owed,
+             coalesce(sum(p.total - p.received) filter (where ${VIEWS.OWED} and p.due_date < ${businessDay()}), 0) as late,
              count(*) filter (where ${VIEWS.READY}) as ready,
              count(*) filter (where ${VIEWS.SHARES}) as shares,
+             count(*) filter (where ${VIEWS.VAT}) as vat,
              (select count(distinct t.user_id) from (${owedShares(sql`s.company_id = ${a.companyId}`)}) t where t.payable > 0) as pay_team,
              (select count(*) from deals d where d.company_id = ${a.companyId} and ${MISSING}) as missing,
              (select coalesce(sum(t.debit - t.credit), 0) from finance_month_totals t join finance_accounts x on x.id = t.account_id where t.company_id = ${a.companyId} and x.purpose = 'DEVELOPERS') as books from p`);
     const x = r.rows[0];
-    return { owed: Number(x.owed), late: Number(x.late), ready: Number(x.ready), missing: Number(x.missing), shares: Number(x.shares), payTeam: Number(x.pay_team), books: Number(x.books) };
+    return { owed: Number(x.owed), late: Number(x.late), ready: Number(x.ready), missing: Number(x.missing), shares: Number(x.shares), vat: Number(x.vat), payTeam: Number(x.pay_team), books: Number(x.books) };
   }
 
   /** Who owes what, the largest first. Names that differ only in capitals are one developer. */
   async developers(a: CompanyActor): Promise<DeveloperOwed[]> {
     const r = await this.db.execute(sql`with p as (${PARTS} where not c.dropped and c.company_id = ${a.companyId})
-      select min(p.developer) as developer, count(*) as parts, sum(p.amount - p.received) as owed,
-             coalesce(sum(p.amount - p.received) filter (where p.due_date < ${businessDay()}), 0) as late, min(p.due_date)::text as oldest
+      select min(p.developer) as developer, count(*) as parts, sum(p.total - p.received) as owed,
+             coalesce(sum(p.total - p.received) filter (where p.due_date < ${businessDay()}), 0) as late, min(p.due_date)::text as oldest
         from p where ${VIEWS.OWED} group by lower(p.developer) order by owed desc limit 500`);
     return r.rows.map((x) => ({ developer: x.developer as string | null, parts: Number(x.parts), owed: Number(x.owed), late: Number(x.late), oldestDue: x.oldest as string }));
   }
@@ -270,10 +280,28 @@ export class CommissionsService {
             { accountId: await this.books.accountFor(tx, a.companyId, 'COMMISSION'), amount: -p.amount },
           ],
         });
+        // With the commission for now. If VAT turns out to be due on another day, only this call moves.
+        await this.taxes.bookVat(tx, a, { partId, amount: p.amount, rateOn: b.date, date: b.date, memo: d.unit });
         await this.shares.book(tx, a, { partId, dealId: d.id, amount: p.amount, date: b.date, memo: d.unit }, true);
       }),
     );
     return this.deal(a, found.dealId);
+  }
+
+  /** Records the VAT of a part that was earned before the rate was entered. */
+  async vat(a: CompanyActor, partId: string, date: string): Promise<DealCommission> {
+    if (date > businessDay()) refuse('PAID_FUTURE');
+    const [p] = await this.db.select().from(commissionParts).where(and(eq(commissionParts.id, partId), eq(commissionParts.companyId, a.companyId)));
+    if (!p) throw new NotFoundException('Commission not found');
+    if (!p.earnedOn) refuse('VAT_STATE');
+    await asRefusal(() =>
+      this.db.transaction(async (tx) => {
+        await this.books.lock(tx, a.companyId);
+        const d = await this.lockDeal(tx, a, p.dealId);
+        if (!(await this.taxes.bookVat(tx, a, { partId, amount: p.amount, rateOn: p.earnedOn!, date, memo: d.unit }))) refuse('VAT_STATE');
+      }),
+    );
+    return this.deal(a, p.dealId);
   }
 
   /** Books the team's share of an earned part, when it couldn't be booked with it. */

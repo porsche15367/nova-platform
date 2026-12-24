@@ -53,6 +53,7 @@ export const appRoutes: Routes = [
           { path: 'commissions/pay-team/:id', canActivate: [sales], loadComponent: () => import('./pages/finance/team-owed-one').then((m) => m.TeamOwedOnePage) },
           { path: 'commissions/agreements', canActivate: [sales], loadComponent: () => import('./pages/finance/commission-terms').then((m) => m.CommissionTermsPage) },
           { path: 'commissions/deals/:id', canActivate: [sales], loadComponent: () => import('./pages/finance/commission-deal').then((m) => m.CommissionDealPage) },
+          { path: 'taxes', canActivate: [sales], loadComponent: () => import('./pages/finance/taxes').then((m) => m.TaxesPage) },
           { path: 'staff-cash', loadComponent: () => import('./pages/finance/staff-cash').then((m) => m.StaffCashPage) },
           { path: 'staff-cash/:id', loadComponent: () => import('./pages/finance/staff-cash-one').then((m) => m.StaffCashOnePage) },
           { path: 'cheques', loadComponent: () => import('./pages/finance/cheques').then((m) => m.ChequesPage) },
