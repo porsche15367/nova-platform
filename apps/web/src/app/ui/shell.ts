@@ -26,7 +26,7 @@ interface NavItem {
   roles: AnyRole[];
   badge?: 'callbacks' | 'alerts' | 'myLeads';
   /** Shown only when the active company runs this module. */
-  module?: 'brokerage';
+  module?: 'brokerage' | 'finance';
 }
 
 const NAV: NavItem[] = [
@@ -42,6 +42,7 @@ const NAV: NavItem[] = [
   { href: '/all-leads', module: 'brokerage', label: 'nav.allLeads', icon: 'list', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN'] },
   { href: '/inventory', module: 'brokerage', label: 'nav.inventory', icon: 'home', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'ADMIN'] },
   { href: '/deals', module: 'brokerage', label: 'nav.deals', icon: 'wallet', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE'] },
+  { href: '/accounting', module: 'finance', label: 'nav.accounting', icon: 'book', roles: ['CEO', 'GM', 'FINANCE'] },
   { href: '/notifications', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'ADMIN'], badge: 'alerts' },
   { href: '/rules', module: 'brokerage', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
   { href: '/admin', label: 'nav.admin', icon: 'org', roles: ['CEO', 'GM', 'ADMIN'] },

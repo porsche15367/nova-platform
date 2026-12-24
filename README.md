@@ -3,7 +3,7 @@
 The Nova group's internal system. This first release is the **brokerage (sales) module**: leads from
 marketing, routed through Operations, sales managers, team leaders and salesmen, with a response clock
 on every hand-off, alerts up the chain, automatic switching, a full history, deals sent to Finance, and
-dashboards for every level up to the CEO. HR, Finance and Back Office come later as their own modules.
+dashboards for every level up to the CEO. Finance has started with the accounting books; HR and Back Office come later as their own modules.
 
 ## What's in the repo
 
@@ -16,6 +16,8 @@ A pnpm + Turborepo monorepo.
 | `apps/mobile` | The sales-only mobile app, Nova Properties, for iOS and Android | Expo, React Native, Expo Router, TanStack Query, Zustand |
 | `packages/shared` | Enums, rules, API types and helpers used everywhere | TypeScript |
 | `packages/api-client` | One typed client for web and mobile | TypeScript |
+
+The finance module (`apps/api/src/finance`) keeps a company's books: the tree of accounts, entries, month locking and reports. Its rules (entries balance, posted entries never change, no money out without approval) are database triggers in `apps/api/drizzle/0015_finance_rules.sql`. It is on for companies whose `modules` include `finance`.
 
 The brokerage module (`apps/api/src/brokerage.module.ts`) depends only on the core (companies, org
 tree, users, settings, notifications, clock), never on HR or Finance, so it can be sold on its own.

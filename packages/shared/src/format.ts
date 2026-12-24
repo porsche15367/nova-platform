@@ -98,3 +98,13 @@ export function fmtDuration(minutes: number, w: DurWords) {
     h = Math.floor((total % 1440) / 60);
   return h ? fill(w.dh, { d, h }) : fill(w.d, { d });
 }
+
+/** A calendar day ('2027-01-31') as "31 Jan 2027", with no time zone shifting it. */
+export function fmtDay(day: string, locale: Locale) {
+  return westernDigits(new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`)));
+}
+
+/** A month ('2027-01') as "January 2027". */
+export function fmtMonth(month: string, locale: Locale) {
+  return westernDigits(new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`)));
+}

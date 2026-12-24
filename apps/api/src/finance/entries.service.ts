@@ -1,0 +1,242 @@
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, asc, eq, exists, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { monthEnd, type EntryDetail, type EntryInput, type EntryItem, type EntryStatus, type Page } from '@nova/shared';
+import type { CompanyActor } from '../auth/decorators';
+import { keyset, type Key } from '../common/page';
+import { addDays, businessDay } from '../common/time';
+import { DB } from '../common/tokens';
+import type { Db, DbOrTx, Tx } from '../database/db';
+import { financeAccounts, financeEntries, financeLines, users } from '../database/schema';
+import { BooksService } from './books.service';
+import { asRefusal, refuse } from './finance.errors';
+
+const KEYS: Key[] = [
+  { col: financeEntries.entryDate, dir: 'desc', cast: 'date' },
+  { col: financeEntries.createdAt, dir: 'desc', cast: 'timestamptz' },
+  { col: financeEntries.id, dir: 'desc', cast: 'uuid' },
+];
+const author = alias(users, 'author');
+const poster = alias(users, 'poster');
+const undone = alias(financeEntries, 'undone');
+const undo = alias(financeEntries, 'undo');
+
+const COLUMNS = {
+  id: financeEntries.id,
+  number: financeEntries.number,
+  date: financeEntries.entryDate,
+  memo: financeEntries.memo,
+  status: financeEntries.status,
+  source: financeEntries.source,
+  total: sql<string>`(select coalesce(sum(l.amount) filter (where l.amount > 0), 0) from finance_lines l where l.entry_id = ${financeEntries.id})`,
+  createdByName: author.name,
+  createdAt: financeEntries.createdAt,
+  postedByName: poster.name,
+  postedAt: financeEntries.postedAt,
+  undoneId: undone.id,
+  undoneNumber: undone.number,
+  undoId: undo.id,
+  undoNumber: undo.number,
+};
+
+/** Journal entries: drafts that can change, and posted ones that never do. */
+@Injectable()
+export class EntriesService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly books: BooksService,
+  ) {}
+
+  private select<X extends Record<string, SQL<string | null>>>(db: DbOrTx, extra: X) {
+    return db
+      .select({ ...COLUMNS, ...extra })
+      .from(financeEntries)
+      .innerJoin(author, eq(author.id, financeEntries.createdBy))
+      .leftJoin(poster, eq(poster.id, financeEntries.postedBy))
+      .leftJoin(undone, eq(undone.id, financeEntries.reversesEntryId))
+      .leftJoin(undo, eq(undo.reversesEntryId, financeEntries.id));
+  }
+
+  async list(a: CompanyActor, q: { status?: EntryStatus; q?: string; accountId?: string; limit?: number; cursor?: string }): Promise<Page<EntryItem>> {
+    const k = keyset(KEYS, q, { status: q.status, q: q.q, accountId: q.accountId });
+    const text = q.q?.trim().replace(/^#/, '').replace(/[%_\\]/g, '');
+    const rows = await this.select(this.db, k.select)
+      .where(
+        and(
+          eq(financeEntries.companyId, a.companyId),
+          q.status ? eq(financeEntries.status, q.status) : undefined,
+          text ? or(ilike(financeEntries.memo, `%${text}%`), sql`${financeEntries.number}::text = ${text}`) : undefined,
+          q.accountId
+            ? exists(this.db.select({ one: sql`1` }).from(financeLines).where(and(eq(financeLines.entryId, financeEntries.id), eq(financeLines.accountId, q.accountId))))
+            : undefined,
+          k.where,
+        ),
+      )
+      .orderBy(...k.orderBy)
+      .limit(k.limit);
+    return k.page(rows, toItem);
+  }
+
+  async get(a: CompanyActor, id: string): Promise<EntryDetail> {
+    const [e] = await this.select(this.db, {}).where(and(eq(financeEntries.id, id), eq(financeEntries.companyId, a.companyId)));
+    if (!e) throw new NotFoundException('Entry not found');
+    const lines = await this.db
+      .select({
+        id: financeLines.id,
+        accountId: financeLines.accountId,
+        accountCode: financeAccounts.code,
+        accountNameEn: financeAccounts.nameEn,
+        accountNameAr: financeAccounts.nameAr,
+        amount: financeLines.amount,
+        memo: financeLines.memo,
+      })
+      .from(financeLines)
+      .innerJoin(financeAccounts, eq(financeAccounts.id, financeLines.accountId))
+      .where(eq(financeLines.entryId, id))
+      .orderBy(asc(financeLines.position));
+    return { ...toItem(e), lines };
+  }
+
+  private async writeLines(tx: Tx, companyId: string, entryId: string, lines: EntryInput['lines']) {
+    const ids = [...new Set(lines.map((l) => l.accountId))];
+    const found = await tx
+      .select({ id: financeAccounts.id, isLeaf: financeAccounts.isLeaf })
+      .from(financeAccounts)
+      .where(and(eq(financeAccounts.companyId, companyId), inArray(financeAccounts.id, ids)));
+    if (found.length !== ids.length || found.some((f) => !f.isLeaf)) refuse('NOT_LEAF');
+    await tx.insert(financeLines).values(lines.map((l, position) => ({ companyId, entryId, accountId: l.accountId, amount: l.amount, memo: l.memo || null, position })));
+  }
+
+  /** Save a draft. It may be unfinished; every rule is checked when it is posted. */
+  async create(a: CompanyActor, b: EntryInput): Promise<{ id: string }> {
+    const books = await this.books.find(a.companyId);
+    return asRefusal(
+      () =>
+        this.db.transaction(async (tx) => {
+          const [e] = await tx
+            .insert(financeEntries)
+            .values({
+              companyId: a.companyId,
+              entryDate: b.opening ? addDays(books.startDate, -1) : b.date,
+              memo: b.memo,
+              source: b.opening ? 'OPENING' : 'MANUAL',
+              createdBy: a.userId,
+            })
+            .returning({ id: financeEntries.id });
+          await this.writeLines(tx, a.companyId, e.id, b.lines);
+          return e;
+        }),
+      { finance_lines_account_fk: 'NOT_LEAF' },
+    );
+  }
+
+  private async lockDraft(tx: Tx, a: CompanyActor, id: string) {
+    const [e] = await tx
+      .select()
+      .from(financeEntries)
+      .where(and(eq(financeEntries.id, id), eq(financeEntries.companyId, a.companyId)))
+      .for('update');
+    if (!e) throw new NotFoundException('Entry not found');
+    if (e.status === 'POSTED') refuse('POSTED');
+    return e;
+  }
+
+  async update(a: CompanyActor, id: string, b: EntryInput) {
+    await asRefusal(
+      () =>
+        this.db.transaction(async (tx) => {
+          const e = await this.lockDraft(tx, a, id);
+          await tx
+            .update(financeEntries)
+            .set({ memo: b.memo, entryDate: e.source === 'OPENING' ? undefined : b.date })
+            .where(eq(financeEntries.id, id));
+          await tx.delete(financeLines).where(eq(financeLines.entryId, id));
+          await this.writeLines(tx, a.companyId, id, b.lines);
+        }),
+      { finance_lines_account_fk: 'NOT_LEAF' },
+    );
+    return { ok: true };
+  }
+
+  async remove(a: CompanyActor, id: string) {
+    await this.db.transaction(async (tx) => {
+      await this.lockDraft(tx, a, id);
+      await tx.delete(financeEntries).where(eq(financeEntries.id, id));
+    });
+    return { ok: true };
+  }
+
+  /** The database checks every rule and gives the number as the status changes (0015_finance_rules.sql). */
+  private async markPosted(tx: Tx, a: CompanyActor, id: string): Promise<number> {
+    const [r] = await tx
+      .update(financeEntries)
+      .set({ status: 'POSTED', postedBy: a.userId, postedAt: new Date() })
+      .where(eq(financeEntries.id, id))
+      .returning({ number: financeEntries.number });
+    return r.number!;
+  }
+
+  /** Dates run up to the end of the current month: a later one is nearly always a typing mistake. */
+  private assertDate(date: string) {
+    if (date > monthEnd(businessDay().slice(0, 7))) refuse('FUTURE');
+  }
+
+  async post(a: CompanyActor, id: string): Promise<{ number: number }> {
+    return asRefusal(() =>
+      this.db.transaction(async (tx) => {
+        const e = await this.lockDraft(tx, a, id);
+        this.assertDate(e.entryDate);
+        const number = await this.markPosted(tx, a, id);
+        await this.books.log(tx, a, 'ENTRY_POSTED', { entryId: id, number, memo: e.memo, opening: e.source === 'OPENING' });
+        return { number };
+      }),
+    );
+  }
+
+  /** Undo a posted entry with its exact opposite, linked both ways. Neither ever disappears. */
+  async reverse(a: CompanyActor, id: string, b: { date: string; reason: string }): Promise<{ id: string; number: number }> {
+    return asRefusal(
+      () =>
+        this.db.transaction(async (tx) => {
+          const [e] = await tx.select().from(financeEntries).where(and(eq(financeEntries.id, id), eq(financeEntries.companyId, a.companyId)));
+          if (!e) throw new NotFoundException('Entry not found');
+          if (e.status !== 'POSTED' || e.source === 'REVERSAL') refuse('REVERSAL');
+          const date = e.source === 'OPENING' ? e.entryDate : b.date;
+          this.assertDate(date);
+          const [r] = await tx
+            .insert(financeEntries)
+            .values({ companyId: a.companyId, entryDate: date, memo: b.reason, source: 'REVERSAL', reversesEntryId: id, createdBy: a.userId })
+            .returning({ id: financeEntries.id });
+          await tx.execute(sql`
+            insert into finance_lines (company_id, entry_id, account_id, position, amount, memo)
+            select company_id, ${r.id}, account_id, position, -amount, memo from finance_lines where entry_id = ${id}`);
+          const number = await this.markPosted(tx, a, r.id);
+          await this.books.log(tx, a, 'ENTRY_REVERSED', { entryId: id, number: e.number, by: number, reason: b.reason });
+          return { id: r.id, number };
+        }),
+      { finance_entries_reverses_uq: 'REVERSED' },
+    );
+  }
+}
+
+type Row = {
+  [K in keyof typeof COLUMNS]: unknown;
+} & { id: string; number: number | null; date: string; memo: string; status: EntryStatus; source: EntryItem['source']; total: string; createdByName: string; createdAt: Date; postedByName: string | null; postedAt: Date | null; undoneId: string | null; undoneNumber: number | null; undoId: string | null; undoNumber: number | null };
+
+function toItem(r: Row): EntryItem {
+  return {
+    id: r.id,
+    number: r.number,
+    date: r.date,
+    memo: r.memo,
+    status: r.status,
+    source: r.source,
+    total: Number(r.total),
+    createdByName: r.createdByName,
+    createdAt: r.createdAt.toISOString(),
+    postedByName: r.postedByName,
+    postedAt: r.postedAt?.toISOString() ?? null,
+    reverses: r.undoneId ? { id: r.undoneId, number: r.undoneNumber! } : null,
+    reversedBy: r.undoId ? { id: r.undoId, number: r.undoNumber! } : null,
+  };
+}

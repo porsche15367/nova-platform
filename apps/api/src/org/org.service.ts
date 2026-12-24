@@ -585,7 +585,8 @@ const ROLE_RANK: Record<Role, number> = {
   TEAM_LEADER: 1,
   SALESMAN: 1,
   OPERATIONS: 1,
-  FINANCE: 1,
+  // Whoever holds this role changes the company's books, which the GM can only read: only the CEO gives it or manages its login.
+  FINANCE: 3,
 };
 const CEO_RANK = 4;
 
