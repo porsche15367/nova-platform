@@ -12,7 +12,7 @@ export const MONEY_KINDS = ['CASH', 'CHEQUES_IN', 'CHEQUES_OUT'] as const;
 export type MoneyKind = (typeof MONEY_KINDS)[number];
 
 /** Accounts Nova books to by itself. They stay open, with nothing under them. */
-export const ACCOUNT_PURPOSES = ['SUPPLIERS', 'STAFF_CASH', 'DEVELOPERS', 'COMMISSION', 'TAX_WITHHELD'] as const;
+export const ACCOUNT_PURPOSES = ['SUPPLIERS', 'STAFF_CASH', 'DEVELOPERS', 'COMMISSION', 'TAX_WITHHELD', 'TEAM_OWED', 'TEAM_COST'] as const;
 export type AccountPurpose = (typeof ACCOUNT_PURPOSES)[number];
 
 /** NEW lasts only until its entry is posted. */
@@ -22,7 +22,7 @@ export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export const ENTRY_STATUSES = ['DRAFT', 'POSTED'] as const;
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
 
-export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE', 'INVOICE', 'SETTLEMENT', 'COMMISSION', 'RECEIPT'] as const;
+export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE', 'INVOICE', 'SETTLEMENT', 'COMMISSION', 'RECEIPT', 'SHARE'] as const;
 export type EntrySource = (typeof ENTRY_SOURCES)[number];
 
 /** PAYMENT pays someone; REVERSAL undoes an entry that brought money in, so money goes back out. */
@@ -74,6 +74,9 @@ export const FINANCE_EVENT_TYPES = [
   'TERMS_REMOVED',
   'COMMISSION_SET',
   'COMMISSION_LATER',
+  'RATE_SET',
+  'RATE_PROPOSED',
+  'RATE_REJECTED',
 ] as const;
 export type FinanceEventType = (typeof FINANCE_EVENT_TYPES)[number];
 
@@ -152,6 +155,10 @@ export const FINANCE_ERRORS = [
   'COMMISSION_PAID',
   'COMMISSION_OVER',
   'COMMISSION_PARTS',
+  'COMMISSION_SHARED',
+  'SHARE_NOT_SET',
+  'SHARE_STATE',
+  'SHARE_OVER',
 ] as const;
 export type FinanceError = (typeof FINANCE_ERRORS)[number];
 
@@ -909,7 +916,7 @@ export const STARTER_TREE: StarterAccount[] = [
   g('2', 'Liabilities', 'الالتزامات'),
   g('21', 'Owed by the company', 'مستحقات على الشركة'),
   { ...g('2101', 'Owed to suppliers', 'الموردون'), purpose: 'SUPPLIERS' },
-  g('2102', 'Owed to the sales team', 'عمولات مستحقة لفريق المبيعات'),
+  { ...g('2102', 'Owed to the sales team', 'عمولات مستحقة لفريق المبيعات'), purpose: 'TEAM_OWED' },
   g('2103', 'Salaries due', 'رواتب مستحقة'),
   g('2104', 'Client money held', 'أمانات العملاء'),
   g('2105', 'Cheques given', 'أوراق دفع', 'CHEQUES_OUT'),
@@ -932,7 +939,7 @@ export const STARTER_TREE: StarterAccount[] = [
   g('4901', 'Other income', 'إيرادات متنوعة'),
   g('5', 'Expenses', 'المصروفات'),
   g('51', 'Cost of sales', 'تكلفة المبيعات'),
-  g('5101', 'Sales team commission', 'عمولات فريق المبيعات'),
+  { ...g('5101', 'Sales team commission', 'عمولات فريق المبيعات'), purpose: 'TEAM_COST' },
   g('5102', 'Outside brokers', 'وسطاء خارجيون'),
   g('52', 'Marketing', 'التسويق'),
   g('5201', 'Facebook ads', 'إعلانات فيسبوك'),

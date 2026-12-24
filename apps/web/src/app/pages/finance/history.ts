@@ -41,6 +41,7 @@ export class HistoryPage {
     const d = e.data as Record<string, string | number>;
     const ar = this.i.locale === 'ar';
     const vars: Record<string, string | number> = { ...d, name: ar ? d['nameAr'] : d['nameEn'], wasName: ar ? d['wasNameAr'] : d['wasNameEn'] };
+    vars['who'] = d['shareRole'] ? this.i.t(`roles.${d['shareRole']}`) : (d['name'] ?? '');
     for (const k of ['month', 'from']) if (d[k]) vars[k] = this.b.month(String(d[k]));
     for (const k of ['fromDay', 'untilDay']) if (d[k]) vars[k] = this.b.day(String(d[k]));
     return this.i.t(`fin.ev.${e.type}`, vars);

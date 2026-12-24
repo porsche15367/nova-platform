@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { addMonths, type AccountItem, type CollectionDetail, type CommissionRow, type CommissionSummary, type DealCommission, type DeveloperOwed, type EntryItem, type ExpectedCommission, type ExpectedRow, type TermsItem } from '@nova/shared';
+import { addMonths, type AccountItem, type CollectionDetail, type CommissionRow, type CommissionSummary, type DealCommission, type DeveloperOwed, type EntryItem, type TeamRates, type ExpectedCommission, type ExpectedRow, type TermsItem } from '@nova/shared';
 import { resetInfra } from './setup';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
@@ -324,6 +324,74 @@ describe('commissions', () => {
     expect(await ring(`${plus(35)}T12:01:00Z`)).toEqual([['COMMISSION_DUE', id]]);
     await receive([[p1.id, 12_500_00]]);
     expect(await ring(later(40))).toEqual([]);
+  });
+
+  it('are shared by the team at the percentages in force when the deal closed', async () => {
+    const rate = async (who: string, b: object, status = 201) => (await (await as(who)).post('/api/finance/team/rates').send({ startsOn: plus(-30), reason: 'Agreed', ...b }).expect(status)).body;
+    const rates = async (who = 'finance'): Promise<TeamRates> => (await (await as(who)).get('/api/finance/team/rates').expect(200)).body;
+    const team = async (id: string) => Object.fromEntries((await commission(id)).team.map((m) => [m.role, m.percent]));
+    const owed = async () => -Number((await db.execute(sql`select coalesce(sum(debit - credit), 0) as n from finance_month_totals where account_id = ${acc('2102')}`)).rows[0].n);
+    expect((await rates()).roles.every((r) => r.percent === null)).toBe(true);
+
+    // Nothing is made up: with no percentages the commission is booked and the share waits.
+    const x = await earned();
+    expect((await commission(x.id)).team.map((m) => m.role)).toEqual(expect.arrayContaining(['SALESMAN', 'TEAM_LEADER', 'SALES_MANAGER']));
+    expect((await commission(x.id)).parts[0].share).toBeNull();
+    expect((await send(`commissions/parts/${x.p1}/share`, { date: plus(0) }, 409)).code).toBe('SHARE_NOT_SET');
+    const waiting = (await read('commissions/summary')).shares;
+    expect((await read('commissions?view=SHARES&limit=100')).items.map((r: CommissionRow) => r.dealId)).toContain(x.id);
+
+    await rate('finance', { role: 'SALESMAN', percent: 2000 }, 403);
+    await rate('youssef', { role: 'SALESMAN', percent: 2000 }, 403);
+    for (const [role, percent] of [['SALESMAN', 2000], ['TEAM_LEADER', 700], ['SALES_MANAGER', 500], ['DIRECTOR', 0], ['GM', 0]] as const) expect(await rate('ceo', { role, percent })).toEqual({ status: 'APPROVED' });
+    let d: DealCommission = await send(`commissions/parts/${x.p1}/share`, { date: plus(0) });
+    expect(d.parts[0].share).toMatchObject({ total: 4_000_00 });
+    expect(d.parts[0].share!.people.map((p) => p.amount).sort((p, q) => q - p)).toEqual([2_500_00, 875_00, 625_00]);
+    expect((await read('commissions/summary')).shares).toBe(waiting - 1);
+    const was = await owed();
+    expect((await send(`commissions/parts/${x.p1}/share`, { date: plus(0) }, 409)).code).toBe('SHARE_STATE');
+
+    // The GM asks, and nothing changes until the CEO says yes.
+    const person = { userId: U('youssef'), percent: 2500, reason: 'Huge deals' };
+    expect(await rate('gm', person)).toEqual({ status: 'PENDING' });
+    await rate('gm', person);
+    const { pending } = await rates('gm');
+    expect(pending).toMatchObject([{ person: { id: U('youssef') }, percent: 2500, was: null, status: 'PENDING' }]);
+    expect((await team(x.id)).SALESMAN).toBe(2000);
+    await (await as('gm')).post(`/api/finance/team/rates/${pending[0].id}/decide`).send({ approve: true }).expect(403);
+    await (await as('ceo')).post(`/api/finance/team/rates/${pending[0].id}/decide`).send({ approve: true }).expect(201);
+    expect((await (await as('ceo')).post(`/api/finance/team/rates/${pending[0].id}/decide`).send({ approve: false }).expect(409)).body.code).toBe('SHARE_STATE');
+    expect((await rates()).people).toMatchObject([{ id: U('youssef'), percent: 2500 }]);
+
+    // Both are booked together now, and a deal's own percentage comes first. A later start leaves this deal alone.
+    const id = await sold();
+    await app.get(CommissionFiller).sweep();
+    await rate('ceo', { userId: U('youssef'), percent: 9000, startsOn: plus(1) });
+    await (await as('ceo')).post('/api/finance/team/rates').send({ userId: U('mahmoud'), dealId: id, percent: 1000, reason: 'Closed it with them' }).expect(201);
+    expect(await team(id)).toMatchObject({ SALESMAN: 2500, TEAM_LEADER: 1000, SALES_MANAGER: 500 });
+    await pay(id, 50_000_00);
+    const [p1] = (await commission(id)).parts;
+    await earn(p1.id);
+    d = await commission(id);
+    expect(d.parts[0].share!.total).toBe(5_000_00);
+    expect((await owed()) - was).toBe(5_000_00);
+
+    // Undone in order: the share first, then the commission.
+    expect((await send(`entries/${d.parts[0].entryId}/reverse`, { date: plus(0), reason: 'Mistake' }, 409)).code).toBe('COMMISSION_SHARED');
+    await send(`entries/${d.parts[0].share!.entryId}/reverse`, { date: plus(0), reason: 'Mistake' });
+    expect((await commission(id)).parts[0].share).toBeNull();
+    expect(await owed()).toBe(was);
+    await send(`entries/${d.parts[0].entryId}/reverse`, { date: plus(0), reason: 'Mistake' });
+    expect((await states(id))[0][0]).toBe('READY');
+    expect(await pgError(sql`update commission_shares set amount = 1`)).toContain('FIN_SHARE_STATE');
+    expect(await pgError(sql`update commission_rates set percent = 1 where status = 'APPROVED'`)).toContain('FIN_SHARE_STATE');
+    const over = await sold();
+    await app.get(CommissionFiller).sweep();
+    await (await as('ceo')).post('/api/finance/team/rates').send({ userId: U('youssef'), dealId: over, percent: 9900, reason: 'Too much' }).expect(201);
+    await pay(over, 50_000_00);
+    const [o1] = (await commission(over)).parts;
+    await earn(o1.id);
+    expect((await send(`commissions/parts/${o1.id}/share`, { date: plus(0) }, 409)).code).toBe('SHARE_OVER');
   });
 
   it('are seen by the CEO and the GM, and never by sales', async () => {

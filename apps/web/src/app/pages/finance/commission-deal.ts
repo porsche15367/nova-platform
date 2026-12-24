@@ -4,17 +4,19 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { fmtEgp, fmtPercent, parseEgp, splitCommission, type CommissionPart, type CommissionState, type DealCommission } from '@nova/shared';
 import { api, query, QueryRegistry } from '../../core/api';
+import { Session } from '../../core/session';
 import { Flash } from '../../ui/flash';
 import { Icon } from '../../ui/icons';
 import { Empty, Notice } from '../../ui/ui';
 import { Books, today } from './books';
 import { amountRow, CommissionRows, partRow, readParts, type PartRow } from './commission-rows';
+import { RateForm } from './rate-form';
 import { COMMISSION_KEYS, partLine, partWhen } from './commissions';
 
 /** One deal's commission: its parts, what is recorded, and what the developer paid. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, CommissionRows, Empty, Icon, Notice],
+  imports: [RouterLink, CommissionRows, Empty, Icon, Notice, RateForm],
   host: { class: 'contents' },
   template: `
     @if (q.error() && !deal()) {
@@ -71,6 +73,14 @@ import { COMMISSION_KEYS, partLine, partWhen } from './commissions';
                     <span class="chip" [class]="tone[p.state]">{{ i.t('fin.com.state.' + p.state) }}</span>
                   </span>
                 </div>
+                @if (p.share; as s) {
+                  <div class="rounded-lg border border-line px-4 py-2 text-[13px]">
+                    <div class="flex flex-wrap justify-between gap-x-6 gap-y-1"><b class="font-medium">{{ i.t('fin.com.team.shareOf') }}: <bdi dir="ltr" class="tabular">{{ egp(s.total) }}</bdi></b><a class="link" [routerLink]="['/accounting/entries', s.entryId]">{{ i.t('fin.com.openEntry') }}</a></div>
+                    @for (m of s.people; track m.userId) {
+                      <div class="flex justify-between gap-6 text-ink-muted"><span><bdi>{{ m.name }}</bdi> · <bdi dir="ltr">{{ pct(m.percent) }}%</bdi></span><bdi dir="ltr" class="tabular">{{ egp(m.amount) }}</bdi></div>
+                    }
+                  </div>
+                }
                 @if (b.canWrite() && form() !== 'parts' && open()?.id !== p.id) {
                   <div class="flex flex-wrap gap-2 empty:hidden">
                     @if (p.state === 'READY') {
@@ -78,6 +88,9 @@ import { COMMISSION_KEYS, partLine, partWhen } from './commissions';
                     }
                     @if (p.state === 'READY' || p.state === 'WAITING') {
                       <button type="button" class="btn btn-sm btn-ghost" (click)="start(p, 'early')">{{ i.t('fin.com.early') }}</button>
+                    }
+                    @if (canShare(p)) {
+                      <button type="button" class="btn btn-sm btn-secondary" (click)="start(p, 'share')">{{ i.t('fin.com.team.record') }}</button>
                     }
                     @if (p.state === 'EARNED') {
                       <a class="btn btn-sm btn-primary" routerLink="/accounting/commissions/receive" [queryParams]="{ developer: d.developer ?? '', part: p.id }">{{ i.t('fin.com.receive') }}</a>
@@ -106,8 +119,10 @@ import { COMMISSION_KEYS, partLine, partWhen } from './commissions';
                   </form>
                 } @else if (open()?.id === p.id) {
                   <form class="flex flex-col gap-3 rounded-lg bg-sunken p-4" (submit)="$event.preventDefault(); earn(p)">
-                    <b>{{ i.t(form() === 'early' ? 'fin.com.early' : 'fin.com.earnTitle') }}</b>
-                    <p class="m-0 text-[13px] text-ink-muted">{{ i.t(form() === 'early' ? 'fin.com.earlyHint' : 'fin.com.earnHint', { amount: egp(p.amount) }) }}</p>
+                    <b>{{ i.t(form() === 'early' ? 'fin.com.early' : form() === 'share' ? 'fin.com.team.record' : 'fin.com.earnTitle') }}</b>
+                    @if (form() !== 'share') {
+                      <p class="m-0 text-[13px] text-ink-muted">{{ i.t(form() === 'early' ? 'fin.com.earlyHint' : 'fin.com.earnHint', { amount: egp(p.amount) }) }}</p>
+                    }
                     <div class="flex flex-wrap gap-3">
                       <label class="field w-48">{{ i.t(form() === 'early' ? 'fin.com.earlyDate' : 'fin.date') }}<input class="input" type="date" [value]="date()" (input)="date.set(val($event))" /></label>
                       @if (form() === 'early') {
@@ -115,10 +130,38 @@ import { COMMISSION_KEYS, partLine, partWhen } from './commissions';
                       }
                     </div>
                     <div class="flex gap-2">
-                      <button type="submit" class="btn btn-primary" [disabled]="busy()">{{ i.t(form() === 'early' ? 'common.save' : 'fin.com.earn') }}</button>
+                      <button type="submit" class="btn btn-primary" [disabled]="busy()">{{ i.t(form() === 'earn' ? 'fin.com.earn' : 'common.save') }}</button>
                       <button type="button" class="btn btn-ghost" (click)="close()">{{ i.t('common.cancel') }}</button>
                     </div>
                   </form>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+      @if (d.team.length) {
+        <section class="panel overflow-hidden">
+          <h3 class="m-0 px-5 py-3 text-base font-semibold">{{ i.t('fin.com.team.onThis') }}</h3>
+          @if (unset(d)) {
+            <nv-notice tone="warn" class="mx-5 mb-3">{{ i.t('fin.com.team.missing') }} <a class="link" routerLink="/accounting/commissions/team">{{ i.t('fin.com.team.link') }}</a></nv-notice>
+          }
+          <ul class="m-0 list-none p-0">
+            @for (m of d.team; track m.userId) {
+              <li class="flex flex-col gap-3 border-t border-line px-5 py-3">
+                <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+                  <span class="min-w-0 flex-[1_1_200px]"><span class="block font-medium"><bdi>{{ m.name }}</bdi></span><span class="block text-[13px] text-ink-muted">{{ i.t('roles.' + m.role) }}@if (m.from === 'DEAL' || m.from === 'PERSON') { · {{ i.t(m.from === 'DEAL' ? 'fin.com.team.dealOnly' : 'fin.com.team.own') }} }@if (m.usual !== null) { · {{ i.t('fin.com.team.usualIs', { p: pct(m.usual) + '%' }) }} }</span></span>
+                  @if (m.percent === null) {
+                    <span class="text-ink-muted">{{ i.t('fin.com.team.notSet') }}</span>
+                  } @else {
+                    <b class="tabular"><bdi dir="ltr">{{ pct(m.percent) }}%</bdi></b>
+                  }
+                  @if (canAsk && !d.cancelled) {
+                    <button type="button" class="btn btn-sm btn-ghost" (click)="rate.set(m.userId)">{{ i.t('fin.com.team.changeHere') }}</button>
+                  }
+                </div>
+                @if (rate() === m.userId) {
+                  <nv-rate-form [target]="{ userId: m.userId, dealId: d.dealId }" [now]="m.percent" (done)="rated($event)" (cancel)="rate.set('')" />
                 }
               </li>
             }
@@ -192,12 +235,16 @@ export class CommissionDealPage {
   private readonly flash = inject(Flash);
   private readonly registry = inject(QueryRegistry);
   protected readonly egp = fmtEgp;
+  protected readonly pct = fmtPercent;
+  protected readonly canAsk = inject(Session).has('CEO', 'GM');
+  /** Whose percentage on this deal is being changed. */
+  protected readonly rate = signal('');
   protected readonly tone: Record<CommissionState, string> = { WAITING: '', READY: 'bg-clock-soft! text-clock-ink!', EARNED: 'bg-clock-soft! text-clock-ink!', RECEIVED: 'bg-positive-soft! text-positive!', CLOSED: '' };
   private readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id')!)), { requireSync: true });
   protected readonly q = query(() => ['fin-com-deal', this.id()], (k) => api.finance.commissionDeal(String(k[1])));
   protected readonly deal = computed(() => (this.q.data()?.dealId === this.id() ? this.q.data()! : null));
 
-  protected readonly form = signal<'' | 'parts' | 'earn' | 'early' | 'later'>('');
+  protected readonly form = signal<'' | 'parts' | 'earn' | 'early' | 'later' | 'share'>('');
   protected readonly open = signal<CommissionPart | null>(null);
   protected readonly rows = signal<PartRow[]>([]);
   protected readonly date = signal('');
@@ -225,6 +272,12 @@ export class CommissionDealPage {
   protected paidShare = (d: DealCommission) => fmtPercent(d.price ? Math.floor((d.clientPaid * 10_000) / d.price) : 0);
   protected hasEarned = (d: DealCommission) => d.parts.some((p) => p.state === 'EARNED' || p.state === 'RECEIVED');
 
+  protected unset = (d: DealCommission) => d.team.some((m) => m.percent === null);
+  protected canShare = (p: CommissionPart) => (p.state === 'EARNED' || p.state === 'RECEIVED') && !p.opening && !p.share && !this.unset(this.deal()!) && this.deal()!.team.some((m) => m.percent);
+  protected rated(status: string) {
+    this.rate.set('');
+    this.flash.show(this.i.t(status === 'PENDING' ? 'fin.com.team.asked' : 'fin.com.team.saved'));
+  }
   protected fill(d: DealCommission) {
     this.rows.set(d.terms ? splitCommission(d.price, d.terms.rate, d.terms.parts).map(amountRow) : [partRow()]);
   }
@@ -234,9 +287,9 @@ export class CommissionDealPage {
     this.rows.set(rest.length ? rest : [partRow()]);
     this.form.set('parts');
   }
-  protected start(p: CommissionPart, how: 'earn' | 'early' | 'later') {
+  protected start(p: CommissionPart, how: 'earn' | 'early' | 'later' | 'share') {
     this.error.set('');
-    this.date.set(how === 'earn' ? (p.earnedOn ?? today()) : '');
+    this.date.set(how === 'earn' || how === 'share' ? (p.earnedOn ?? today()) : '');
     this.left.set(fmtEgp(p.amount));
     this.time.set('10:00');
     this.reason.set('');
@@ -273,6 +326,7 @@ export class CommissionDealPage {
     const date = this.date();
     if (!date) return this.error.set(this.i.t('fin.com.need.date'));
     if (this.form() === 'earn') return void this.run(() => api.finance.earnCommission(p.id, { date }), 'fin.com.earned');
+    if (this.form() === 'share') return void this.run(() => api.finance.recordShare(p.id, date), 'fin.com.team.recorded');
     const first = `${this.b.books()!.startMonth}-01`;
     if (date >= first) return this.error.set(this.i.t('fin.com.need.beforeStart', { day: this.b.day(first) }));
     const left = /^[0٠]+$/.test(this.left().trim()) ? 0 : parseEgp(this.left());

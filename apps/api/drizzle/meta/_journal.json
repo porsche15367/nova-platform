@@ -232,6 +232,20 @@
       "when": 1798083421605,
       "tag": "0032_commission_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798095574770,
+      "tag": "0033_team_shares",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798095575543,
+      "tag": "0034_team_share_rules",
+      "breakpoints": true
     }
   ]
 }

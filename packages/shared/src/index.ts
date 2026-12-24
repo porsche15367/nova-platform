@@ -11,3 +11,4 @@ export { en as dictEn, ar as dictAr, type Dict } from './dict';
 export * from './format';
 export * from './alert-text';
 export * from './commissions';
+export * from './team-shares';
