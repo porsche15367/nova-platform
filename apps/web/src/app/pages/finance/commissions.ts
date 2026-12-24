@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { fmtEgp, fmtPercent, type CommissionPart, type CommissionView } from '@nova/shared';
 import { api, debounced, pagedQuery, query } from '../../core/api';
 import { Empty, Notice, Stat } from '../../ui/ui';
@@ -111,7 +111,7 @@ export class CommissionsPage {
   /** Kept left to right, so a minus stays in front of its number in Arabic. */
   protected signed = (n: number) => `\u2066${fmtEgp(n)}\u2069`;
   protected readonly views = VIEWS;
-  protected readonly view = signal<(typeof VIEWS)[number]>('READY');
+  protected readonly view = signal<(typeof VIEWS)[number]>(VIEWS.find((v) => v === inject(ActivatedRoute).snapshot.queryParamMap.get('view')) ?? 'READY');
   protected count = (v: string) => (v === 'SHARES' ? this.sum.data()?.shares : v === 'VAT' ? this.sum.data()?.vat : 0);
   protected readonly q = signal('');
   private readonly qd = debounced(this.q);

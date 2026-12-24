@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, input, model } from '@angular/core';
 import { fmtEgp, parseEgp, type AccountItem } from '@nova/shared';
 import { Icon } from '../../ui/icons';
+import { AccountInput, type AccountOption } from './account-input';
 import { Books } from './books';
 
 export interface AccountRow {
@@ -8,11 +9,6 @@ export interface AccountRow {
   account: string;
   amount: string;
   memo: string;
-}
-export interface AccountOption {
-  id: string;
-  code: string;
-  label: string;
 }
 let nextKey = 0;
 export const accountRow = (r: Partial<AccountRow> = {}): AccountRow => ({ account: '', amount: '', memo: '', ...r, key: nextKey++ });
@@ -46,7 +42,7 @@ export function readRows(b: Books, rows: AccountRow[], options: AccountOption[])
 @Component({
   selector: 'nv-account-lines',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [AccountInput, Icon],
   host: { class: 'block' },
   template: `
     <datalist id="fin-cost-accounts">
@@ -59,7 +55,7 @@ export function readRows(b: Books, rows: AccountRow[], options: AccountOption[])
       <p class="m-0 text-[13px] text-ink-muted">{{ hint() }}</p>
       @for (r of rows(); track r.key; let n = $index) {
         <div class="flex flex-wrap items-center gap-2 max-md:rounded-lg max-md:border max-md:border-line max-md:p-3">
-          <input class="input flex-[2_1_220px]" list="fin-cost-accounts" autocomplete="off" [placeholder]="i.t('fin.pickAccount')" [attr.aria-label]="i.t('fin.account') + ' ' + (n + 1)" [value]="r.account" (input)="set(r.key, { account: val($event) })" (blur)="tidy(r.key)" />
+          <nv-account-input class="flex-[2_1_260px]" list="fin-cost-accounts" [options]="options()" [label]="i.t('fin.account') + ' ' + (n + 1)" [value]="r.account" (typed)="set(r.key, { account: $event })" (left)="tidy(r.key)" />
           <input class="input w-36 text-end" dir="ltr" inputmode="decimal" [placeholder]="i.t('fin.amount')" [attr.aria-label]="i.t('fin.amount') + ' ' + (n + 1)" [value]="r.amount" (input)="set(r.key, { amount: val($event) })" (blur)="tidy(r.key)" />
           <input class="input min-w-0 flex-[1_1_120px]" maxlength="300" [placeholder]="i.t('fin.lineMemo')" [attr.aria-label]="i.t('fin.lineMemo') + ' ' + (n + 1)" [value]="r.memo" (input)="set(r.key, { memo: val($event) })" />
           @if (rows().length > 1) {
