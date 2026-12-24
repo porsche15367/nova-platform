@@ -43,6 +43,8 @@ export const appRoutes: Routes = [
           { path: 'suppliers', loadComponent: () => import('./pages/finance/suppliers').then((m) => m.SuppliersPage) },
           { path: 'suppliers/:id', loadComponent: () => import('./pages/finance/supplier').then((m) => m.SupplierPage) },
           { path: 'suppliers/invoices/:id', loadComponent: () => import('./pages/finance/invoice').then((m) => m.InvoicePage) },
+          { path: 'staff-cash', loadComponent: () => import('./pages/finance/staff-cash').then((m) => m.StaffCashPage) },
+          { path: 'staff-cash/:id', loadComponent: () => import('./pages/finance/staff-cash-one').then((m) => m.StaffCashOnePage) },
           { path: 'cheques', loadComponent: () => import('./pages/finance/cheques').then((m) => m.ChequesPage) },
           { path: 'cheques/:id', loadComponent: () => import('./pages/finance/cheque').then((m) => m.ChequePage) },
           { path: 'bank', loadComponent: () => import('./pages/finance/bank').then((m) => m.BankPage) },

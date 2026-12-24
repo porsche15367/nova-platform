@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { addMonths, monthEnd, STARTER_TREE, type AccountType, type BooksItem, type ChequeDirection, type FinanceEventItem, type FinanceEventType, type MonthItem, type Page } from '@nova/shared';
+import { addMonths, monthEnd, STARTER_TREE, type AccountPurpose, type AccountType, type BooksItem, type ChequeDirection, type FinanceEventItem, type FinanceEventType, type MonthItem, type Page } from '@nova/shared';
 import type { CompanyActor } from '../auth/decorators';
 import { keyset, type Key } from '../common/page';
 import { addDays, businessDay } from '../common/time';
@@ -185,12 +185,12 @@ export class BooksService {
     return acc?.id ?? refuse('CHEQUE_ACCOUNT');
   }
 
-  /** The account everything owed to suppliers sits in. */
-  async supplierAccount(db: DbOrTx, companyId: string): Promise<string> {
+  /** The account Nova keeps for suppliers, or for staff cash. */
+  async accountFor(db: DbOrTx, companyId: string, purpose: AccountPurpose): Promise<string> {
     const [acc] = await db
       .select({ id: financeAccounts.id })
       .from(financeAccounts)
-      .where(and(eq(financeAccounts.companyId, companyId), eq(financeAccounts.purpose, 'SUPPLIERS')));
+      .where(and(eq(financeAccounts.companyId, companyId), eq(financeAccounts.purpose, purpose)));
     return acc?.id ?? refuse('NOT_STARTED');
   }
 

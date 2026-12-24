@@ -11,6 +11,7 @@ import { OrgService } from '../org/org.service';
 import { BankService } from './bank.service';
 import { BooksService } from './books.service';
 import { ChequesService } from './cheques.service';
+import { StaffCashService } from './staff-cash.service';
 
 const LISTED = 200;
 const DIFFERENCES = 50;
@@ -23,6 +24,7 @@ export class SummaryService {
     private readonly books: BooksService,
     private readonly bank: BankService,
     private readonly cheques: ChequesService,
+    private readonly staff: StaffCashService,
   ) {}
 
   async get(a: CompanyActor, month: string): Promise<MonthSummary> {
@@ -33,7 +35,7 @@ export class SummaryService {
     const inMonth = (col: ReturnType<typeof sql>) => sql`(${col} at time zone ${env().BUSINESS_TZ})::date between ${first} and ${last}`;
     const iso = (v: unknown) => new Date(v as string).toISOString();
 
-    const [money, standIns, reversals, events, bounced, checks, cheques] = await Promise.all([
+    const [money, standIns, reversals, events, bounced, checks, cheques, staffCash] = await Promise.all([
       this.db.execute(sql`
         with e as (
           select e.id, sum(l.amount) filter (where a.money_kind = 'CASH' and l.amount > 0) as inn, -sum(l.amount) filter (where a.money_kind = 'CASH' and l.amount < 0) as out,
@@ -60,6 +62,7 @@ export class SummaryService {
          where c.company_id = ${c} and c.status = 'BOUNCED' and c.since between ${first} and ${last} order by c.since limit ${LISTED}`),
       this.bank.checks(a, month),
       this.cheques.summary(a),
+      this.staff.summary(a),
     ]);
     const data = (r: Record<string, unknown>) => r['data'] as Record<string, string>;
     return {
@@ -74,6 +77,7 @@ export class SummaryService {
       newAccounts: events.rows.filter((r) => r['type'] === 'ACCOUNT_ADDED').map((r) => ({ code: data(r)['code'], nameEn: data(r)['nameEn'], nameAr: data(r)['nameAr'], byName: r['by_name'] as string, at: iso(r['created_at']) })),
       bounced: bounced.rows.map((r) => ({ id: r['id'] as string, number: r['number'] as string, party: r['party'] as string, direction: r['direction'] as ChequeDirection, amount: Number(r['amount']), date: r['date'] as string })),
       cheques,
+      staffCash,
     };
   }
 }

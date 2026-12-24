@@ -12,7 +12,7 @@ export const MONEY_KINDS = ['CASH', 'CHEQUES_IN', 'CHEQUES_OUT'] as const;
 export type MoneyKind = (typeof MONEY_KINDS)[number];
 
 /** Accounts Nova books to by itself. They stay open, with nothing under them. */
-export const ACCOUNT_PURPOSES = ['SUPPLIERS'] as const;
+export const ACCOUNT_PURPOSES = ['SUPPLIERS', 'STAFF_CASH'] as const;
 export type AccountPurpose = (typeof ACCOUNT_PURPOSES)[number];
 
 /** NEW lasts only until its entry is posted. */
@@ -22,7 +22,7 @@ export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export const ENTRY_STATUSES = ['DRAFT', 'POSTED'] as const;
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
 
-export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE', 'INVOICE'] as const;
+export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE', 'INVOICE', 'SETTLEMENT'] as const;
 export type EntrySource = (typeof ENTRY_SOURCES)[number];
 
 /** PAYMENT pays someone; REVERSAL undoes an entry that brought money in, so money goes back out. */
@@ -134,6 +134,10 @@ export const FINANCE_ERRORS = [
   'INVOICE_OVERPAID',
   'INVOICE_STATE',
   'INVOICE_OPENING',
+  'STAFF_ACCOUNT',
+  'STAFF_CASH_OVER',
+  'STAFF_CASH_SETTLED',
+  'STAFF_CASH_DATE',
 ] as const;
 export type FinanceError = (typeof FINANCE_ERRORS)[number];
 
@@ -214,6 +218,8 @@ export interface EntryItem {
   chequeId: string | null;
   /** The supplier invoice this entry books. Undoing the entry voids it. */
   invoiceId: string | null;
+  /** The staff cash this entry settles, by its payment. */
+  settlesId: string | null;
 }
 
 export interface EntryDetail extends EntryItem {
@@ -361,6 +367,41 @@ export interface SupplierItem {
   overdue: number;
 }
 
+/** Cash someone on the team holds until they bring receipts or give it back. It starts as an approved payment. */
+export interface StaffCashItem {
+  paymentId: string;
+  number: number;
+  name: string;
+  memo: string;
+  givenOn: string;
+  settleBy: string;
+  amount: number;
+  /** Not settled yet. */
+  left: number;
+  late: boolean;
+  remind: { at: string; reason: string } | null;
+}
+
+export interface StaffCashDetail extends StaffCashItem {
+  settlements: Array<{ entry: { id: string; number: number }; date: string; spent: number; returned: number; byName: string; undone: boolean }>;
+}
+
+export interface StaffCashSummary {
+  open: number;
+  left: number;
+  late: number;
+  /** The balance of Staff cash to settle in the tree. */
+  books: number;
+}
+
+export interface StaffSettleInput {
+  date: string;
+  /** What it was spent on, from the receipts. */
+  lines: Array<{ accountId: string; amount: number; memo?: string | null }>;
+  /** Cash given back, and the cash or bank account it went into. */
+  returned?: { amount: number; accountId: string } | null;
+}
+
 /** Unpaid invoices by how late they are, in piasters. */
 export interface InvoiceAges {
   notDue: number;
@@ -488,6 +529,8 @@ export function supplierKey(name: string): string {
 }
 
 export interface PaymentDetail extends PaymentItem {
+  /** Staff cash: when it should be settled. */
+  settleBy: string | null;
   supplier: { id: string; name: string } | null;
   /** The supplier invoices it pays, and how much of each. */
   invoices: Array<{ id: string; number: number; supplierNumber: string; date: string; total: number; amount: number }>;
@@ -511,6 +554,8 @@ export interface PaymentInput {
   dueDate?: string | null;
   /** Pays a supplier: these invoices, and an amount ahead of any invoice. The payee and the lines then come from here. */
   supplier?: { id: string; invoices: Array<{ id: string; amount: number }>; ahead: number } | null;
+  /** Cash handed to someone to spend for the company and settle by a date. The payee is that person. */
+  staff?: { amount: number; settleBy: string } | null;
   lines: Array<{ accountId: string; amount: number; memo?: string | null }>;
 }
 
@@ -632,6 +677,8 @@ export interface MonthSummary {
   bounced: Array<{ id: string; number: string; party: string; direction: ChequeDirection; amount: number; date: string }>;
   /** Cheques waiting now. */
   cheques: ChequeSummary;
+  /** Staff cash not settled now. */
+  staffCash: StaffCashSummary;
 }
 
 export interface ApproverPerson {
@@ -711,7 +758,7 @@ export const STARTER_TREE: StarterAccount[] = [
   g('1203', 'VAT to recover', 'ضريبة القيمة المضافة على المشتريات'),
   g('1204', 'Tax withheld from the company', 'ضريبة خصم وتحصيل لصالح الشركة'),
   g('1205', 'Cheques received', 'شيكات تحت التحصيل', 'CHEQUES_IN'),
-  g('1206', 'Staff cash to settle', 'عهد العاملين'),
+  { ...g('1206', 'Staff cash to settle', 'عهد العاملين'), purpose: 'STAFF_CASH' },
   g('13', 'Paid ahead', 'مدفوعات مقدمة'),
   g('1301', 'Prepaid rent', 'إيجار مدفوع مقدمًا'),
   g('1302', 'Deposits paid', 'تأمينات لدى الغير'),

@@ -98,6 +98,10 @@ import { Books } from './books';
             <bdi class="tabular font-semibold" dir="ltr">{{ egp(s.cheques[d].amount) }}</bdi>
           </a>
         }
+        <a class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-line px-5 py-3 text-ink no-underline hover:bg-sunken/50" routerLink="/accounting/staff-cash">
+          <span>{{ i.t('fin.sum.staff') }} ({{ s.staffCash.open }})@if (s.staffCash.late) { <span class="ms-2 text-[13px] text-urgent">{{ i.t('fin.staff.late') }}: {{ s.staffCash.late }}</span> }</span>
+          <bdi class="tabular font-semibold" dir="ltr">{{ egp(s.staffCash.left) }}</bdi>
+        </a>
         @if (late.data(); as l) {
           <a class="flex justify-between gap-6 border-t border-line px-5 py-3 text-ink no-underline hover:bg-sunken/50" routerLink="/to-collect"><span>{{ i.t('fin.sum.late') }}</span><b class="tabular font-semibold">{{ l.now }}</b></a>
         }
