@@ -11,6 +11,7 @@ import { financeAccounts, financeApprovals, financeBooks, financeCheques, financ
 import { NotificationsService } from '../notifications/notifications.service';
 import { ApproverService } from './approver.service';
 import { BooksService } from './books.service';
+import { RegularsService } from './regulars.service';
 import { EntriesService } from './entries.service';
 import { asRefusal, refuse } from './finance.errors';
 
@@ -31,6 +32,8 @@ const COLUMNS = {
   status: financePayments.status,
   version: financePayments.version,
   settleBy: financePayments.settleBy,
+  regularId: financePayments.regularId,
+  regularDue: financePayments.regularDue,
   payee: financePayments.payee,
   memo: financePayments.memo,
   amount: financePayments.amount,
@@ -60,6 +63,7 @@ export class PaymentsService {
     private readonly entries: EntriesService,
     private readonly approver: ApproverService,
     private readonly notify: NotificationsService,
+    private readonly regulars: RegularsService,
   ) {}
 
   private select<X extends Record<string, SQL<string | null>>>(extra: X) {
@@ -153,6 +157,7 @@ export class PaymentsService {
     return {
       ...toItem(p, decisions[0] ?? null),
       settleBy: p.settleBy,
+      regular: p.regularId ? { id: p.regularId, due: p.regularDue! } : null,
       supplier: supplier ?? null,
       invoices,
       lines,
@@ -253,7 +258,8 @@ export class PaymentsService {
           const number = await this.nextNumber(tx, a);
           const b = await this.fill(tx, a.companyId, input);
           const how = await this.check(tx, a.companyId, b);
-          const [row] = await tx.insert(financePayments).values({ companyId: a.companyId, number, ...this.content(b, how), preparedBy: a.userId }).returning();
+          if (b.regular) await this.regulars.take(tx, a.companyId, b.regular);
+          const [row] = await tx.insert(financePayments).values({ companyId: a.companyId, number, ...this.content(b, how), regularId: b.regular?.id ?? null, regularDue: b.regular?.due ?? null, preparedBy: a.userId }).returning();
           await this.writeLines(tx, a.companyId, row.id, b);
           await this.settle(tx, a.companyId, row.id, b);
           return row;
@@ -303,6 +309,7 @@ export class PaymentsService {
       const p = await this.lock(tx, a, id);
       if (p.status === 'PAID' || p.status === 'CANCELLED') refuse('PAYMENT_STATE');
       await tx.update(financePayments).set({ status: 'CANCELLED' }).where(eq(financePayments.id, id));
+      if (p.regularId) await this.regulars.giveBack(tx, p.regularId, p.regularDue!);
     });
     return { ok: true };
   }
@@ -461,7 +468,7 @@ export class PaymentsService {
   }
 }
 
-const CHEQUE_CLASHES = { finance_cheques_out_uq: 'CHEQUE_TAKEN', finance_payments_cheque_uq: 'CHEQUE_TAKEN', finance_payments_pass_uq: 'CHEQUE_PASSING' } as const;
+const CHEQUE_CLASHES = { finance_cheques_out_uq: 'CHEQUE_TAKEN', finance_payments_cheque_uq: 'CHEQUE_TAKEN', finance_payments_pass_uq: 'CHEQUE_PASSING', finance_payments_regular_uq: 'REGULAR_DONE' } as const;
 
 type Row = Omit<PaymentItem, 'cheque' | 'createdAt' | 'moneyAccount' | 'decision'> & {
   createdAt: Date;

@@ -157,7 +157,7 @@ export class AccountsService {
           await tx.delete(financeAccounts).where(eq(financeAccounts.id, id));
           await this.books.log(tx, a, 'ACCOUNT_DELETED', { code: acc.code, nameEn: acc.nameEn, nameAr: acc.nameAr });
         }),
-      { finance_accounts_parent_fk: 'HAS_CHILDREN', finance_lines_account_fk: 'IN_USE', finance_invoice_lines_account_fk: 'IN_USE', finance_payments_account_fk: 'IN_USE', finance_payment_lines_account_fk: 'IN_USE' },
+      { finance_accounts_parent_fk: 'HAS_CHILDREN', finance_lines_account_fk: 'IN_USE', finance_invoice_lines_account_fk: 'IN_USE', finance_payments_account_fk: 'IN_USE', finance_payment_lines_account_fk: 'IN_USE', finance_regulars_account_fk: 'IN_USE', finance_regular_lines_account_fk: 'IN_USE' },
     );
     return { ok: true };
   }

@@ -197,6 +197,20 @@
       "when": 1798079255030,
       "tag": "0027_staff_cash_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798080197141,
+      "tag": "0028_regular_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798080198004,
+      "tag": "0029_regular_payment_rules",
+      "breakpoints": true
     }
   ]
 }

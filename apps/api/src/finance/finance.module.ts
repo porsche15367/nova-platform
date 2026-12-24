@@ -10,6 +10,8 @@ import { MonthlyAlerts, SummaryService } from './summary.service';
 import { FinanceController } from './finance.controller';
 import { InvoicesService } from './invoices.service';
 import { PaymentsService } from './payments.service';
+import { RegularsController } from './regulars.controller';
+import { RegularReminders, RegularsService } from './regulars.service';
 import { StaffCashController } from './staff-cash.controller';
 import { StaffCashReminders, StaffCashService } from './staff-cash.service';
 import { SuppliersController } from './suppliers.controller';
@@ -17,11 +19,11 @@ import { SuppliersService } from './suppliers.service';
 
 /** The company's books. Depends only on the core, so a company can run it with or without the brokerage module. */
 @Module({
-  controllers: [FinanceController, SuppliersController, StaffCashController],
-  providers: [BooksService, AccountsService, EntriesService, ApproverService, PaymentsService, SuppliersService, InvoicesService, ChequesService, ChequeReminders, StaffCashService, StaffCashReminders, BankService, SummaryService, MonthlyAlerts],
+  controllers: [FinanceController, SuppliersController, StaffCashController, RegularsController],
+  providers: [BooksService, AccountsService, EntriesService, ApproverService, PaymentsService, SuppliersService, InvoicesService, ChequesService, ChequeReminders, StaffCashService, StaffCashReminders, RegularsService, RegularReminders, BankService, SummaryService, MonthlyAlerts],
 })
 export class FinanceModule {}
 
 /** The reminders alone, for the worker process. */
-@Module({ providers: [ChequeReminders, StaffCashReminders, MonthlyAlerts], exports: [ChequeReminders, StaffCashReminders, MonthlyAlerts] })
+@Module({ providers: [ChequeReminders, StaffCashReminders, RegularReminders, MonthlyAlerts], exports: [ChequeReminders, StaffCashReminders, RegularReminders, MonthlyAlerts] })
 export class FinanceCoreModule {}
