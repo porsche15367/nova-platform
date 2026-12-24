@@ -1,3 +1,4 @@
+import type { SupplierHold } from './taxes';
 import type { PaidShare } from './team-shares';
 import { westernDigits } from './format';
 
@@ -13,8 +14,10 @@ export const MONEY_KINDS = ['CASH', 'CHEQUES_IN', 'CHEQUES_OUT'] as const;
 export type MoneyKind = (typeof MONEY_KINDS)[number];
 
 /** Accounts Nova books to by itself. They stay open, with nothing under them. */
-export const ACCOUNT_PURPOSES = ['SUPPLIERS', 'STAFF_CASH', 'DEVELOPERS', 'COMMISSION', 'TAX_WITHHELD', 'TEAM_OWED', 'TEAM_COST', 'VAT_OUT'] as const;
+export const ACCOUNT_PURPOSES = ['SUPPLIERS', 'STAFF_CASH', 'DEVELOPERS', 'COMMISSION', 'TAX_WITHHELD', 'TEAM_OWED', 'TEAM_COST', 'VAT_OUT', 'VAT_IN', 'TAX_HELD'] as const;
 export type AccountPurpose = (typeof ACCOUNT_PURPOSES)[number];
+/** Nova fills the accounts with a purpose by itself, except VAT to recover, which is typed as a line of what was bought. */
+export const takesCosts = (purpose: AccountPurpose | null) => !purpose || purpose === 'VAT_IN';
 
 /** NEW lasts only until its entry is posted. */
 export const INVOICE_STATUSES = ['NEW', 'OPEN', 'VOID'] as const;
@@ -160,6 +163,7 @@ export const FINANCE_ERRORS = [
   'COMMISSION_SHARED',
   'COMMISSION_VAT',
   'VAT_STATE',
+  'TAX_HELD',
   'SHARE_NOT_SET',
   'SHARE_STATE',
   'SHARE_OVER',
@@ -601,6 +605,8 @@ export interface InvoiceItem {
   dueDate: string;
   memo: string;
   amount: number;
+  /** The part of the amount that is VAT. */
+  vat: number;
   paid: number;
   /** In payments that wait for approval, or are approved and not paid yet. */
   pending: number;
@@ -682,6 +688,8 @@ export interface PaymentDetail extends PaymentItem {
   supplier: { id: string; name: string } | null;
   /** The supplier invoices it pays, and how much of each. */
   invoices: Array<{ id: string; number: number; supplierNumber: string; date: string; total: number; amount: number }>;
+  /** Tax held back from the supplier: the invoices are settled in full, and `amount` is what they get. */
+  held: SupplierHold | null;
   /** Someone of the sales team, and the shares of commission it pays them. */
   team: { id: string; name: string; shares: PaidShare[] } | null;
   lines: Array<{ accountId: string; accountCode: string; accountNameEn: string; accountNameAr: string; amount: number; memo: string | null }>;
@@ -703,7 +711,7 @@ export interface PaymentInput {
   alreadyPaid: boolean;
   dueDate?: string | null;
   /** Pays a supplier: these invoices, and an amount ahead of any invoice. The payee and the lines then come from here. */
-  supplier?: { id: string; invoices: Array<{ id: string; amount: number }>; ahead: number } | null;
+  supplier?: { id: string; invoices: Array<{ id: string; amount: number }>; ahead: number; held?: SupplierHold | null } | null;
   /** One turn of a regular payment: its date moves on once this is prepared. */
   regular?: { id: string; due: string } | null;
   /** Cash handed to someone to spend for the company and settle by a date. The payee is that person. */
@@ -916,7 +924,7 @@ export const STARTER_TREE: StarterAccount[] = [
   g('12', 'Owed to the company', 'مستحقات للشركة'),
   { ...g('1201', 'Owed by developers', 'المطورون - عمولات مستحقة'), purpose: 'DEVELOPERS' },
   g('1202', 'Staff advances', 'سلف العاملين'),
-  g('1203', 'VAT to recover', 'ضريبة القيمة المضافة على المشتريات'),
+  { ...g('1203', 'VAT to recover', 'ضريبة القيمة المضافة على المشتريات'), purpose: 'VAT_IN' },
   { ...g('1204', 'Tax withheld from the company', 'ضريبة خصم وتحصيل لصالح الشركة'), purpose: 'TAX_WITHHELD' },
   g('1205', 'Cheques received', 'شيكات تحت التحصيل', 'CHEQUES_IN'),
   { ...g('1206', 'Staff cash to settle', 'عهد العاملين'), purpose: 'STAFF_CASH' },
@@ -936,7 +944,7 @@ export const STARTER_TREE: StarterAccount[] = [
   g('2105', 'Cheques given', 'أوراق دفع', 'CHEQUES_OUT'),
   g('22', 'Taxes and insurance', 'الضرائب والتأمينات'),
   { ...g('2201', 'VAT to pay', 'ضريبة القيمة المضافة على المبيعات'), purpose: 'VAT_OUT' },
-  g('2202', 'Withholding to pay', 'ضريبة خصم وإضافة مستحقة'),
+  { ...g('2202', 'Withholding to pay', 'ضريبة خصم وإضافة مستحقة'), purpose: 'TAX_HELD' },
   g('2203', 'Salary tax', 'ضريبة كسب العمل'),
   g('2204', 'Social insurance', 'التأمينات الاجتماعية'),
   g('2205', 'Income tax', 'ضريبة الدخل'),

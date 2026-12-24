@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { fmtEgp, fmtPercent, parseEgp, type PaymentDetail, type PaymentInput } from '@nova/shared';
+import { fmtEgp, fmtPercent, parseEgp, SUPPLIER_TAX_KINDS, taxOn, type PaymentDetail, type PaymentInput, type SupplierHold } from '@nova/shared';
 import { api, query, QueryRegistry } from '../../core/api';
 import { Confirm } from '../../ui/confirm';
 import { Flash } from '../../ui/flash';
@@ -72,11 +72,24 @@ import { PayTeam, shareLine } from './pay-team';
         } @else if (team(); as t) {
           <nv-pay-team [person]="t" [payment]="payment()" [(covers)]="shares" />
         } @else if (supplier(); as sup) {
-          <nv-pay-invoices [supplierId]="sup.id" [payment]="payment()" [first]="firstInvoice()" [(covers)]="covers" />
+          <nv-pay-invoices [supplierId]="sup.id" [payment]="payment()" [first]="firstInvoice()" [(covers)]="covers" (beforeVat)="beforeVat.set($event)" />
+          @if (holdOptions().length > 1) {
+            <div class="flex flex-wrap items-start gap-3">
+              <label class="field w-56">{{ i.t('fin.sup.hold.title') }}<nv-select [options]="holdOptions()" [value]="holdKind()" (valueChange)="setHold($event)" /></label>
+              @if (holdKind()) {
+                <label class="field w-56">{{ i.t('fin.sup.hold.amount') }}<input class="input" dir="ltr" inputmode="decimal" [value]="holdText()" (input)="holdTyped.set(val($event))" />
+                  <span class="text-[13px] font-normal text-ink-muted">{{ i.t('fin.sup.hold.hint') }}</span></label>
+              }
+            </div>
+          }
         } @else {
           <nv-account-lines [options]="options()" [legend]="i.t('fin.split')" [hint]="i.t('fin.splitHint')" [(rows)]="rows" />
         }
-        <div class="rounded-lg bg-sunken px-4 py-3">{{ i.t('fin.total') }}: <b class="tabular"><bdi dir="ltr">{{ egp(total()) }}</bdi></b> {{ i.t('common.egp') }}</div>
+        <div class="rounded-lg bg-sunken px-4 py-3">{{ i.t('fin.total') }}: <b class="tabular"><bdi dir="ltr">{{ egp(total()) }}</bdi></b> {{ i.t('common.egp') }}
+          @if (held(); as tax) {
+            <span class="block text-[13px]">{{ i.t('fin.sup.hold.gets', { net: egp(total()), gross: egp(total() + tax), tax: egp(tax) }) }}</span>
+          }
+        </div>
         @if (error()) {
           <nv-notice tone="error">{{ error() }}</nv-notice>
         }
@@ -183,6 +196,11 @@ import { PayTeam, shareLine } from './pay-team';
             @if (ahead(p); as n) {
               <li class="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-5 py-3">
                 <span class="flex-[1_1_220px]">{{ i.t('fin.sup.payAhead') }}</span><b class="tabular"><bdi dir="ltr">{{ egp(n) }}</bdi></b>
+              </li>
+            }
+            @if (p.held; as h) {
+              <li class="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-5 py-3">
+                <span class="flex-[1_1_220px]">{{ i.t('fin.sup.hold.line', { kind: i.t('fin.sup.hold.kind.' + h.kind) }) }}</span><b class="tabular"><bdi dir="ltr">{{ egp(-h.amount) }}</bdi></b>
               </li>
             }
           </ul>
@@ -309,7 +327,31 @@ export class PaymentPage {
   protected readonly firstInvoice = signal<string | null>(null);
   protected readonly covers = signal<Covers>({ invoices: {}, ahead: '' });
   private readonly picker = viewChild(PayInvoices);
-  protected readonly ahead = (p: PaymentDetail) => p.amount - p.invoices.reduce((n, v) => n + v.amount, 0);
+  protected readonly ahead = (p: PaymentDetail) => p.amount + (p.held?.amount ?? 0) - p.invoices.reduce((n, v) => n + v.amount, 0);
+  /** Tax to hold back from the supplier. The amount follows the rate until the accountant types another. */
+  protected readonly holdKind = signal<SupplierHold['kind'] | ''>('');
+  protected readonly beforeVat = signal(0);
+  protected readonly holdTyped = signal<string | null>(null);
+  private readonly taxes = query(() => (this.supplier() ? ['fin-taxes'] : null), () => api.finance.taxes());
+  /** Only what has a rate, so there is nothing to choose until the accountant enters one. */
+  protected readonly holdOptions = computed<SelectOption[]>(() => {
+    const now = this.taxes.data()?.now;
+    const kept = this.payment()?.held?.kind;
+    const kinds = SUPPLIER_TAX_KINDS.filter((k) => now?.[k]?.percent || k === kept);
+    const name = (k: SupplierHold['kind']) => this.i.t(`fin.sup.hold.kind.${k}`);
+    return [{ value: '', label: this.i.t('fin.sup.hold.none') }, ...kinds.map((k) => ({ value: k, label: now?.[k]?.percent ? this.i.t('fin.sup.hold.option', { kind: name(k), p: fmtPercent(now[k].percent) }) : name(k) }))];
+  });
+  protected readonly holdText = computed(() => {
+    const kind = this.holdKind();
+    if (!kind) return '';
+    const n = taxOn(this.beforeVat(), this.taxes.data()?.now[kind]?.percent ?? 0);
+    return this.holdTyped() ?? (n ? fmtEgp(n) : '');
+  });
+  protected readonly held = computed(() => (this.supplier() ? (parseEgp(this.holdText()) ?? 0) : 0));
+  protected setHold(kind: string) {
+    this.holdKind.set(kind as SupplierHold['kind'] | '');
+    this.holdTyped.set(null);
+  }
   /** Paying someone of the sales team: the amounts come from their shares of commission. */
   protected readonly team = signal<{ id: string; name: string } | null>(null);
   protected readonly shares = signal<Record<string, string>>({});
@@ -326,7 +368,7 @@ export class PaymentPage {
   private readonly open = computed(() => (this.accounts.data() ?? []).filter((a) => a.isLeaf && a.active));
   protected readonly moneyAccounts = computed<SelectOption[]>(() => this.open().filter((a) => a.moneyKind === 'CASH').map((a) => ({ value: a.id, label: `${a.code} ${this.b.name(a)}` })));
   protected readonly options = computed(() => costOptions(this.b, (this.accounts.data() ?? []).filter((a) => a.purpose !== 'STAFF_CASH')));
-  protected readonly total = computed(() => (this.staff() ? (parseEgp(this.staffAmount()) ?? 0) : this.team() ? Object.values(this.shares()).reduce((n, t) => n + (parseEgp(t) ?? 0), 0) : this.supplier() ? coversTotal(this.covers()) : rowsTotal(this.rows())));
+  protected readonly total = computed(() => (this.staff() ? (parseEgp(this.staffAmount()) ?? 0) : this.team() ? Object.values(this.shares()).reduce((n, t) => n + (parseEgp(t) ?? 0), 0) : this.supplier() ? coversTotal(this.covers()) - this.held() : rowsTotal(this.rows())));
 
   constructor() {
     // Moving between payments, or to a new one, starts clean.
@@ -356,6 +398,7 @@ export class PaymentPage {
         if (isNew && from.get('payee')) this.payee.set(from.get('payee')!);
         this.supplier.set(null);
         this.covers.set({ invoices: {}, ahead: '' });
+        this.setHold('');
         this.firstInvoice.set(isNew ? from.get('invoice') : null);
         this.team.set(null);
         this.shares.set({});
@@ -436,6 +479,8 @@ export class PaymentPage {
     this.shares.set(Object.fromEntries((p.team?.shares ?? []).map((s) => [s.id, fmtEgp(s.paying)])));
     this.supplier.set(p.supplier);
     this.covers.set({ invoices: Object.fromEntries(p.invoices.map((v) => [v.id, fmtEgp(v.amount)])), ahead: p.supplier && this.ahead(p) ? fmtEgp(this.ahead(p)) : '' });
+    this.setHold(p.held?.kind ?? '');
+    if (p.held) this.holdTyped.set(fmtEgp(p.held.amount));
     this.rows.set(p.supplier ? [accountRow()] : toRows(this.b, p.lines));
     this.editing.set(true);
   }
@@ -461,6 +506,12 @@ export class PaymentPage {
     if (typeof team === 'string') return this.stop(team);
     const supplier = this.supplier() ? this.picker()!.read() : null;
     if (typeof supplier === 'string') return this.stop(supplier);
+    const kind = this.holdKind();
+    if (supplier && kind) {
+      const tax = this.held();
+      if (!tax || this.total() <= 0) return this.stop(this.i.t('fin.sup.hold.bad'));
+      supplier.held = { kind, amount: tax };
+    }
     const lines = supplier || staff || team ? [] : readRows(this.b, this.rows(), this.options());
     if (typeof lines === 'string') return this.stop(lines);
     return {

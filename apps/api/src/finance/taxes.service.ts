@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, sql } from 'drizzle-orm';
-import { fmtPercent, taxOn, type TaxKind, type TaxRateInput, type TaxRates } from '@nova/shared';
+import { fmtPercent, TAX_KINDS, taxOn, type TaxKind, type TaxRateInput, type TaxRates } from '@nova/shared';
 import type { CompanyActor } from '../auth/decorators';
 import { businessDay } from '../common/time';
 import { DB } from '../common/tokens';
@@ -21,7 +21,7 @@ export class TaxesService {
   ) {}
 
   async rates(a: CompanyActor): Promise<TaxRates> {
-    const [history, vat, holds] = await Promise.all([
+    const [history, now] = await Promise.all([
       this.db
         .select({ id: taxRates.id, kind: taxRates.kind, percent: taxRates.percent, startsOn: taxRates.startsOn, reason: taxRates.reason, setByName: users.name, setAt: taxRates.createdAt })
         .from(taxRates)
@@ -29,10 +29,9 @@ export class TaxesService {
         .where(eq(taxRates.companyId, a.companyId))
         .orderBy(desc(taxRates.createdAt), desc(taxRates.id))
         .limit(HISTORY),
-      this.inForce(a.companyId, 'VAT'),
-      this.inForce(a.companyId, 'DEVELOPER_HOLDS'),
+      Promise.all(TAX_KINDS.map(async (k) => [k, await this.inForce(a.companyId, k)] as const)),
     ]);
-    return { now: { VAT: vat, DEVELOPER_HOLDS: holds }, history: history.map((r) => ({ ...r, setAt: r.setAt.toISOString() })) };
+    return { now: Object.fromEntries(now) as TaxRates['now'], history: history.map((r) => ({ ...r, setAt: r.setAt.toISOString() })) };
   }
 
   private async inForce(companyId: string, kind: TaxKind) {

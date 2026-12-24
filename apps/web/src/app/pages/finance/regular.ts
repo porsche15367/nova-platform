@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { fmtEgp, REGULAR_EVERY, type RegularEvery } from '@nova/shared';
+import { fmtEgp, REGULAR_EVERY, takesCosts, type RegularEvery } from '@nova/shared';
 import { api, query, QueryRegistry } from '../../core/api';
 import { Flash } from '../../ui/flash';
 import { Icon } from '../../ui/icons';
@@ -57,7 +57,7 @@ export class RegularPage {
   protected readonly isNew = computed(() => this.id() === 'new');
   protected readonly accounts = query(() => ['fin-accounts'], () => api.finance.accounts());
   protected readonly q = query(() => (this.isNew() ? null : ['fin-regular', this.id()]), (k) => api.finance.regular(String(k[1])));
-  protected readonly options = computed(() => costOptions(this.b, (this.accounts.data() ?? []).filter((a) => !a.purpose)));
+  protected readonly options = computed(() => costOptions(this.b, (this.accounts.data() ?? []).filter((a) => takesCosts(a.purpose))));
   protected readonly money = computed<SelectOption[]>(() => (this.accounts.data() ?? []).filter((a) => a.isLeaf && a.active && a.moneyKind === 'CASH').map((a) => ({ value: a.id, label: `${a.code} ${this.b.name(a)}` })));
   protected readonly everies: SelectOption[] = REGULAR_EVERY.map((n) => ({ value: String(n), label: this.i.t(`fin.reg.everyN.${n}`) }));
 

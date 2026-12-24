@@ -274,6 +274,20 @@
       "when": 1798097869801,
       "tag": "0038_tax_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798098505559,
+      "tag": "0039_supplier_tax",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798098506497,
+      "tag": "0040_supplier_tax_rules",
+      "breakpoints": true
     }
   ]
 }

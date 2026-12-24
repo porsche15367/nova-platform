@@ -1,7 +1,7 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { invoiceKey, invoiceLike, type InvoiceDetail, type InvoiceFilter, type InvoiceInput, type InvoiceItem, type Page } from '@nova/shared';
+import { invoiceKey, invoiceLike, takesCosts, type InvoiceDetail, type InvoiceFilter, type InvoiceInput, type InvoiceItem, type Page } from '@nova/shared';
 import type { CompanyActor } from '../auth/decorators';
 import { keyset, type Key } from '../common/page';
 import { addDays, businessDay } from '../common/time';
@@ -26,6 +26,7 @@ const settled = (paid: boolean) =>
   sql<number>`(select coalesce(sum(s.amount), 0) from finance_settlements s join finance_payments p on p.id = s.payment_id
     where s.invoice_id = ${financeInvoices.id} and ${paid ? sql`p.status = 'PAID'` : sql`p.status in ('PENDING', 'APPROVED')`} and finance_payment_live(p.id))`.mapWith(Number);
 const PAID = settled(true);
+const VAT = sql<number>`(select coalesce(sum(l.amount), 0) from finance_invoice_lines l join finance_accounts x on x.id = l.account_id where l.invoice_id = ${financeInvoices.id} and x.purpose = 'VAT_IN')`.mapWith(Number);
 
 /** Invoices from suppliers. Saving one books it; a mistake is voided, which undoes its entry and frees its number. */
 @Injectable()
@@ -39,7 +40,7 @@ export class InvoicesService {
 
   private select<X extends Parameters<typeof this.db.select>[0]>(extra: X) {
     return this.db
-      .select({ invoice: financeInvoices, supplierName: financeSuppliers.name, paid: PAID, pending: settled(false), ...extra })
+      .select({ invoice: financeInvoices, supplierName: financeSuppliers.name, vat: VAT, paid: PAID, pending: settled(false), ...extra })
       .from(financeInvoices)
       .innerJoin(financeSuppliers, eq(financeSuppliers.id, financeInvoices.supplierId));
   }
@@ -151,7 +152,7 @@ export class InvoicesService {
             const ids = [...new Set(b.lines.map((l) => l.accountId))];
             const accounts = await tx.select().from(financeAccounts).where(and(eq(financeAccounts.companyId, a.companyId), inArray(financeAccounts.id, ids)));
             if (accounts.length !== ids.length || accounts.some((x) => !x.isLeaf)) refuse('NOT_LEAF');
-            if (accounts.some((x) => x.moneyKind || x.purpose)) refuse('INVOICE_LINES');
+            if (accounts.some((x) => x.moneyKind || !takesCosts(x.purpose))) refuse('INVOICE_LINES');
           }
           await tx.update(financeBooks).set({ nextInvoiceNumber: books.nextInvoiceNumber + 1 }).where(eq(financeBooks.companyId, a.companyId));
           const [i] = await tx
@@ -259,7 +260,7 @@ export class InvoicesService {
   }
 }
 
-function toItem(r: { invoice: typeof financeInvoices.$inferSelect; supplierName: string; paid: number; pending: number }): InvoiceItem {
+function toItem(r: { invoice: typeof financeInvoices.$inferSelect; supplierName: string; vat: number; paid: number; pending: number }): InvoiceItem {
   const i = r.invoice;
   const open = i.status === 'OPEN';
   return {
@@ -272,6 +273,7 @@ function toItem(r: { invoice: typeof financeInvoices.$inferSelect; supplierName:
     dueDate: i.dueDate,
     memo: i.memo,
     amount: i.amount,
+    vat: r.vat,
     paid: r.paid,
     pending: r.pending,
     left: open ? i.amount - r.paid - r.pending : 0,

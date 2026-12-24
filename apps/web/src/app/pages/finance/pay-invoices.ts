@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, model, effect, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, model, effect, output, untracked } from '@angular/core';
 import { fmtEgp, parseEgp, type PaymentDetail, type PaymentInput } from '@nova/shared';
 import { api, query } from '../../core/api';
 import { Notice } from '../../ui/ui';
@@ -59,6 +59,8 @@ export class PayInvoices {
   /** An invoice to start with, in full. */
   readonly first = input<string | null>(null);
   readonly covers = model.required<Covers>();
+  /** What is being paid without its VAT, in proportion when an invoice is paid in part. */
+  readonly beforeVat = output<number>();
   protected val = (e: Event) => (e.target as HTMLInputElement).value;
 
   protected readonly unpaid = query(() => ['fin-invoices', 'unpaid', this.supplierId()], () => api.finance.invoices({ supplierId: this.supplierId(), filter: 'UNPAID', limit: 100 }));
@@ -67,12 +69,16 @@ export class PayInvoices {
     const live = p?.status === 'PENDING' || p?.status === 'APPROVED';
     const own = new Map((live ? p!.invoices : []).map((x) => [x.id, x.amount]));
     return (this.unpaid.data()?.items ?? [])
-      .map((v) => ({ id: v.id, number: v.supplierNumber, dueDate: v.dueDate, overdue: v.overdue, max: v.left + (own.get(v.id) ?? 0) }))
+      .map((v) => ({ id: v.id, number: v.supplierNumber, dueDate: v.dueDate, overdue: v.overdue, max: v.left + (own.get(v.id) ?? 0), net: v.amount ? (v.amount - v.vat) / v.amount : 1 }))
       .filter((r) => r.max > 0);
   });
 
   private started = false;
   constructor() {
+    effect(() => {
+      const c = this.covers();
+      this.beforeVat.emit(this.rows().reduce((n, r) => n + Math.round((parseEgp(c.invoices[r.id] ?? '') ?? 0) * r.net), parseEgp(c.ahead) ?? 0));
+    });
     effect(() => {
       const row = this.rows().find((r) => r.id === this.first());
       if (this.started || !row) return;

@@ -247,6 +247,44 @@ describe('paying suppliers', () => {
     await agree();
   });
 
+  it('can hold back tax, which settles the invoice in full and is owed to the Tax Authority', async () => {
+    const balance = async (code: string) => (await read('accounts')).find((x: AccountItem) => x.code === code)!.balance as number;
+    expect((await read('taxes')).now).toMatchObject({ HOLD_SUPPLIES: null, HOLD_SERVICES: null, HOLD_COMMISSIONS: null });
+    const v = (await bill({ supplierNumber: 'H1', date: plus(-7) })).id;
+    expect((await invoice(v)).vat).toBe(140_00);
+    const hold = (amount: number, kind = 'HOLD_SERVICES') => ({ supplier: { id: print, ahead: 0, invoices: [{ id: v, amount: 1_140_00 }], held: { kind, amount } } });
+    expect((await pay(print, [], hold(1_140_00), 409)).code).toBe('TAX_HELD');
+    await pay(print, [], hold(0), 400);
+    await pay(print, [], hold(30_00, 'VAT'), 400);
+    const [owed, bank, tax] = [(await supplier(print)).owed, await balance('1102'), await balance('2202')];
+    const p = (await pay(print, [], hold(30_00))).id;
+    expect(await payment(p)).toMatchObject({ amount: 1_110_00, held: { kind: 'HOLD_SERVICES', amount: 30_00 } });
+    // Only as tax held back, once, and part of what was approved.
+    expect(await pgError(sql`insert into finance_payment_lines (company_id, payment_id, account_id, amount, position) select company_id, id, ${id('2202')}, -1, 9 from finance_payments where id = ${p}`)).toBe('FIN_TAX_HELD');
+    await decide(p);
+    expect(await pgError(sql`update finance_payments set held_kind = 'HOLD_SUPPLIES' where id = ${p}`)).toBe('FIN_PAYMENT_STATE');
+    const e = await paid(p);
+    expect((await invoice(v)).left).toBe(0);
+    expect((await supplier(print)).owed).toBe(owed - 1_140_00);
+    expect(Math.abs((await balance('1102')) - bank)).toBe(1_110_00);
+    expect(Math.abs((await balance('2202')) - tax)).toBe(30_00);
+    await agree();
+    await send(`entries/${e.entryId}/reverse`, { date: today, reason: 'Money came back' });
+    expect((await invoice(v)).left).toBe(1_140_00);
+    expect(await balance('2202')).toBe(tax);
+    // A cheque is written for what they get, and a bounce gives back the tax too.
+    const c = (await pay(print, [], { ...hold(30_00), chequeNumber: '77', dueDate: today })).id;
+    await decide(c);
+    await paid(c);
+    const cheque = (await read('cheques?direction=OUT')).items.find((x: { number: string }) => x.number === '77');
+    expect(cheque.amount).toBe(1_110_00);
+    expect(Math.abs((await balance('2202')) - tax)).toBe(30_00);
+    await send(`cheques/${cheque.id}/bounce`, { date: today, reason: 'No funds' });
+    expect((await invoice(v)).left).toBe(1_140_00);
+    expect(await balance('2202')).toBe(tax);
+    await agree();
+  });
+
   it('shows in the supplier’s statement, which ends at what is owed', async () => {
     const s: SupplierStatement = await read(`suppliers/${print}/statement?from=${startMonth}&to=${today.slice(0, 7)}`);
     expect(s.opening).toBe(0);
