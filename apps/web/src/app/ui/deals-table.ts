@@ -32,7 +32,6 @@ import { Empty, Notice, OutcomeBadge } from './ui';
               }
               <th>{{ i.t('leads.unit') }}</th>
               <th>{{ i.t('leads.dealValue') }}</th>
-              <th>{{ i.t('plans.pick') }}</th>
               <th>{{ i.t('deals.pages') }}</th>
               <th>{{ i.t('nav.deals') }}</th>
               <th>{{ i.t('common.added') }}</th>
@@ -62,7 +61,6 @@ import { Empty, Notice, OutcomeBadge } from './ui';
                   }
                 </td>
                 <td class="tabular">{{ num(d.value) }}</td>
-                <td><a class="chip whitespace-nowrap no-underline hover:underline" [class]="planTone[d.planStatus]" [routerLink]="['/payment-plans', d.id]">{{ i.t('plans.status.' + d.planStatus) }}</a></td>
                 <td>
                   <div class="flex gap-1">
                     @for (p of d.contractPages; track p.id) {
@@ -76,6 +74,7 @@ import { Empty, Notice, OutcomeBadge } from './ui';
                       </button>
                     }
                   </div>
+                  <a class="chip mt-1.5 whitespace-nowrap no-underline hover:underline" [class]="planTone[d.planStatus]" [routerLink]="['/payment-plans', d.id]">{{ i.t('plans.pick') }}: {{ i.t('plans.status.' + d.planStatus) }}</a>
                 </td>
                 <td>
                   @if (canSetStatus()) {

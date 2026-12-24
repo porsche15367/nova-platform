@@ -21,7 +21,7 @@ const rowOf = (s: PlanStep): Row => ({ key: nextKey++, percent: fmtPercent(s.per
   imports: [Icon, Select],
   host: { class: 'flex flex-col gap-3' },
   template: `
-    <fieldset class="m-0 flex flex-wrap items-end gap-2 rounded-lg border-0 bg-sunken p-3">
+    <fieldset class="m-0 flex min-w-0 flex-wrap items-end gap-2 rounded-lg border-0 bg-sunken p-3">
       <legend class="sr-only">{{ i.t('plans.quick') }}</legend>
       <div class="w-full text-[13px] font-medium" aria-hidden="true">{{ i.t('plans.quick') }}</div>
       <label class="field w-28">{{ i.t('plans.down') }}<input class="input" dir="ltr" inputmode="decimal" [value]="down()" (input)="down.set(val($event))" /></label>
@@ -29,21 +29,21 @@ const rowOf = (s: PlanStep): Row => ({ key: nextKey++, percent: fmtPercent(s.per
       <div class="field w-32"><span>{{ i.t('plans.every') }}</span><nv-select [ariaLabel]="i.t('plans.every')" [options]="everyOptions" [value]="every()" (valueChange)="every.set($event)" /></div>
       <button type="button" class="btn btn-secondary" [disabled]="!filler()" (click)="fill()">{{ i.t('plans.fill') }}</button>
     </fieldset>
-    <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
+    <fieldset class="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
       <legend class="p-0 pb-1 text-[13px] font-medium">{{ i.t('plans.payments') }}</legend>
       <div class="flex max-h-80 flex-col gap-2 overflow-y-auto p-0.5">
         @for (r of rows(); track r.key; let n = $index) {
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 max-sm:flex-wrap">
             <span class="tabular w-7 shrink-0 text-end text-[13px] text-ink-muted">{{ n + 1 }}</span>
             <span class="relative w-20 shrink-0">
               <input class="input w-full pe-6 text-end" dir="ltr" inputmode="decimal" [attr.aria-label]="i.t('plans.percent') + ' ' + (n + 1)" [value]="r.percent" (input)="set(r.key, { percent: val($event) })" />
               <span class="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-ink-muted" aria-hidden="true">%</span>
             </span>
-            <nv-select class="min-w-0 flex-1" [ariaLabel]="i.t('plans.when') + ' ' + (n + 1)" [options]="byOptions" [value]="r.by" (valueChange)="setBy(r.key, $event)" />
+            <nv-select class="min-w-0 flex-1 max-sm:basis-28" [ariaLabel]="i.t('plans.when') + ' ' + (n + 1)" [options]="byOptions" [value]="r.by" (valueChange)="setBy(r.key, $event)" />
             @if (r.by === 'months') {
-              <input class="input w-36 shrink-0 max-sm:w-24" dir="ltr" inputmode="numeric" [attr.aria-label]="i.t('plans.months') + ' ' + (n + 1)" [value]="r.months" (input)="set(r.key, { months: val($event) })" />
+              <input class="input w-36 shrink-0 max-sm:order-last" dir="ltr" inputmode="numeric" [attr.aria-label]="i.t('plans.months') + ' ' + (n + 1)" [value]="r.months" (input)="set(r.key, { months: val($event) })" />
             } @else {
-              <input class="input w-36 shrink-0" type="date" [attr.aria-label]="i.t('plans.date') + ' ' + (n + 1)" [value]="r.date" (input)="set(r.key, { date: val($event) })" />
+              <input class="input w-36 shrink-0 max-sm:order-last" type="date" [attr.aria-label]="i.t('plans.date') + ' ' + (n + 1)" [value]="r.date" (input)="set(r.key, { date: val($event) })" />
             }
             <button type="button" class="grid h-10 w-9 shrink-0 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ink-muted hover:bg-sunken" [attr.aria-label]="i.t('plans.removePayment', { n: n + 1 })" (click)="drop(r.key)"><nv-icon name="x" /></button>
           </div>
