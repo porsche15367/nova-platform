@@ -1,3 +1,4 @@
+import type { PaidShare } from './team-shares';
 import { westernDigits } from './format';
 
 /** The five roots of the tree. An account keeps its root's type for life. */
@@ -159,6 +160,10 @@ export const FINANCE_ERRORS = [
   'SHARE_NOT_SET',
   'SHARE_STATE',
   'SHARE_OVER',
+  'SHARE_PAID',
+  'PAYOUT_OVER',
+  'TEAM_ACCOUNT',
+  'OWN_PAYOUT',
 ] as const;
 export type FinanceError = (typeof FINANCE_ERRORS)[number];
 
@@ -419,6 +424,8 @@ export interface PaymentItem {
   cheque: PaymentCheque | null;
   /** The last decision, if any. It may be about an earlier version. */
   decision: PaymentDecision | null;
+  /** Pays someone's share of commission at a percentage that isn't the usual one of their role. */
+  unusual: boolean;
 }
 
 export interface PaymentCheque {
@@ -672,6 +679,8 @@ export interface PaymentDetail extends PaymentItem {
   supplier: { id: string; name: string } | null;
   /** The supplier invoices it pays, and how much of each. */
   invoices: Array<{ id: string; number: number; supplierNumber: string; date: string; total: number; amount: number }>;
+  /** Someone of the sales team, and the shares of commission it pays them. */
+  team: { id: string; name: string; shares: PaidShare[] } | null;
   lines: Array<{ accountId: string; accountCode: string; accountNameEn: string; accountNameAr: string; amount: number; memo: string | null }>;
   decisions: PaymentDecision[];
   entry: { id: string; number: number } | null;
@@ -696,6 +705,8 @@ export interface PaymentInput {
   regular?: { id: string; due: string } | null;
   /** Cash handed to someone to spend for the company and settle by a date. The payee is that person. */
   staff?: { amount: number; settleBy: string } | null;
+  /** Pays someone of the sales team these shares of commission. The payee and the lines then come from here. */
+  team?: { id: string; shares: Array<{ id: string; amount: number }> } | null;
   lines: Array<{ accountId: string; amount: number; memo?: string | null }>;
 }
 

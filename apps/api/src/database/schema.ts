@@ -894,6 +894,8 @@ export const financePayments = pgTable(
     supplierId: uuid('supplier_id').references((): AnyPgColumn => financeSuppliers.id),
     /** Staff cash: when the person should bring the receipts. */
     settleBy: date('settle_by', { mode: 'string' }),
+    /** Pays this person of the sales team their shares of commission. */
+    teamUserId: uuid('team_user_id').references(() => users.id),
     /** The regular payment it was prepared from, and which of its dates it pays. */
     regularId: uuid('regular_id').references((): AnyPgColumn => financeRegulars.id),
     regularDue: date('regular_due', { mode: 'string' }),
@@ -909,6 +911,8 @@ export const financePayments = pgTable(
     index('finance_payments_page_idx').on(t.companyId, t.number.desc().nullsLast()),
     index('finance_payments_status_idx').on(t.companyId, t.status, t.number.desc().nullsLast()),
     index('finance_payments_account_idx').on(t.moneyAccountId),
+    index('finance_payments_team_idx').on(t.companyId, t.teamUserId).where(sql`${t.teamUserId} is not null`),
+    check('finance_payments_team', sql`${t.teamUserId} is null or (${t.kind} = 'PAYMENT' and ${t.supplierId} is null and ${t.settleBy} is null)`),
     index('finance_payments_supplier_idx').on(t.supplierId).where(sql`${t.supplierId} is not null`),
     uniqueIndex('finance_payments_reversal_uq').on(t.reversesEntryId).where(sql`${t.status} in ('PENDING', 'APPROVED')`),
     uniqueIndex('finance_payments_pass_uq').on(t.passChequeId).where(sql`${t.status} in ('PENDING', 'APPROVED')`),
@@ -1404,9 +1408,30 @@ export const commissionShares = pgTable(
       .references(() => commissionParts.id),
     role: roleEnum('role').$type<ShareRole>().notNull(),
     percent: integer('percent').notNull(),
+    /** The usual percentage of their role at the time, when theirs differed. */
+    usual: integer('usual'),
     amount: bigint('amount', { mode: 'number' }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.entryId, t.userId] }), index('commission_shares_part_idx').on(t.partId), index('commission_shares_user_idx').on(t.companyId, t.userId), check('commission_shares_amount', sql`${t.amount} > 0 and ${t.percent} between 1 and 10000`)],
+);
+
+/** Which shares of commission a payment to the team pays, and how much of each. */
+export const teamPayouts = pgTable(
+  'team_payouts',
+  {
+    paymentId: uuid('payment_id').notNull(),
+    entryId: uuid('entry_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    companyId: companyId(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.paymentId, t.entryId] }),
+    foreignKey({ name: 'team_payouts_payment_fk', columns: [t.paymentId, t.companyId], foreignColumns: [financePayments.id, financePayments.companyId] }),
+    foreignKey({ name: 'team_payouts_share_fk', columns: [t.entryId, t.userId], foreignColumns: [commissionShares.entryId, commissionShares.userId] }),
+    index('team_payouts_share_idx').on(t.entryId, t.userId),
+    check('team_payouts_amount', sql`${t.amount} > 0`),
+  ],
 );
 
 /** When the accountant was last asked about a part, and when they want to be asked again. That counts only for the due day it was set on. */
