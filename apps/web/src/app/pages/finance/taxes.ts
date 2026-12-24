@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { fmtPercent, parsePercent, TAX_KINDS, type TaxKind } from '@nova/shared';
+import { RouterLink } from '@angular/router';
 import { api, query, QueryRegistry } from '../../core/api';
 import { Flash } from '../../ui/flash';
 import { Empty, Notice } from '../../ui/ui';
@@ -9,12 +10,13 @@ import { COMMISSION_KEYS } from './commissions';
 /** The tax rates. The accountant enters each one with the day it starts, and until then there is no tax. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Empty, Notice],
+  imports: [RouterLink, Empty, Notice],
   host: { class: 'contents' },
   template: `
     @if (q.error() && !q.data()) {
       <nv-notice tone="error">{{ b.error(q.error()) }}</nv-notice>
     } @else if (q.data(); as d) {
+      <a class="btn btn-secondary self-start" routerLink="/accounting/taxes/month">{{ i.t('fin.tax.month.title') }}</a>
       <section class="panel overflow-hidden">
         <h2 class="m-0 px-5 pt-3 text-base font-semibold">{{ i.t('fin.tax.title') }}</h2>
         <p class="m-0 px-5 pb-3 text-[13px] text-ink-muted">{{ i.t('fin.tax.hint') }}</p>
