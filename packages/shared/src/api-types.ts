@@ -1,3 +1,4 @@
+import type { DealPlanChoice, PlanStatus } from './payment-plans';
 import type {
   AssignmentMode,
   DealKind,
@@ -153,7 +154,7 @@ export interface RecordActionInput {
   note?: string | null;
   callbackAt?: string | null;
   /** A deal names its unit by picking it from Inventory (propertyId), which also fills in the unit code, project and developer. */
-  deal?: { propertyId?: string | null; unit?: string | null; value: number; project?: string | null; developer?: string | null } | null;
+  deal?: { propertyId?: string | null; unit?: string | null; value: number; project?: string | null; developer?: string | null; plan?: DealPlanChoice | null } | null;
   contractAttachmentIds?: string[];
 }
 
@@ -164,7 +165,7 @@ export interface AssignInput {
 
 export interface NotificationItem {
   id: string;
-  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED' | 'AUTO_SWITCH_FAILED' | 'CALLBACK_MISSED' | 'UNIT_RELEASED' | 'PAYMENT_TO_APPROVE' | 'PAYMENT_APPROVED' | 'PAYMENT_REJECTED' | 'APPROVAL_HANDED';
+  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED' | 'AUTO_SWITCH_FAILED' | 'CALLBACK_MISSED' | 'UNIT_RELEASED' | 'PAYMENT_TO_APPROVE' | 'PAYMENT_APPROVED' | 'PAYMENT_REJECTED' | 'APPROVAL_HANDED' | 'PLAN_NEEDED' | 'PLAN_RETURNED' | 'PLAN_READY';
   title: string;
   body: string;
   leadId: string | null;
@@ -197,6 +198,7 @@ export interface DealItem {
   developer: string | null;
   value: number;
   financeStatus: FinanceStatus;
+  planStatus: PlanStatus;
   contractPages: Array<{ id: string; pageNo: number; fileName: string }>;
   createdAt: string;
   /** Inventory put this deal's unit back by hand while the deal was live. Finance should cancel or re-point the deal. */

@@ -48,6 +48,7 @@ import { ClockService } from '../clock/clock.service';
 import { PerformanceService } from '../performance/performance.service';
 import { businessDay, minutesFromNow } from '../common/time';
 import { env } from '../config/env';
+import { PlansService } from '../deals/plans.service';
 import { AccessService } from './access.service';
 import { AssignmentService, type AssignResult } from './assignment.service';
 import { keyset, STRUCTURE_MAX, warnIfCapped, type Key } from '../common/page';
@@ -120,6 +121,7 @@ export class LeadsService {
     private readonly notify: NotificationsService,
     private readonly clock: ClockService,
     private readonly perf: PerformanceService,
+    private readonly plans: PlansService,
   ) {}
 
   // ---------- intake ----------
@@ -690,6 +692,7 @@ export class LeadsService {
       });
 
       let dealId: string | null = null;
+      let planMissing = false;
       if (isDeal) {
         const ids = input.contractAttachmentIds!;
         const files = await tx
@@ -724,6 +727,7 @@ export class LeadsService {
           })
           .returning();
         dealId = deal.id;
+        planMissing = !(await this.plans.forNewDeal(tx, a, deal, input.deal!.plan ?? null));
         for (const [i, id] of ids.entries()) {
           await tx.update(attachments).set({ ownerType: 'deal', ownerId: deal.id, pageNo: i + 1 }).where(eq(attachments.id, id));
         }
@@ -735,7 +739,7 @@ export class LeadsService {
           data: { dealId: deal.id, kind: deal.kind, value: deal.value, unit: deal.unit, sentTo: 'FINANCE' },
         });
       }
-      return { lead: updated, previousSeq: lead.clockSeq, clockWasRunning, action, dealId };
+      return { lead: updated, previousSeq: lead.clockSeq, clockWasRunning, action, dealId, planMissing };
     });
 
     if (out.clockWasRunning) await this.clock.cancelExpiry(leadId, out.previousSeq);
@@ -743,6 +747,7 @@ export class LeadsService {
       await this.clock.scheduleCallback(leadId, out.lead.clockSeq, out.action.id, out.action.callbackAt);
     }
     if (out.dealId) await this.notifyDeal(out.lead, out.dealId, a);
+    if (out.dealId && out.planMissing) await this.plans.askOperations(a, out.dealId, 'PLAN_NEEDED');
     return { ok: true, dealId: out.dealId };
   }
 

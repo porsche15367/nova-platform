@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CONTRACT_PAGES_REQUIRED, DEAL_ACTIONS, LEAD_ACTIONS, type LeadAction, type LeadSummary, type PropertyItem } from '@nova/shared';
+import { CONTRACT_PAGES_REQUIRED, planSummary, type DealPlanChoice, type PlanChoices, DEAL_ACTIONS, LEAD_ACTIONS, type LeadAction, type LeadSummary, type PropertyItem } from '@nova/shared';
 import { api, debounced, errorMessage, QueryRegistry } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Icon } from './icons';
 import { Notice, type Msg } from './ui';
 import { Confirm } from './confirm';
+import { localDay } from './plan-bits';
 import { Select, type SelectOption } from './select';
 
 type Page = { id: string; fileName: string } | null;
@@ -72,6 +73,27 @@ const UNIT_PICKER_MAX = 100;
             }
           </label>
         </div>
+        @if (plans(); as c) {
+          <div class="flex flex-wrap gap-4">
+            <div class="field flex-[2_1_260px]">
+              <span>{{ i.t('plans.pick') }}</span>
+              @if (planOptions().length > 1) {
+                <nv-select [options]="planOptions()" [value]="plan()" (valueChange)="plan.set($event)" [placeholder]="i.t('plans.pickHint')" [ariaLabel]="i.t('plans.pick')" />
+              } @else {
+                <span class="text-[13px] font-normal text-ink-muted">{{ i.t('plans.noneYet') }}</span>
+              }
+              @if (pickedPlan(); as p) {
+                <span class="text-[13px] font-normal text-ink-muted">{{ summary(i, p.steps) }}</span>
+              }
+            </div>
+            @if (pickedPlan()) {
+              <label class="field flex-[1_1_160px]">{{ i.t('plans.contractDate') }}<input class="input" type="date" [(ngModel)]="contractDate" required /></label>
+            }
+          </div>
+          @if (plan() === 'other') {
+            <label class="field">{{ i.t('plans.whatDifferent') }}<input class="input" maxlength="500" [(ngModel)]="planNote" /></label>
+          }
+        }
         <div class="text-[13px] font-medium">{{ i.t('leads.contract') }}</div>
         <div class="flex flex-wrap gap-2">
           @for (p of pages(); track $index) {
@@ -142,6 +164,23 @@ export class ActionForm {
     }));
   });
   protected readonly value = signal('');
+  /** The plans of the picked unit's project, and the reservation's plan. null while loading or if they can't be read. */
+  protected readonly plans = signal<PlanChoices | null>(null);
+  /** A plan's id, 'same' as the reservation, 'other' for a different one in the contract, or '' when not picked. */
+  protected readonly plan = signal('');
+  protected readonly contractDate = signal('');
+  protected readonly planNote = signal('');
+  protected readonly summary = planSummary;
+  protected readonly pickedPlan = computed(() => this.plans()?.plans.find((p) => p.id === this.plan()) ?? null);
+  protected readonly planOptions = computed<SelectOption[]>(() => {
+    const c = this.plans();
+    if (!c) return [];
+    return [
+      ...(c.reserved ? [{ value: 'same', label: this.i.t('plans.same', { name: c.reserved.name }) }] : []),
+      ...c.plans.map((p) => ({ value: p.id, label: p.name })),
+      { value: 'other', label: this.i.t('plans.different') },
+    ];
+  });
   protected readonly note = signal('');
   protected readonly pages = signal<Page[]>(Array(CONTRACT_PAGES_REQUIRED).fill(null));
   protected readonly busy = signal(false);
@@ -159,6 +198,11 @@ export class ActionForm {
     if (this.isDeal()) {
       if (!this.propertyId()) return t('leads.needUnit');
       if (!(this.amount() > 0)) return t('leads.needValue');
+      if (this.planOptions().length > 1) {
+        if (!this.plan()) return t('plans.needPick');
+        if (this.pickedPlan() && !this.contractDate()) return t('plans.err.contractDate');
+        if (this.plan() === 'other' && !this.planNote().trim()) return t('plans.needNote');
+      }
       const gaps = this.pages().flatMap((p, i) => (p ? [] : [i + 1]));
       if (gaps.length === 1) return t('leads.needPage', { n: gaps[0] });
       if (gaps.length === 2) return t('leads.needPages2', { a: gaps[0], b: gaps[1] });
@@ -237,6 +281,27 @@ export class ActionForm {
     this.picked.set(u ?? null);
     // The unit's list price is the starting point; the salesman changes it if the deal differs.
     if (u) this.value.set(this.grouped(u.price));
+    void this.loadPlans(id);
+  }
+
+  private async loadPlans(unit: string) {
+    this.plans.set(null);
+    this.plan.set('');
+    this.contractDate.set(localDay());
+    try {
+      const c = await api.plans.choices(unit, this.lead().id);
+      if (this.propertyId() !== unit) return;
+      this.plans.set(c);
+      // Nothing to choose when there is one answer: the reservation's plan, or the project's only plan.
+      this.plan.set(c.reserved ? 'same' : c.plans.length === 1 ? c.plans[0].id : '');
+    } catch {
+      // The sale goes on without a plan; Operations adds it.
+    }
+  }
+
+  private planChoice(): DealPlanChoice | null {
+    if (this.pickedPlan()) return { planId: this.plan(), contractDate: this.contractDate() };
+    return this.plan() === 'other' ? { note: this.planNote().trim() } : null;
   }
 
   async upload(idx: number, ev: Event) {
@@ -277,7 +342,7 @@ export class ActionForm {
         action,
         note: this.note() || null,
         callbackAt: action === 'CALL_BACK' && this.date() && this.time() ? new Date(`${this.date()}T${this.time()}`).toISOString() : null,
-        deal: this.isDeal() ? { propertyId: this.propertyId(), value: this.amount() } : null,
+        deal: this.isDeal() ? { propertyId: this.propertyId(), value: this.amount(), plan: this.planChoice() } : null,
         contractAttachmentIds: this.isDeal() ? this.pages().filter(Boolean).map((p) => p!.id) : undefined,
       });
       const done = this.i.t(this.isDeal() ? 'leads.savedDeal' : 'leads.savedFor', {
@@ -291,6 +356,8 @@ export class ActionForm {
       this.propertyId.set('');
       this.value.set('');
       this.units.set(null);
+      this.plans.set(null);
+      this.planNote.set('');
       this.registry.invalidate('leads', 'counts', 'perf', 'lead', 'inv-projects');
       this.saved.emit(done);
     } catch (e) {
