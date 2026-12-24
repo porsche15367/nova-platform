@@ -1,10 +1,11 @@
 import { ar, en, type Dict } from './dict';
 import type { NotificationItem } from './api-types';
 import { fmtEgp } from './finance';
-import type { Locale } from './format';
+import { fmtDay, type Locale } from './format';
 
-/** What alertText needs from a translator: the mobile app's I18n has both. */
+/** What alertText needs from a translator: the I18n of the web and mobile apps fits. */
 export interface Words {
+  locale: Locale;
   t: (path: string, vars?: Record<string, string | number>) => string;
   raw: <T>(path: string) => T | undefined;
 }
@@ -19,6 +20,7 @@ function lookup(dict: Dict, path: string): unknown {
 export function wordsFor(locale: Locale): Words {
   const dict = locale === 'ar' ? ar : en;
   return {
+    locale,
     t: (path, vars) => {
       const s = lookup(dict, path);
       let out = typeof s === 'string' ? s : path;
@@ -56,8 +58,8 @@ export function alertText(
     memo: String(d.memo ?? ''),
     number: String(d.number ?? ''),
     amount: fmtEgp(Number(d.amount ?? 0)),
-    from: String(d.from ?? ''),
-    until: String(d.until ?? ''),
+    from: d.from ? fmtDay(String(d.from), i.locale) : '',
+    until: d.until ? fmtDay(String(d.until), i.locale) : '',
     reason: String(d.reason ?? '').replace(/[.。!?؟]+$/u, ''),
   };
   const fill = (s: string) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));

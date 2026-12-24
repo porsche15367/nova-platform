@@ -46,7 +46,7 @@ const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' })
         </div>
         <div class="flex flex-wrap gap-3">
           <label class="field flex-[1_1_220px]">{{ i.t('fin.payFrom') }}<nv-select [placeholder]="i.t('admin.choose')" [options]="moneyAccounts()" [value]="from()" (valueChange)="from.set($event)" /></label>
-          <label class="field w-44">{{ i.t('fin.dueDate') }}<input class="input" type="date" [disabled]="already()" [value]="due()" (input)="due.set(val($event))" /></label>
+          <label class="field w-44">{{ i.t('fin.dueDateHint') }}<input class="input" type="date" [disabled]="already()" [value]="due()" (input)="due.set(val($event))" /></label>
         </div>
         <label class="flex min-h-11 cursor-pointer items-start gap-3">
           <input type="checkbox" class="mt-0.5 h-5 w-5 accent-action" [checked]="already()" (change)="already.set(!already())" />
@@ -84,15 +84,14 @@ const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' })
           }
         </div>
       </form>
-    } @else {
-      @let p = payment()!;
+    } @else if (payment(); as p) {
       <section class="panel overflow-hidden">
         <div class="flex flex-wrap items-start gap-x-10 gap-y-3 px-5 py-4">
           <div class="min-w-0 flex-[1_1_260px]">
             <div class="text-lg font-semibold"><bdi>{{ p.payee }}</bdi></div>
             <div class="text-ink-muted"><bdi>{{ p.memo }}</bdi></div>
           </div>
-          <div class="tabular text-[28px] leading-9 font-medium"><bdi dir="ltr">{{ egp(p.amount) }}</bdi> <span class="text-base text-ink-muted">{{ i.t('common.egp') }}</span></div>
+          <div class="tabular text-[28px] leading-9 font-medium"><bdi dir="ltr">{{ egp(p.amount) }}</bdi><span class="ms-2 text-base text-ink-muted">{{ i.t('common.egp') }}</span></div>
         </div>
         @if (p.alreadyPaid && p.status !== 'PAID') {
           <nv-notice tone="warn" class="mx-5 mb-4">{{ i.t('fin.alreadyPaid') }}</nv-notice>
@@ -152,7 +151,7 @@ const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' })
             <p class="m-0 text-ink-muted">{{ i.t('fin.markPaidBody') }}</p>
             <div class="flex flex-wrap gap-3">
               <label class="field w-44">{{ i.t('fin.paidOn') }}<input class="input" type="date" [max]="day0" [value]="date()" (input)="date.set(val($event))" /></label>
-              <label class="field flex-[1_1_220px]">{{ i.t('fin.reference') }}<input class="input" maxlength="120" [value]="reference()" (input)="reference.set(val($event))" /></label>
+              <label class="field flex-[1_1_220px]">{{ i.t('fin.referenceHint') }}<input class="input" maxlength="120" [value]="reference()" (input)="reference.set(val($event))" /></label>
             </div>
             <div class="flex gap-2">
               <button type="submit" class="btn btn-primary" [disabled]="busy() || !date()">{{ i.t('fin.markPaid') }}</button>
@@ -312,9 +311,10 @@ export class PaymentPage {
       const made = p ? { id: p.id, number: p.number } : await api.finance.createPayment(input);
       if (p) await api.finance.updatePayment(p.id, input);
       this.flash.show(this.i.t('fin.sent', { n: made.number }));
-      this.editing.set(false);
-      if (p) await this.q.reload();
-      else await this.router.navigate(['/accounting/payments', made.id], { replaceUrl: true });
+      if (p) {
+        this.editing.set(false);
+        await this.q.reload();
+      } else await this.router.navigate(['/accounting/payments', made.id], { replaceUrl: true });
     });
   }
   protected decide(p: PaymentDetail, decision: 'APPROVED' | 'REJECTED') {
