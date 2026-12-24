@@ -1,4 +1,5 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { fmtDay } from '@nova/shared';
 import { useEffect } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useI18n } from '@/lib/i18n';
@@ -12,13 +13,15 @@ interface Props {
   value: Date | null;
   onChange: (d: Date) => void;
   minimumDate?: Date;
+  /** Only the day, such as a contract's date. */
+  dateOnly?: boolean;
 }
 
 /**
  * The phone's own date and time pickers: the compact iOS pickers inline, and on Android the Material date
  * dialog followed by the time dialog.
  */
-export function DateTimeField({ label, value, onChange, minimumDate }: Props) {
+export function DateTimeField({ label, value, onChange, minimumDate, dateOnly }: Props) {
   const c = useColors();
   const i = useI18n();
   const scheme = useScheme();
@@ -33,7 +36,7 @@ export function DateTimeField({ label, value, onChange, minimumDate }: Props) {
         <View style={s.iosRow}>
           <DateTimePicker
             value={value ?? nextHour()}
-            mode="datetime"
+            mode={dateOnly ? 'date' : 'datetime'}
             display="compact"
             minimumDate={minimumDate}
             minuteInterval={5}
@@ -55,6 +58,7 @@ export function DateTimeField({ label, value, onChange, minimumDate }: Props) {
       minimumDate,
       onChange: (e, day) => {
         if (e.type !== 'set' || !day) return;
+        if (dateOnly) return onChange(day);
         DateTimePickerAndroid.open({
           value: day,
           mode: 'time',
@@ -69,6 +73,11 @@ export function DateTimeField({ label, value, onChange, minimumDate }: Props) {
       },
     });
   };
+  const shown = !value
+    ? null
+    : dateOnly
+      ? fmtDay(value.toLocaleDateString('en-CA'), i.locale)
+      : i.dt(value.toISOString());
   return (
     <View style={s.wrap}>
       <Text variant="label">{label}</Text>
@@ -77,11 +86,11 @@ export function DateTimeField({ label, value, onChange, minimumDate }: Props) {
         android_ripple={{ color: c.sunken }}
         style={[s.button, { borderColor: c.lineStrong, backgroundColor: c.surface }]}
         accessibilityRole="button"
-        accessibilityLabel={value ? `${label}: ${i.dt(value.toISOString())}` : label}
+        accessibilityLabel={shown ? `${label}: ${shown}` : label}
       >
         <Icon name="calendar" size={20} color={c.action} />
         <Text tone={value ? 'ink' : 'muted'} tabular>
-          {value ? i.dt(value.toISOString()) : i.t('leads.needDateTime')}
+          {shown ?? i.t('leads.needDateTime')}
         </Text>
       </Pressable>
     </View>

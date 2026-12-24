@@ -18,6 +18,7 @@ import { LoadMore } from '../ui/paging';
 import { fmtMoney, fmtNumber, I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { Confirm } from '../ui/confirm';
+import { ProjectPlans } from '../ui/project-plans';
 import { PropertyDetails, STATUS_TONE } from '../ui/property-details';
 import { Select, type SelectOption } from '../ui/select';
 import { Empty, Notice, PageHeader, PanelTitle, Stat, type Msg } from '../ui/ui';
@@ -35,7 +36,7 @@ type Panel =
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgTemplateOutlet, Empty, LoadMore, Notice, PageHeader, PanelTitle, Select, Stat],
+  imports: [FormsModule, NgTemplateOutlet, Empty, LoadMore, Notice, PageHeader, PanelTitle, ProjectPlans, Select, Stat],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('inv.title')" [subtitle]="i.t('inv.subtitle')">
@@ -122,6 +123,11 @@ type Panel =
             </span>
           }
         </nv-panel-title>
+        @if (project(); as p) {
+          @for (pid of [p.id]; track pid) {
+            <nv-project-plans [projectId]="pid" [canEdit]="canEdit()" />
+          }
+        }
         <div class="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
           <input class="input w-56 max-sm:w-full" type="search" [placeholder]="i.t('inv.search')" [attr.aria-label]="i.t('inv.search')" [(ngModel)]="q" />
           <nv-select class="w-44" [ariaLabel]="i.t('common.status')" [options]="statusFilter" [(ngModel)]="status" />

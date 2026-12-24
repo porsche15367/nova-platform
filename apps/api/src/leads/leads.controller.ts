@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ASSIGNED_WINDOWS, LEAD_ACTIONS, LEAD_KINDS, LEAD_SOURCES, LEAD_STAGES, LEAD_STATUSES, PROPERTY_TYPES } from '@nova/shared';
 import { ZodPipe } from '../common/zod.pipe';
 import { pageQuery } from '../common/page';
+import { planDay } from '../deals/plan.schema';
 import { CurrentActor, type CompanyActor } from '../auth/decorators';
 import { LeadsService } from './leads.service';
 
@@ -60,6 +61,7 @@ const actionSchema = z.object({
       value: z.number().positive(),
       project: z.string().max(120).nullish(),
       developer: z.string().max(120).nullish(),
+      plan: z.object({ planId: z.string().uuid().nullish(), contractDate: planDay.nullish(), note: z.string().trim().max(500).nullish() }).nullish(),
     })
     .nullish(),
   contractAttachmentIds: z.array(z.string().uuid()).max(5).optional(),

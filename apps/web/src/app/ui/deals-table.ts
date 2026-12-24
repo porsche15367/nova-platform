@@ -1,15 +1,17 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { FINANCE_STATUSES, type DealItem, type FinanceStatus } from '@nova/shared';
 import { api, errorMessage } from '../core/api';
 import { fmtNumber, I18n } from '../core/i18n';
 import { Confirm } from './confirm';
+import { PLAN_TONE } from './plan-bits';
 import { Select, type SelectOption } from './select';
 import { Empty, Notice, OutcomeBadge } from './ui';
 
 @Component({
   selector: 'nv-deals-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Empty, Notice, OutcomeBadge, Select],
+  imports: [RouterLink, Empty, Notice, OutcomeBadge, Select],
   template: `
     @if (!deals()) {
       <nv-empty>{{ i.t('common.loading') }}</nv-empty>
@@ -72,6 +74,7 @@ import { Empty, Notice, OutcomeBadge } from './ui';
                       </button>
                     }
                   </div>
+                  <a class="chip mt-1.5 whitespace-nowrap no-underline hover:underline" [class]="planTone[d.planStatus]" [routerLink]="['/payment-plans', d.id]">{{ i.t('plans.pick') }}: {{ i.t('plans.status.' + d.planStatus) }}</a>
                 </td>
                 <td>
                   @if (canSetStatus()) {
@@ -101,6 +104,7 @@ export class DealsTable {
   protected readonly statusOptions: SelectOption[] = FINANCE_STATUSES.map((s) => ({ value: s, label: this.i.t('finance.' + s) }));
   protected readonly err = signal<string | null>(null);
   protected readonly num = fmtNumber;
+  protected readonly planTone = PLAN_TONE;
 
   async openPage(id: string) {
     try {

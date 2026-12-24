@@ -17,6 +17,8 @@ export const appRoutes: Routes = [
       { path: 'callbacks', canActivate: [sales, roles('SALESMAN')], loadComponent: () => import('./pages/leads').then((m) => m.CallbacksPage) },
       { path: 'my-deals', canActivate: [sales, roles('SALESMAN')], loadComponent: () => import('./pages/dashboards').then((m) => m.MyDealsPage) },
       { path: 'performance', canActivate: [sales, roles('SALESMAN')], loadComponent: () => import('./pages/dashboards').then((m) => m.PerformancePage) },
+      { path: 'payment-plans', canActivate: [sales, roles('CEO', 'GM', 'OPERATIONS', 'ADMIN')], loadComponent: () => import('./pages/deal-plans').then((m) => m.DealPlansPage) },
+      { path: 'payment-plans/:id', canActivate: [sales, roles('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'ADMIN')], loadComponent: () => import('./pages/deal-plan').then((m) => m.DealPlanPage) },
       { path: 'team', canActivate: [sales, roles(...MANAGERS), ownScopeOr('TEAM_LEADER')], loadComponent: () => import('./pages/dashboards').then((m) => m.TeamPage) },
       { path: 'unit', canActivate: [sales, roles('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER'), ownScopeOr('SALES_MANAGER')], loadComponent: () => import('./pages/dashboards').then((m) => m.UnitPage) },
       { path: 'insights', canActivate: [sales, roles('CEO', 'GM', 'DIRECTOR')], loadComponent: () => import('./pages/dashboards').then((m) => m.InsightsPage) },

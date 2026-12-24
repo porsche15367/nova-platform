@@ -103,6 +103,7 @@ export class DealsService {
       developer: r.d.developer,
       value: r.d.value,
       financeStatus: r.d.financeStatus,
+      planStatus: r.d.planStatus,
       contractPages: pages
         .filter((p) => p.ownerId === r.d.id)
         .sort((x, y) => (x.pageNo ?? 0) - (y.pageNo ?? 0))

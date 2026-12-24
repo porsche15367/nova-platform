@@ -21,6 +21,9 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   LEAD_MOVED: { icon: 'users', tint: 'bg-sunken text-ink-muted' },
   AUTO_SWITCHED: { icon: 'users', tint: 'bg-sunken text-ink-muted' },
   UNIT_RELEASED: { icon: 'home', tint: 'bg-sunken text-ink-muted' },
+  PLAN_NEEDED: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
+  PLAN_RETURNED: { icon: 'calendar', tint: 'bg-urgent-soft text-urgent' },
+  PLAN_READY: { icon: 'calendar', tint: 'bg-action-soft text-action' },
   PAYMENT_TO_APPROVE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   PAYMENT_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
   PAYMENT_REJECTED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
@@ -30,6 +33,7 @@ export const notificationLook = (n: NotificationItem): Look => LOOK[n.type] ?? {
 
 /** Where a notification leads: deal news opens Deals (or My deals for a salesman), the rest opens the lead. */
 export function notificationLink(s: Session, n: NotificationItem): string[] | null {
+  if (n.type.startsWith('PLAN_')) return s.modules().has('brokerage') && n.data['dealId'] ? ['/payment-plans', String(n.data['dealId'])] : null;
   if (n.type.startsWith('PAYMENT_') || n.type === 'APPROVAL_HANDED') {
     if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;
     return n.data['paymentId'] ? ['/accounting/payments', String(n.data['paymentId'])] : ['/accounting/payments'];

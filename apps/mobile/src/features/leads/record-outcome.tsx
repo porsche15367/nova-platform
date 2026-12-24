@@ -1,6 +1,7 @@
 import {
   DEAL_ACTIONS,
   LEAD_ACTIONS,
+  planSummary,
   type LeadAction,
   type LeadSummary,
   type PropertyItem,
@@ -24,7 +25,7 @@ import { Sheet, type SheetRef } from '@/ui/sheet';
 import { Text } from '@/ui/text';
 import { ContractPages, emptyPages, type Page } from './contract-pages';
 import { DateTimeField } from './date-time-field';
-import { digits, grouped, missingReason } from './outcome-rules';
+import { digits, grouped, missingReason, planChoice, type PlanPick } from './outcome-rules';
 
 interface Props {
   lead: LeadSummary;
@@ -49,11 +50,39 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
   const [unit, setUnit] = useState<PropertyItem | null>(null);
   const [value, setValue] = useState('');
   const [pages, setPages] = useState<Page[]>(emptyPages);
+  const [planKey, setPlanKey] = useState<string | null>(null);
+  const [planNote, setPlanNote] = useState('');
+  const [contractDate, setContractDate] = useState(() => new Date());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isDeal = !!action && DEAL_ACTIONS.includes(action);
 
+  const choices = useQuery({
+    queryKey: ['plan-choices', lead.id, unit?.id],
+    queryFn: () => api.plans.choices(unit!.id, lead.id),
+    enabled: isDeal && !!unit,
+  });
+  const offered = choices.data;
+  const hasPlans = !!offered && (offered.plans.length > 0 || !!offered.reserved);
+  // One possible answer is picked already: the reservation's plan, or the project's only plan.
+  const plan = useMemo<PlanPick | undefined>(
+    () =>
+      hasPlans
+        ? {
+            key:
+              planKey ??
+              (offered!.reserved ? 'same' : offered!.plans.length === 1 ? offered!.plans[0]!.id : ''),
+            note: planNote,
+          }
+        : undefined,
+    [hasPlans, offered, planKey, planNote],
+  );
+  const picked = offered?.plans.find((p) => p.id === plan?.key);
+
   const reset = () => {
+    setPlanKey(null);
+    setPlanNote('');
+    setContractDate(new Date());
     setAction(null);
     setNote('');
     setAt(null);
@@ -64,8 +93,8 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
   };
 
   const missing = useMemo(
-    () => missingReason(i, { action, at, unit, value: digits(value), pages }),
-    [action, at, unit, value, pages, i],
+    () => missingReason(i, { action, at, unit, value: digits(value), pages, plan }),
+    [action, at, unit, value, pages, plan, i],
   );
 
   async function save() {
@@ -98,7 +127,10 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
         action,
         note: note.trim() || null,
         callbackAt: action === 'CALL_BACK' && at ? at.toISOString() : null,
-        deal: isDeal && unit ? { propertyId: unit.id, value: digits(value) } : null,
+        deal:
+          isDeal && unit
+            ? { propertyId: unit.id, value: digits(value), plan: planChoice(plan, contractDate) }
+            : null,
         contractAttachmentIds: isDeal
           ? pages.filter((p): p is NonNullable<Page> => !!p).map((p) => p.id)
           : undefined,
@@ -161,6 +193,7 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
             value={unit}
             onChange={(u) => {
               setUnit(u);
+              setPlanKey(null);
               setValue(grouped(u.price));
             }}
           />
@@ -172,6 +205,48 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
             keyboardType="number-pad"
             hint={unit ? i.t('leads.listed', { p: grouped(unit.price) }) : undefined}
           />
+          {unit && offered ? (
+            hasPlans ? (
+              <>
+                <PickList
+                  label={i.t('plans.pick')}
+                  value={plan?.key || null}
+                  onChange={setPlanKey}
+                  options={[
+                    ...(offered.reserved
+                      ? [{ key: 'same', label: i.t('plans.same', { name: offered.reserved.name }) }]
+                      : []),
+                    ...offered.plans.map((p) => ({ key: p.id, label: p.name })),
+                    { key: 'other', label: i.t('plans.different') },
+                  ]}
+                />
+                {picked ? (
+                  <>
+                    <Text variant="small" tone="muted">
+                      {planSummary(i, picked.steps)}
+                    </Text>
+                    <DateTimeField
+                      label={i.t('plans.contractDate')}
+                      value={contractDate}
+                      onChange={setContractDate}
+                      dateOnly
+                    />
+                  </>
+                ) : null}
+                {plan?.key === 'other' ? (
+                  <Field
+                    inSheet
+                    label={i.t('plans.whatDifferent')}
+                    value={planNote}
+                    onChangeText={setPlanNote}
+                    maxLength={500}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <Notice tone="info" text={i.t('plans.noneYet')} />
+            )
+          ) : null}
           <ContractPages pages={pages} onChange={setPages} onError={setError} />
           <Notice tone="info" text={i.t('leads.toFinance')} />
         </>

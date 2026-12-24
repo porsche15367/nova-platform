@@ -1,6 +1,6 @@
 import type { PropertyItem } from '@nova/shared';
 import { translator } from '@/lib/i18n';
-import { digits, grouped, missingReason } from '@/features/leads/outcome-rules';
+import { digits, grouped, missingReason, planChoice } from '@/features/leads/outcome-rules';
 
 const en = translator('en');
 const unit = { id: 'u1', price: 3_650_000 } as PropertyItem;
@@ -33,6 +33,26 @@ describe('Record outcome rules', () => {
       'Add pages 1, 3 and 5',
     );
     expect(missingReason(en, { ...base, unit, value: 1, pages: [page, page, page, page, page] })).toBeNull();
+  });
+
+  it('asks for the payment plan only when the project has plans, and for a note when the contract differs', () => {
+    const base = {
+      action: 'DONE_DEAL' as const,
+      at: null,
+      unit,
+      value: 1,
+      pages: [page, page, page, page, page],
+    };
+    expect(missingReason(en, { ...base, plan: { key: '', note: '' } })).toBe('Choose the payment plan.');
+    expect(missingReason(en, { ...base, plan: { key: 'other', note: ' ' } })).toBe(
+      'Write what the contract says about payments.',
+    );
+    expect(missingReason(en, { ...base, plan: { key: 'same', note: '' } })).toBeNull();
+    const day = new Date(2026, 11, 5);
+    expect(planChoice(undefined, day)).toBeNull();
+    expect(planChoice({ key: 'same', note: '' }, day)).toBeNull();
+    expect(planChoice({ key: 'other', note: ' 10% down ' }, day)).toEqual({ note: '10% down' });
+    expect(planChoice({ key: 'p1', note: '' }, day)).toEqual({ planId: 'p1', contractDate: '2026-12-05' });
   });
 
   it('reads the deal value from Arabic or Western digits and groups it', () => {

@@ -14,6 +14,9 @@ import type {
   PaymentInput,
   PaymentItem,
   PaymentStatus,
+  PaymentPlanInput,
+  PaymentPlanItem,
+  PlanChoices,
   TrialBalance,
   AssignableTarget,
   ChangePasswordInput,
@@ -23,6 +26,9 @@ import type {
   CreateLeadInput,
   Dashboard,
   DealItem,
+  DealPlanDetail,
+  DealPlanInput,
+  DealPlanRow,
   DealPage,
   DeveloperInput,
   DeveloperItem,
@@ -186,6 +192,16 @@ export function createApiClient(opts: ClientOptions) {
         return call<{ id: string; fileName: string }>('POST', '/attachments', fd);
       },
       url: (id: string) => call<{ url: string }>('GET', `/attachments/${id}/url`),
+    },
+    plans: {
+      forProject: (projectId: string) => call<PaymentPlanItem[]>('GET', `/inventory/projects/${projectId}/plans`),
+      create: (projectId: string, b: PaymentPlanInput) => call<PaymentPlanItem>('POST', `/inventory/projects/${projectId}/plans`, b),
+      update: (id: string, b: PaymentPlanInput) => call<PaymentPlanItem>('PUT', `/inventory/plans/${id}`, b),
+      choices: (propertyId: string, forLead: string) => call<PlanChoices>('GET', `/inventory/properties/${propertyId}/plans`, undefined, { forLead }),
+      list: (q: { todo?: boolean; limit?: number; cursor?: string } = {}) => call<Page<DealPlanRow>>('GET', '/deals/plans', undefined, q),
+      ofDeal: (dealId: string) => call<DealPlanDetail>('GET', `/deals/${dealId}/plan`),
+      set: (dealId: string, b: DealPlanInput) => call<DealPlanDetail>('PUT', `/deals/${dealId}/plan`, b),
+      check: (dealId: string, b: { version: number; ok: boolean; note?: string }) => call<DealPlanDetail>('POST', `/deals/${dealId}/plan/check`, b),
     },
     deals: {
       /** Numbered pages: keep asOf from the first page for the rest; ask for total once per filter change. */

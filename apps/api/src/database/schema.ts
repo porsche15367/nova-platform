@@ -35,6 +35,7 @@ import {
   LEAD_ACTIONS,
   MONEY_KINDS,
   ORG_UNIT_KINDS,
+  PLAN_STATUSES,
   PAYMENT_KINDS,
   PAYMENT_STATUSES,
   PROPERTY_STATUSES,
@@ -43,6 +44,7 @@ import {
   type CompanyRules,
   type FinanceEventItem,
   type FinanceEventType,
+  type PlanStep,
 } from '@nova/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -70,6 +72,7 @@ export const leadEventTypeEnum = pgEnum('lead_event_type', LEAD_EVENT_TYPES);
 export const propertyStatusEnum = pgEnum('property_status', PROPERTY_STATUSES);
 export const finishingEnum = pgEnum('finishing', FINISHINGS);
 export const dealKindEnum = pgEnum('deal_kind', DEAL_KINDS);
+export const planStatusEnum = pgEnum('plan_status', PLAN_STATUSES);
 export const financeStatusEnum = pgEnum('finance_status', FINANCE_STATUSES);
 
 // ---------- Group structure ----------
@@ -363,13 +366,83 @@ export const deals = pgTable(
     /** Whole Egyptian pounds. */
     value: bigint('value', { mode: 'number' }).notNull(),
     financeStatus: financeStatusEnum('finance_status').notNull().default('SENT_TO_FINANCE'),
+    /** Where the payment plan stands. A deal is never held up by a missing plan. */
+    planStatus: planStatusEnum('plan_status').notNull().default('MISSING'),
+    /** What the salesman or the accountant wrote for Operations about the plan. */
+    planNote: text('plan_note'),
     createdAt: createdAt(),
   },
   (t) => [
     index('deals_company_idx').on(t.companyId, t.createdAt),
     index('deals_property_idx').on(t.propertyId),
     index('deals_page_idx').on(t.companyId, t.createdAt.desc(), t.id.desc()),
+    index('deals_plan_idx').on(t.companyId, t.planStatus, t.createdAt.desc(), t.id.desc()),
   ],
+);
+
+/** A payment plan Operations set up for a project. It is turned off, never deleted, and a change affects new deals only. */
+export const projectPaymentPlans = pgTable(
+  'project_payment_plans',
+  {
+    id: id(),
+    companyId: companyId(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references((): AnyPgColumn => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    active: boolean('active').notNull().default(true),
+    steps: jsonb('steps').$type<PlanStep[]>().notNull(),
+    updatedBy: uuid('updated_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => new Date()),
+  },
+  (t) => [uniqueIndex('project_payment_plans_name_uq').on(t.projectId, sql`lower(${t.name})`)],
+);
+
+/** One version of a deal's own plan. The highest version is in force; the older ones stay as history. */
+export const dealPaymentPlans = pgTable(
+  'deal_payment_plans',
+  {
+    id: id(),
+    companyId: companyId(),
+    dealId: uuid('deal_id')
+      .notNull()
+      .references(() => deals.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    /** The project plan it was copied from, if any. */
+    sourcePlanId: uuid('source_plan_id').references(() => projectPaymentPlans.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    contractDate: date('contract_date').notNull(),
+    steps: jsonb('steps').$type<PlanStep[]>().notNull(),
+    reason: text('reason'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    /** The accountant compared this version with the contract pages. */
+    checkedBy: uuid('checked_by').references(() => users.id),
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+  },
+  (t) => [unique('deal_payment_plans_version_uq').on(t.dealId, t.version)],
+);
+
+/** What the client pays the developer and when. */
+export const dealInstallments = pgTable(
+  'deal_installments',
+  {
+    planId: uuid('plan_id')
+      .notNull()
+      .references(() => dealPaymentPlans.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    /** Hundredths of a percent. */
+    percent: integer('percent').notNull(),
+    /** Piasters. */
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    dueDate: date('due_date').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.planId, t.position] }), index('deal_installments_due_idx').on(t.dueDate)],
 );
 
 /** Contract pages and other files. The file itself sits in private storage; this row points to it. */
