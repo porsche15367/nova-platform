@@ -7,7 +7,7 @@ import { keyset, type Key } from '../common/page';
 import { businessDay, minutesFromNow } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx, Tx } from '../database/db';
-import { financeAccounts, financeApprovals, financeBooks, financeCheques, financeEntries, financeLines, financePaymentLines, financePayments, notifications, users } from '../database/schema';
+import { financeAccounts, financeApprovals, financeBooks, financeCheques, financeEntries, financeInvoices, financeLines, financePaymentLines, financePayments, financeSettlements, financeSuppliers, notifications, users } from '../database/schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ApproverService } from './approver.service';
 import { BooksService } from './books.service';
@@ -138,8 +138,21 @@ export class PaymentsService {
     const entry = linked.find((e) => e.paymentId === id);
     const reverses = linked.find((e) => e.id === p.reversesEntryId);
     const decisions = (await this.decisions([id])).get(id) ?? [];
+    const [supplier] = await this.db
+      .select({ id: financeSuppliers.id, name: financeSuppliers.name })
+      .from(financePayments)
+      .innerJoin(financeSuppliers, eq(financeSuppliers.id, financePayments.supplierId))
+      .where(eq(financePayments.id, id));
+    const invoices = await this.db
+      .select({ id: financeInvoices.id, number: financeInvoices.number, supplierNumber: financeInvoices.supplierNumber, date: financeInvoices.date, total: financeInvoices.amount, amount: financeSettlements.amount })
+      .from(financeSettlements)
+      .innerJoin(financeInvoices, eq(financeInvoices.id, financeSettlements.invoiceId))
+      .where(eq(financeSettlements.paymentId, id))
+      .orderBy(asc(financeInvoices.dueDate), asc(financeInvoices.number));
     return {
       ...toItem(p, decisions[0] ?? null),
+      supplier: supplier ?? null,
+      invoices,
       lines,
       decisions,
       entry: entry ? { id: entry.id, number: entry.number! } : null,
@@ -149,8 +162,32 @@ export class PaymentsService {
 
   // ---------- preparing ----------
 
+  /** Paying a supplier: the payee and the lines come from the supplier and their invoices, so the approver sees each one. */
+  private async fill(tx: Tx, companyId: string, b: PaymentInput): Promise<PaymentInput> {
+    if (!b.supplier) return b;
+    const { id, ahead, invoices } = b.supplier;
+    const [s] = await tx.select().from(financeSuppliers).where(and(eq(financeSuppliers.id, id), eq(financeSuppliers.companyId, companyId)));
+    if (!s) throw new NotFoundException('Supplier not found');
+    if (!s.active) refuse('SUPPLIER_CLOSED');
+    const accountId = await this.books.supplierAccount(tx, companyId);
+    const rows = invoices.length ? await tx.select().from(financeInvoices).where(and(eq(financeInvoices.supplierId, id), inArray(financeInvoices.id, invoices.map((i) => i.id)))) : [];
+    const by = new Map(rows.map((r) => [r.id, r]));
+    const lines = invoices.map((i) => ({ accountId, amount: i.amount, memo: `${by.get(i.id)?.supplierNumber ?? refuse('INVOICE_STATE')}` }));
+    if (ahead) lines.push({ accountId, amount: ahead, memo: '' });
+    return { ...b, payee: s.name, lines };
+  }
+
+  /** Links the payment to its invoices. The database refuses more than is left on any of them. */
+  private async settle(tx: Tx, companyId: string, paymentId: string, b: PaymentInput) {
+    await tx.delete(financeSettlements).where(eq(financeSettlements.paymentId, paymentId));
+    // In id order, so two payments on the same invoices can't block each other.
+    for (const i of [...(b.supplier?.invoices ?? [])].sort((x, y) => x.id.localeCompare(y.id)))
+      await tx.insert(financeSettlements).values({ companyId, paymentId, invoiceId: i.id, amount: i.amount });
+  }
+
   /** Checks what is being paid and how, and says which money account it leaves: cash, Cheques given, or Cheques received. */
   private async check(tx: Tx, companyId: string, b: PaymentInput) {
+    if (!b.lines.length) refuse('PAYMENT_LINES');
     const from = b.passChequeId ? null : b.moneyAccountId;
     if (!b.passChequeId && !from) refuse('PAYMENT_ACCOUNT');
     const ids = [...new Set([...(from ? [from] : []), ...b.lines.map((l) => l.accountId)])];
@@ -199,17 +236,20 @@ export class PaymentsService {
       ...how,
       alreadyPaid: b.alreadyPaid,
       dueDate: b.dueDate || null,
+      supplierId: b.supplier?.id ?? null,
     };
   }
 
-  async create(a: CompanyActor, b: PaymentInput): Promise<{ id: string; number: number }> {
+  async create(a: CompanyActor, input: PaymentInput): Promise<{ id: string; number: number }> {
     const p = await asRefusal(
       () =>
         this.db.transaction(async (tx) => {
           const number = await this.nextNumber(tx, a);
+          const b = await this.fill(tx, a.companyId, input);
           const how = await this.check(tx, a.companyId, b);
           const [row] = await tx.insert(financePayments).values({ companyId: a.companyId, number, ...this.content(b, how), preparedBy: a.userId }).returning();
           await this.writeLines(tx, a.companyId, row.id, b);
+          await this.settle(tx, a.companyId, row.id, b);
           return row;
         }),
       CHEQUE_CLASHES,
@@ -229,11 +269,12 @@ export class PaymentsService {
   }
 
   /** Any change sends it back for approval, whatever was decided before. */
-  async update(a: CompanyActor, id: string, b: PaymentInput) {
+  async update(a: CompanyActor, id: string, input: PaymentInput) {
     const p = await asRefusal(() =>
       this.db.transaction(async (tx) => {
         const was = await this.lock(tx, a, id);
         if (was.kind !== 'PAYMENT' || was.status === 'PAID' || was.status === 'CANCELLED') refuse('PAYMENT_STATE');
+        const b = await this.fill(tx, a.companyId, input);
         const how = await this.check(tx, a.companyId, b);
         const [row] = await tx
           .update(financePayments)
@@ -242,6 +283,7 @@ export class PaymentsService {
           .returning();
         await tx.delete(financePaymentLines).where(eq(financePaymentLines.paymentId, id));
         await this.writeLines(tx, a.companyId, id, b);
+        await this.settle(tx, a.companyId, id, b);
         return row;
       }),
       CHEQUE_CLASHES,
@@ -306,6 +348,7 @@ export class PaymentsService {
           // An approval can still be withdrawn until the money is paid.
           if (p.status !== 'PENDING' && !(p.status === 'APPROVED' && b.decision === 'REJECTED')) refuse('PAYMENT_STATE');
           const lines = await tx.select().from(financePaymentLines).where(eq(financePaymentLines.paymentId, p.id)).orderBy(asc(financePaymentLines.position));
+          const settles = await tx.select({ invoiceId: financeSettlements.invoiceId, amount: financeSettlements.amount }).from(financeSettlements).where(eq(financeSettlements.paymentId, p.id));
           await tx.insert(financeApprovals).values({
             companyId: a.companyId,
             paymentId: p.id,
@@ -314,7 +357,7 @@ export class PaymentsService {
             reason: b.reason || null,
             decidedBy: a.userId,
             standingInFor,
-            snapshot: { ...p, lines: lines.map((l) => ({ accountId: l.accountId, amount: l.amount, memo: l.memo })) },
+            snapshot: { ...p, lines: lines.map((l) => ({ accountId: l.accountId, amount: l.amount, memo: l.memo })), invoices: settles },
           });
           await tx.update(financePayments).set({ status: b.decision }).where(eq(financePayments.id, p.id));
           out.push(p);

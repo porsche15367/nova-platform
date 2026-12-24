@@ -59,7 +59,8 @@ export class AccountsService {
       isLeaf: r.isLeaf,
       moneyKind: r.moneyKind,
       active: r.active,
-      used: usedIds.has(r.id),
+      used: usedIds.has(r.id) || !!r.purpose,
+      purpose: r.purpose,
       balance: balance.get(r.id)!,
     }));
   }
@@ -72,6 +73,7 @@ export class AccountsService {
           await this.books.lock(tx, a.companyId);
           const parent = await this.one(tx, a.companyId, input.parentId);
           if (!parent.active) refuse('CLOSED_ACCOUNT');
+          if (parent.purpose) refuse('SYSTEM_ACCOUNT');
           if (parent.isLeaf) await tx.update(financeAccounts).set({ isLeaf: false }).where(eq(financeAccounts.id, parent.id));
           const code = input.code ?? nextCode(parent.code, (await this.all(a.companyId, tx)).map((x) => x.code));
           checkCode(code, parent.code);
@@ -91,7 +93,7 @@ export class AccountsService {
           await this.books.log(tx, a, 'ACCOUNT_ADDED', { code, nameEn: input.nameEn, nameAr: input.nameAr, type: parent.type, money: !!parent.moneyKind });
           return row;
         }),
-      { finance_accounts_code_uq: 'CODE_TAKEN', finance_lines_account_fk: 'USED_PARENT', finance_payments_account_fk: 'USED_PARENT', finance_payment_lines_account_fk: 'USED_PARENT' },
+      { finance_accounts_code_uq: 'CODE_TAKEN', finance_lines_account_fk: 'USED_PARENT', finance_invoice_lines_account_fk: 'USED_PARENT', finance_payments_account_fk: 'USED_PARENT', finance_payment_lines_account_fk: 'USED_PARENT' },
     );
   }
 
@@ -124,6 +126,7 @@ export class AccountsService {
 
   /** A closed account takes no more entries. What it owes or holds must be moved out first. */
   private async assertCanClose(tx: DbOrTx, acc: Account) {
+    if (acc.purpose) refuse('SYSTEM_ACCOUNT');
     const [child] = await tx
       .select({ id: financeAccounts.id })
       .from(financeAccounts)
@@ -150,10 +153,11 @@ export class AccountsService {
           await this.books.lock(tx, a.companyId);
           const acc = await this.one(tx, a.companyId, id);
           if (!acc.parentId) refuse('ROOT');
+          if (acc.purpose) refuse('SYSTEM_ACCOUNT');
           await tx.delete(financeAccounts).where(eq(financeAccounts.id, id));
           await this.books.log(tx, a, 'ACCOUNT_DELETED', { code: acc.code, nameEn: acc.nameEn, nameAr: acc.nameAr });
         }),
-      { finance_accounts_parent_fk: 'HAS_CHILDREN', finance_lines_account_fk: 'IN_USE', finance_payments_account_fk: 'IN_USE', finance_payment_lines_account_fk: 'IN_USE' },
+      { finance_accounts_parent_fk: 'HAS_CHILDREN', finance_lines_account_fk: 'IN_USE', finance_invoice_lines_account_fk: 'IN_USE', finance_payments_account_fk: 'IN_USE', finance_payment_lines_account_fk: 'IN_USE' },
     );
     return { ok: true };
   }

@@ -11,10 +11,18 @@ export type AccountType = (typeof ACCOUNT_TYPES)[number];
 export const MONEY_KINDS = ['CASH', 'CHEQUES_IN', 'CHEQUES_OUT'] as const;
 export type MoneyKind = (typeof MONEY_KINDS)[number];
 
+/** Accounts Nova books to by itself. They stay open, with nothing under them. */
+export const ACCOUNT_PURPOSES = ['SUPPLIERS'] as const;
+export type AccountPurpose = (typeof ACCOUNT_PURPOSES)[number];
+
+/** NEW lasts only until its entry is posted. */
+export const INVOICE_STATUSES = ['NEW', 'OPEN', 'VOID'] as const;
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
 export const ENTRY_STATUSES = ['DRAFT', 'POSTED'] as const;
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
 
-export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE'] as const;
+export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE', 'INVOICE'] as const;
 export type EntrySource = (typeof ENTRY_SOURCES)[number];
 
 /** PAYMENT pays someone; REVERSAL undoes an entry that brought money in, so money goes back out. */
@@ -54,6 +62,10 @@ export const FINANCE_EVENT_TYPES = [
   'APPROVAL_TAKEN_BACK',
   'BANK_CHECKED',
   'BANK_REOPENED',
+  'SUPPLIER_ADDED',
+  'SUPPLIER_CHANGED',
+  'INVOICE_SETTLED',
+  'INVOICE_UNSETTLED',
 ] as const;
 export type FinanceEventType = (typeof FINANCE_EVENT_TYPES)[number];
 
@@ -110,6 +122,18 @@ export const FINANCE_ERRORS = [
   'BANK_CHANGED',
   'BANK_CLOSING',
   'BANK_GAP',
+  'SYSTEM_ACCOUNT',
+  'SUPPLIER_TAKEN',
+  'SUPPLIER_TAX_TAKEN',
+  'SUPPLIER_CLOSED',
+  'INVOICE_TAKEN',
+  'INVOICE_TAX_TAKEN',
+  'INVOICE_SIMILAR',
+  'INVOICE_LINES',
+  'INVOICE_PAID',
+  'INVOICE_OVERPAID',
+  'INVOICE_STATE',
+  'INVOICE_OPENING',
 ] as const;
 export type FinanceError = (typeof FINANCE_ERRORS)[number];
 
@@ -140,6 +164,8 @@ export interface AccountItem {
   active: boolean;
   /** Has entries or drafts, so it can't become a group or be deleted. */
   used: boolean;
+  /** Nova books to it by itself. */
+  purpose: AccountPurpose | null;
   /** Debit less credit, in piasters. A group holds the total of everything under it. */
   balance: number;
 }
@@ -186,6 +212,8 @@ export interface EntryItem {
   payment: { id: string; number: number } | null;
   /** The cheque this entry is about. It is undone from the cheque's page. */
   chequeId: string | null;
+  /** The supplier invoice this entry books. Undoing the entry voids it. */
+  invoiceId: string | null;
 }
 
 export interface EntryDetail extends EntryItem {
@@ -314,7 +342,155 @@ export interface PaymentDecision {
   version: number;
 }
 
+export interface SupplierInput {
+  name: string;
+  /** Nine digits. No two suppliers share one. */
+  taxNumber?: string | null;
+  phone?: string | null;
+}
+
+export interface SupplierItem {
+  id: string;
+  name: string;
+  taxNumber: string | null;
+  phone: string | null;
+  active: boolean;
+  /** What the company owes them now. Below zero when it has paid ahead. */
+  owed: number;
+  /** Of the unpaid invoices, what is past its due date. */
+  overdue: number;
+}
+
+/** Unpaid invoices by how late they are, in piasters. */
+export interface InvoiceAges {
+  notDue: number;
+  days30: number;
+  days60: number;
+  days90: number;
+  older: number;
+}
+
+export interface SupplierSummary {
+  ages: InvoiceAges;
+  /** The balance of Owed to suppliers in the tree. */
+  books: number;
+  /** What the suppliers' own accounts add up to. */
+  suppliers: number;
+}
+
+export interface SupplierDetail extends SupplierItem {
+  ages: InvoiceAges;
+  /** Paid, but not used on an invoice yet. */
+  ahead: Array<{ paymentId: string; number: number; paidOn: string; left: number }>;
+}
+
+/** What moved a supplier's balance: up when the company owes more. */
+export interface SupplierRow {
+  id: string;
+  date: string;
+  memo: string;
+  amount: number;
+  balance: number;
+  entry: { id: string; number: number };
+  invoiceId: string | null;
+}
+
+export interface SupplierStatement {
+  opening: number;
+  closing: number;
+  /** Oldest first, up to 1,000. */
+  rows: SupplierRow[];
+}
+
+export interface InvoiceItem {
+  id: string;
+  /** The company's own running number. */
+  number: number;
+  /** The number the supplier printed on it. */
+  supplierNumber: string;
+  supplier: { id: string; name: string };
+  status: InvoiceStatus;
+  date: string;
+  dueDate: string;
+  memo: string;
+  amount: number;
+  paid: number;
+  /** In payments that wait for approval, or are approved and not paid yet. */
+  pending: number;
+  /** Not paid, and in no payment. */
+  left: number;
+  overdue: boolean;
+  opening: boolean;
+}
+
+export interface InvoiceDetail extends InvoiceItem {
+  /** Its ID at the Tax Authority, when it is an e-invoice. */
+  taxId: string | null;
+  createdByName: string;
+  createdAt: string;
+  lines: PaymentDetail['lines'];
+  entry: { id: string; number: number; date: string } | null;
+  /** The entry that undid it. */
+  voidedBy: { id: string; number: number } | null;
+  payments: Array<{ id: string; number: number; status: PaymentStatus; paidOn: string | null; amount: number }>;
+  /** Money already paid ahead to this supplier, which can be used here. */
+  ahead: SupplierDetail['ahead'];
+}
+
+export interface InvoiceInput {
+  supplierId: string;
+  supplierNumber: string;
+  date: string;
+  dueDate: string;
+  memo: string;
+  taxId?: string | null;
+  /** Owed from before the books started, so the opening balances already count it. It has an amount and no lines. */
+  opening?: boolean;
+  amount?: number;
+  lines: Array<{ accountId: string; amount: number; memo?: string | null }>;
+  /** Save it although one like it is already here. */
+  sure?: boolean;
+}
+
+export type InvoiceFilter = 'UNPAID' | 'OVERDUE' | 'PAID' | 'VOID';
+export const INVOICE_FILTERS = ['UNPAID', 'OVERDUE', 'PAID', 'VOID'] as const satisfies readonly InvoiceFilter[];
+
+/**
+ * An invoice number without typing differences: "INV 145", "inv-145" and "INV ١٤٥" are the same number.
+ * Two numbers next to each other stay apart, so 145/2027 is not 1452027.
+ */
+export function invoiceKey(text: string): string {
+  return westernDigits(text)
+    .normalize('NFKC')
+    .toUpperCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/(\d) (?=\d)/g, '$1/')
+    .replace(/ /g, '');
+}
+
+/** What is left of a key without its letters and leading zeros: 0145, 145 and INV145 look alike. */
+export function invoiceLike(key: string): string {
+  const digits = key.match(/\d+/g)?.map((d) => d.replace(/^0+(?=\d)/, ''));
+  return digits?.join('/') ?? key;
+}
+
+/** A supplier's name without typing differences, to catch the same one added twice. */
+export function supplierKey(name: string): string {
+  return westernDigits(name)
+    .normalize('NFKD')
+    .replace(/\p{M}|ـ/gu, '')
+    .toUpperCase()
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
 export interface PaymentDetail extends PaymentItem {
+  supplier: { id: string; name: string } | null;
+  /** The supplier invoices it pays, and how much of each. */
+  invoices: Array<{ id: string; number: number; supplierNumber: string; date: string; total: number; amount: number }>;
   lines: Array<{ accountId: string; accountCode: string; accountNameEn: string; accountNameAr: string; amount: number; memo: string | null }>;
   decisions: PaymentDecision[];
   entry: { id: string; number: number } | null;
@@ -333,6 +509,8 @@ export interface PaymentInput {
   passChequeId?: string | null;
   alreadyPaid: boolean;
   dueDate?: string | null;
+  /** Pays a supplier: these invoices, and an amount ahead of any invoice. The payee and the lines then come from here. */
+  supplier?: { id: string; invoices: Array<{ id: string; amount: number }>; ahead: number } | null;
   lines: Array<{ accountId: string; amount: number; memo?: string | null }>;
 }
 
@@ -515,7 +693,7 @@ export function monthEnd(month: string): string {
   return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 }
 
-type StarterAccount = { code: string; en: string; ar: string; money?: MoneyKind; cashBox?: boolean };
+type StarterAccount = { code: string; en: string; ar: string; money?: MoneyKind; cashBox?: boolean; purpose?: AccountPurpose };
 const g = (code: string, en: string, ar: string, money?: MoneyKind, cashBox?: boolean): StarterAccount => ({ code, en, ar, money, cashBox });
 
 /**
@@ -543,7 +721,7 @@ export const STARTER_TREE: StarterAccount[] = [
   g('1590', 'Accumulated depreciation', 'مجمع الإهلاك'),
   g('2', 'Liabilities', 'الالتزامات'),
   g('21', 'Owed by the company', 'مستحقات على الشركة'),
-  g('2101', 'Owed to suppliers', 'الموردون'),
+  { ...g('2101', 'Owed to suppliers', 'الموردون'), purpose: 'SUPPLIERS' },
   g('2102', 'Owed to the sales team', 'عمولات مستحقة لفريق المبيعات'),
   g('2103', 'Salaries due', 'رواتب مستحقة'),
   g('2104', 'Client money held', 'أمانات العملاء'),

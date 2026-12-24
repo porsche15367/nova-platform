@@ -53,12 +53,24 @@ const MESSAGES: Record<FinanceError, string> = {
   BANK_CHANGED: 'Some of these lines were matched or removed meanwhile. Look again',
   BANK_CLOSING: 'Enter the closing balance first',
   BANK_GAP: 'The lines and the closing balance do not add up yet',
+  SYSTEM_ACCOUNT: 'Nova books to this account by itself, so it stays open with nothing under it',
+  SUPPLIER_TAKEN: 'This supplier is already in the list',
+  SUPPLIER_TAX_TAKEN: 'Another supplier already has this tax number',
+  SUPPLIER_CLOSED: 'This supplier is closed. Open it again first',
+  INVOICE_TAKEN: 'This supplier’s invoice with this number is already recorded',
+  INVOICE_TAX_TAKEN: 'An invoice with this Tax Authority ID is already recorded',
+  INVOICE_SIMILAR: 'An invoice that looks like this one is already recorded. Check that they are not the same',
+  INVOICE_LINES: 'Say what the invoice is for, on accounts that don’t hold money',
+  INVOICE_PAID: 'Payments are linked to this invoice. Take them off first',
+  INVOICE_OVERPAID: 'This is more than what is left to pay on the invoice, or left of the payment',
+  INVOICE_STATE: 'This invoice has moved on, so this can no longer be done',
+  INVOICE_OPENING: 'These invoices add up to more than the opening balance owed to suppliers',
   CHEQUE_OPENING: 'These cheques add up to more than the opening balance of their account',
 };
 
 /** A refusal by the rules of the books: 409 with a code. */
-export function refuse(code: FinanceError): never {
-  throw new ConflictException({ code, message: MESSAGES[code] });
+export function refuse(code: FinanceError, extra: object = {}): never {
+  throw new ConflictException({ ...extra, code, message: MESSAGES[code] });
 }
 
 type PgError = { code?: string; constraint?: string; message?: string; cause?: PgError };

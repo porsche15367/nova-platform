@@ -78,6 +78,9 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
           @if (e.reversedBy; as r) {
             <a class="link" [routerLink]="['/accounting/entries', r.id]">{{ i.t('fin.reversedByN', { n: r.number }) }}</a>
           }
+          @if (e.invoiceId) {
+            <a class="link" [routerLink]="['/accounting/suppliers/invoices', e.invoiceId]">{{ i.t('fin.sup.openInvoice') }}</a>
+          }
           @if (e.chequeId) {
             <a class="link" [routerLink]="['/accounting/cheques', e.chequeId]">{{ i.t('fin.openCheque') }}</a>
           }

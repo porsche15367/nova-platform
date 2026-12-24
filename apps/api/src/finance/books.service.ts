@@ -101,6 +101,7 @@ export class BooksService {
           isLeaf: !groups.has(s.code),
           moneyKind: s.money ?? null,
           cashBox: s.cashBox ?? false,
+          purpose: s.purpose ?? null,
         };
       }),
     );
@@ -182,6 +183,15 @@ export class BooksService {
       .orderBy(asc(financeAccounts.code))
       .limit(1);
     return acc?.id ?? refuse('CHEQUE_ACCOUNT');
+  }
+
+  /** The account everything owed to suppliers sits in. */
+  async supplierAccount(db: DbOrTx, companyId: string): Promise<string> {
+    const [acc] = await db
+      .select({ id: financeAccounts.id })
+      .from(financeAccounts)
+      .where(and(eq(financeAccounts.companyId, companyId), eq(financeAccounts.purpose, 'SUPPLIERS')));
+    return acc?.id ?? refuse('NOT_STARTED');
   }
 
   // ---------- history ----------
