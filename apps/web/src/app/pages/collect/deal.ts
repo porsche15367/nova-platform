@@ -293,7 +293,7 @@ export class CollectDealPage {
     try {
       this.q.set(await work());
       this.form.set('');
-      this.registry.invalidate('collect', 'collect-summary');
+      this.registry.invalidate('collect', 'collect-summary', 'fin-com', 'fin-com-summary', 'fin-com-deal', 'fin-com-expected');
       this.flash.show(this.i.t(done));
     } catch (e) {
       this.error.set(this.say(e));

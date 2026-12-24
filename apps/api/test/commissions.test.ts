@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { addMonths, type AccountItem, type CollectionDetail, type CommissionRow, type CommissionSummary, type DealCommission, type DeveloperOwed, type EntryItem, type TermsItem } from '@nova/shared';
+import { addMonths, type AccountItem, type CollectionDetail, type CommissionRow, type CommissionSummary, type DealCommission, type DeveloperOwed, type EntryItem, type ExpectedCommission, type ExpectedRow, type TermsItem } from '@nova/shared';
 import { resetInfra } from './setup';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
 import { sql } from 'drizzle-orm';
 import type { Db } from '../src/database/db';
+import { CommissionReminders } from '../src/finance/commission-forecast.service';
 import { CommissionFiller } from '../src/finance/commissions.service';
 
 let app: INestApplication;
@@ -252,6 +253,77 @@ describe('commissions', () => {
     const mine = owed.find((o) => o.developer === 'Collect Dev');
     const rows: CommissionRow[] = (await read('commissions?view=OWED&developer=collect dev&limit=100')).items;
     expect(rows.reduce((n, r) => n + r.part!.left, 0)).toBe(mine?.owed ?? 0);
+  });
+
+  it('are expected in the month their money should come', async () => {
+    const where = async (id: string) => {
+      const { buckets }: ExpectedCommission = await read('commissions/expected?developer=collect dev');
+      const found: Array<[number, string, string | null]> = [];
+      for (const b of buckets) {
+        const rows: ExpectedRow[] = await read(`commissions/expected/${b.bucket}?developer=collect dev`);
+        expect(rows.length).toBe(b.parts);
+        expect(rows.reduce((s, r) => s + r.part.left, 0)).toBe(b.expected);
+        for (const r of rows) if (r.dealId === id) found.push([r.part.position, b.bucket, r.day]);
+      }
+      return found.sort((x, y) => x[0] - y[0]);
+    };
+    const month = (k: number) => plus(k).slice(0, 7);
+    const id = await sold();
+    await app.get(CommissionFiller).sweep();
+    // The first installment is ten days late, so nobody knows when its part comes.
+    expect(await where(id)).toEqual([[0, 'LATE', plus(20)], [1, month(130), plus(130)]]);
+    const noon = `${plus(40)}T10:00:00.000Z`;
+    await post(id, 'remind', { at: noon, reason: 'Client is travelling' });
+    expect((await where(id))[0]).toEqual([0, month(70), plus(70)]);
+    await pay(id, 50_000_00);
+    expect((await where(id))[0]).toEqual([0, month(30), plus(30)]);
+    const [p1, p2] = (await commission(id)).parts;
+    await earn(p1.id, 201, { date: plus(-40) });
+    expect((await where(id))[0]).toEqual([0, 'LATE', plus(-10)]);
+    expect((await send(`commissions/parts/${p2.id}/remind`, { at: noon, reason: 'Not yet' }, 409)).code).toBe('COMMISSION_STATE');
+    const d: DealCommission = await send(`commissions/parts/${p1.id}/remind`, { at: noon, reason: 'They pay next month' });
+    expect(d.parts[0]).toMatchObject({ remind: { at: noon, reason: 'They pay next month' }, daysLate: 10 });
+    expect((await where(id))[0]).toEqual([0, month(40), plus(40)]);
+    await receive([[p1.id, 12_500_00]]);
+    expect(await where(id)).toEqual([[1, month(130), plus(130)]]);
+    await db.execute(sql`delete from deal_payment_plans where deal_id = ${id}`);
+    expect(await where(id)).toEqual([[1, 'NO_PLAN', null]]);
+    const all: ExpectedCommission = await read('commissions/expected');
+    expect(all.developers).toContain('Collect Dev');
+    expect(all.projects).toContain('Collect Project');
+    expect(((await read(`commissions/expected?teamId=${all.teams[0].id}`)) as ExpectedCommission).buckets.length).toBeGreaterThan(0);
+  });
+
+  it('are asked about at 10:00, and again every morning or when the accountant said', async () => {
+    const sweep = (at: string) => app.get(CommissionReminders).sweep(new Date(at));
+    const rang = async () => {
+      const { rows } = await db.execute(sql`delete from notifications where user_id = ${U('finance')} and type::text like 'COMMISSION%' returning type, data->>'dealId' as deal`);
+      return rows.map((r) => [r.type, r.deal ?? null]);
+    };
+    const ring = async (at: string) => (await sweep(at), rang());
+    // Everything older is answered, so only this deal rings.
+    await db.execute(sql`insert into commission_reminders (part_id, company_id, last_sent_at) select id, company_id, 'infinity' from commission_parts on conflict (part_id) do update set last_sent_at = 'infinity'`);
+    const id = await sold();
+    await app.get(CommissionFiller).sweep();
+    const early = (k: number) => `${plus(k)}T05:00:00Z`;
+    const later = (k: number) => `${plus(k)}T09:00:00Z`;
+    expect(await ring(later(0))).toEqual([]);
+    await pay(id, 50_000_00);
+    expect(await ring(early(1))).toEqual([]);
+    await Promise.all([sweep(later(1)), sweep(later(1))]);
+    expect(await rang()).toEqual([['COMMISSION_READY', id]]);
+    expect(await ring(later(1))).toEqual([]);
+    expect(await ring(later(2))).toEqual([['COMMISSION_READY', id]]);
+    const [p1] = (await commission(id)).parts;
+    await earn(p1.id);
+    expect(await ring(later(29))).toEqual([]);
+    expect(await ring(later(30))).toEqual([['COMMISSION_DUE', id]]);
+    expect(await ring(early(31))).toEqual([]);
+    await send(`commissions/parts/${p1.id}/remind`, { at: `${plus(35)}T12:00:00.000Z`, reason: 'They asked for a week' });
+    expect(await ring(later(33))).toEqual([]);
+    expect(await ring(`${plus(35)}T12:01:00Z`)).toEqual([['COMMISSION_DUE', id]]);
+    await receive([[p1.id, 12_500_00]]);
+    expect(await ring(later(40))).toEqual([]);
   });
 
   it('are seen by the CEO and the GM, and never by sales', async () => {

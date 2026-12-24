@@ -1333,6 +1333,18 @@ export const commissionParts = pgTable(
   ],
 );
 
+/** When the accountant was last asked about a part, and when they want to be asked again. That counts only for the due day it was set on. */
+export const commissionReminders = pgTable('commission_reminders', {
+  partId: uuid('part_id')
+    .primaryKey()
+    .references(() => commissionParts.id, { onDelete: 'cascade' }),
+  companyId: companyId(),
+  remindAt: timestamp('remind_at', { withTimezone: true }),
+  remindDue: date('remind_due', { mode: 'string' }),
+  remindReason: text('remind_reason'),
+  lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
+});
+
 /** Money, a cheque or tax held back that a developer paid commission with. It counts while its entry stands and its cheque has not bounced. */
 export const commissionReceipts = pgTable(
   'commission_receipts',

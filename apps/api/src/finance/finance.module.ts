@@ -10,6 +10,7 @@ import { MonthlyAlerts, SummaryService } from './summary.service';
 import { FinanceController } from './finance.controller';
 import { InvoicesService } from './invoices.service';
 import { PaymentsService } from './payments.service';
+import { CommissionForecast, CommissionReminders } from './commission-forecast.service';
 import { CommissionsController } from './commissions.controller';
 import { CommissionFiller, CommissionsService } from './commissions.service';
 import { RegularsController } from './regulars.controller';
@@ -22,10 +23,10 @@ import { SuppliersService } from './suppliers.service';
 /** The company's books. Depends only on the core, so a company can run it with or without the brokerage module. */
 @Module({
   controllers: [FinanceController, SuppliersController, StaffCashController, RegularsController, CommissionsController],
-  providers: [BooksService, AccountsService, EntriesService, ApproverService, PaymentsService, SuppliersService, InvoicesService, ChequesService, ChequeReminders, StaffCashService, StaffCashReminders, RegularsService, RegularReminders, CommissionsService, CommissionFiller, BankService, SummaryService, MonthlyAlerts],
+  providers: [BooksService, AccountsService, EntriesService, ApproverService, PaymentsService, SuppliersService, InvoicesService, ChequesService, ChequeReminders, StaffCashService, StaffCashReminders, RegularsService, RegularReminders, CommissionsService, CommissionFiller, CommissionForecast, CommissionReminders, BankService, SummaryService, MonthlyAlerts],
 })
 export class FinanceModule {}
 
 /** The reminders alone, for the worker process. */
-@Module({ providers: [ChequeReminders, StaffCashReminders, RegularReminders, CommissionFiller, MonthlyAlerts], exports: [ChequeReminders, StaffCashReminders, RegularReminders, CommissionFiller, MonthlyAlerts] })
+@Module({ providers: [ChequeReminders, StaffCashReminders, RegularReminders, CommissionFiller, CommissionReminders, MonthlyAlerts], exports: [ChequeReminders, StaffCashReminders, RegularReminders, CommissionFiller, CommissionReminders, MonthlyAlerts] })
 export class FinanceCoreModule {}

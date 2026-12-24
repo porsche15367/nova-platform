@@ -51,6 +51,8 @@ export interface CommissionPart {
   opening: boolean;
   /** The entry that put it in the books. */
   entryId: string | null;
+  /** "Ask again", for a part the developer is late on. */
+  remind: { at: string; reason: string } | null;
 }
 
 export interface CommissionRow {
@@ -126,6 +128,37 @@ export interface ReceiptInput {
   withheld: number;
   /** What it pays. The total is what was received and what was held back. */
   parts: Array<{ id: string; amount: number }>;
+}
+
+export interface ExpectedFilter {
+  developer?: string;
+  project?: string;
+  teamId?: string;
+}
+/** A month such as 2027-02, LATE for a day that passed with no new one, or NO_PLAN when no payment plan says when. */
+export interface ExpectedBucket {
+  bucket: string;
+  expected: number;
+  /** The part of it that is already owed. */
+  owed: number;
+  /** The part of it from payment plans nobody has checked yet. */
+  unchecked: number;
+  parts: number;
+}
+/** When commission should reach Nova. The names are every one there is to filter by. */
+export interface ExpectedCommission {
+  buckets: ExpectedBucket[];
+  developers: string[];
+  projects: string[];
+  teams: Array<{ id: string; name: string }>;
+}
+export interface ExpectedRow extends CommissionRow {
+  part: CommissionPart;
+  /** The day the money should arrive. */
+  day: string | null;
+  /** The installment that unlocks it. */
+  clientDue: string | null;
+  unchecked: boolean;
 }
 
 /** A commission split by its agreement. The last part takes the rounding, so the parts always add up. */

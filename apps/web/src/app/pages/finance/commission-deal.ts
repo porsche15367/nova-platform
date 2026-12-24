@@ -53,6 +53,9 @@ import { COMMISSION_KEYS, partLine, partWhen } from './commissions';
                     @if (p.state === 'READY' || p.state === 'EARNED') {
                       <span class="block text-[13px]" [class]="p.daysLate ? 'font-medium text-urgent' : 'text-ink-muted'">{{ line(p) }}</span>
                     }
+                    @if (p.remind; as r) {
+                      <span class="block text-[13px]">{{ i.t('fin.chq.remindOn', { at: i.dt(r.at), reason: r.reason }) }}</span>
+                    }
                     @if (p.opening) {
                       <span class="block text-[13px] text-ink-muted">{{ i.t('fin.com.earlyChip') }}</span>
                     }
@@ -78,13 +81,30 @@ import { COMMISSION_KEYS, partLine, partWhen } from './commissions';
                     }
                     @if (p.state === 'EARNED') {
                       <a class="btn btn-sm btn-primary" routerLink="/accounting/commissions/receive" [queryParams]="{ developer: d.developer ?? '', part: p.id }">{{ i.t('fin.com.receive') }}</a>
+                      @if (p.dueDate! <= day0) {
+                        <button type="button" class="btn btn-sm btn-secondary" (click)="start(p, 'later')">{{ i.t('fin.com.later') }}</button>
+                      }
                     }
                     @if (p.opening) {
                       <button type="button" class="btn btn-sm btn-ghost" [disabled]="busy()" (click)="unearn(p)">{{ i.t('fin.com.unearn') }}</button>
                     }
                   </div>
                 }
-                @if (open()?.id === p.id) {
+                @if (open()?.id === p.id && form() === 'later') {
+                  <form class="flex flex-col gap-3 rounded-lg bg-sunken p-4" (submit)="$event.preventDefault(); later(p)">
+                    <b>{{ i.t('fin.com.laterTitle') }}</b>
+                    <p class="m-0 text-[13px] text-ink-muted">{{ i.t('fin.com.dueStays') }}</p>
+                    <div class="flex flex-wrap gap-3">
+                      <label class="field w-44">{{ i.t('fin.date') }}<input class="input" type="date" [min]="day0" [value]="date()" (input)="date.set(val($event))" /></label>
+                      <label class="field w-36">{{ i.t('collect.time') }}<input class="input" type="time" [value]="time()" (input)="time.set(val($event))" /></label>
+                      <label class="field flex-[1_1_220px]">{{ i.t('fin.chq.why') }}<input class="input" maxlength="300" [value]="reason()" (input)="reason.set(val($event))" /></label>
+                    </div>
+                    <div class="flex gap-2">
+                      <button type="submit" class="btn btn-primary" [disabled]="busy()">{{ i.t('collect.set') }}</button>
+                      <button type="button" class="btn btn-ghost" (click)="close()">{{ i.t('common.cancel') }}</button>
+                    </div>
+                  </form>
+                } @else if (open()?.id === p.id) {
                   <form class="flex flex-col gap-3 rounded-lg bg-sunken p-4" (submit)="$event.preventDefault(); earn(p)">
                     <b>{{ i.t(form() === 'early' ? 'fin.com.early' : 'fin.com.earnTitle') }}</b>
                     <p class="m-0 text-[13px] text-ink-muted">{{ i.t(form() === 'early' ? 'fin.com.earlyHint' : 'fin.com.earnHint', { amount: egp(p.amount) }) }}</p>
@@ -177,11 +197,14 @@ export class CommissionDealPage {
   protected readonly q = query(() => ['fin-com-deal', this.id()], (k) => api.finance.commissionDeal(String(k[1])));
   protected readonly deal = computed(() => (this.q.data()?.dealId === this.id() ? this.q.data()! : null));
 
-  protected readonly form = signal<'' | 'parts' | 'earn' | 'early'>('');
+  protected readonly form = signal<'' | 'parts' | 'earn' | 'early' | 'later'>('');
   protected readonly open = signal<CommissionPart | null>(null);
   protected readonly rows = signal<PartRow[]>([]);
   protected readonly date = signal('');
   protected readonly left = signal('');
+  protected readonly time = signal('');
+  protected readonly reason = signal('');
+  protected readonly day0 = today();
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected val = (e: Event) => (e.target as HTMLInputElement).value;
@@ -211,10 +234,12 @@ export class CommissionDealPage {
     this.rows.set(rest.length ? rest : [partRow()]);
     this.form.set('parts');
   }
-  protected start(p: CommissionPart, how: 'earn' | 'early') {
+  protected start(p: CommissionPart, how: 'earn' | 'early' | 'later') {
     this.error.set('');
     this.date.set(how === 'earn' ? (p.earnedOn ?? today()) : '');
     this.left.set(fmtEgp(p.amount));
+    this.time.set('10:00');
+    this.reason.set('');
     this.open.set(p);
     this.form.set(how);
   }
@@ -253,6 +278,14 @@ export class CommissionDealPage {
     const left = /^[0٠]+$/.test(this.left().trim()) ? 0 : parseEgp(this.left());
     if (left === null || left > p.amount) return this.error.set(this.i.t('fin.com.need.left', { max: fmtEgp(p.amount) }));
     void this.run(() => api.finance.earnCommission(p.id, { opening: true, date, left }), 'fin.com.saved');
+  }
+  protected later(p: CommissionPart) {
+    const need = (k: string) => this.error.set(this.i.t(`fin.chq.need.${k}`));
+    if (!this.date()) return need('when');
+    const at = new Date(`${this.date()}T${this.time() || '10:00'}`);
+    if (at.getTime() <= Date.now()) return need('past');
+    if (this.reason().trim().length < 3) return need('reason');
+    void this.run(() => api.finance.remindCommission(p.id, { at: at.toISOString(), reason: this.reason().trim() }), 'fin.chq.laterDone');
   }
   protected unearn(p: CommissionPart) {
     void this.run(() => api.finance.unearnCommission(p.id), 'fin.com.saved');

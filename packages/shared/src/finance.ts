@@ -73,6 +73,7 @@ export const FINANCE_EVENT_TYPES = [
   'TERMS_SET',
   'TERMS_REMOVED',
   'COMMISSION_SET',
+  'COMMISSION_LATER',
 ] as const;
 export type FinanceEventType = (typeof FINANCE_EVENT_TYPES)[number];
 

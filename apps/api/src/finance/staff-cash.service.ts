@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { fmtEgp, REMIND_HOUR, type StaffCashDetail, type StaffCashItem, type StaffCashSummary, type StaffSettleInput } from '@nova/shared';
+import { fmtEgp, REMIND_HOUR, REMIND_MAX_MS, type StaffCashDetail, type StaffCashItem, type StaffCashSummary, type StaffSettleInput } from '@nova/shared';
 import type { CompanyActor } from '../auth/decorators';
 import { businessDay } from '../common/time';
 import { DB } from '../common/tokens';
@@ -14,7 +14,6 @@ import { EntriesService } from './entries.service';
 import { asRefusal, refuse } from './finance.errors';
 
 const LISTED = 200;
-const REMIND_MAX_MS = 366 * 86_400_000;
 const CLASHES = { finance_staff_cash_left: 'STAFF_CASH_OVER' } as const;
 
 /** Cash people hold for the company (عهدة). It is handed over by an approved payment; settling it needs no second approval. */
