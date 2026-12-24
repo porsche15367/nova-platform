@@ -1,4 +1,4 @@
-import type { PropertyItem } from '@nova/shared';
+import { planSummary, type PropertyItem } from '@nova/shared';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { forwardRef } from 'react';
@@ -39,6 +39,11 @@ export const PropertySheet = forwardRef<SheetRef, { unit: PropertyItem | null; o
     const project = useQuery({
       queryKey: ['inv-project', u?.projectId],
       queryFn: async () => (await api.inventory.projects({ id: u!.projectId, limit: 1 })).items[0] ?? null,
+      enabled: !!u,
+    });
+    const plans = useQuery({
+      queryKey: ['project-plans', u?.projectId],
+      queryFn: () => api.plans.forProject(u!.projectId),
       enabled: !!u,
     });
     const held = useQuery({
@@ -155,6 +160,23 @@ export const PropertySheet = forwardRef<SheetRef, { unit: PropertyItem | null; o
                   : []),
               ]}
             />
+            {plans.data?.some((x) => x.active) ? (
+              <>
+                <View style={{ marginHorizontal: -space.lg }}>
+                  <SectionTitle>{i.t('plans.ofProject')}</SectionTitle>
+                </View>
+                {plans.data
+                  .filter((x) => x.active)
+                  .map((x) => (
+                    <View key={x.id} style={{ gap: 2 }}>
+                      <Text variant="bodyStrong">{x.name}</Text>
+                      <Text variant="small" tone="muted">
+                        {planSummary(i, x.steps)}
+                      </Text>
+                    </View>
+                  ))}
+              </>
+            ) : null}
           </>
         ) : null}
       </Sheet>

@@ -14,6 +14,9 @@ const LOOK: Partial<Record<NotificationItem['type'], { icon: IconName; tint: Tin
   DEAL_CREATED: { icon: 'wallet', tint: 'positive' },
   LEAD_MOVED: { icon: 'users', tint: 'muted' },
   AUTO_SWITCHED: { icon: 'users', tint: 'muted' },
+  PLAN_NEEDED: { icon: 'calendar', tint: 'clock' },
+  PLAN_RETURNED: { icon: 'calendar', tint: 'urgent' },
+  PLAN_READY: { icon: 'calendar', tint: 'action' },
   UNIT_RELEASED: { icon: 'home', tint: 'muted' },
 };
 export const alertLook = (n: NotificationItem) =>
