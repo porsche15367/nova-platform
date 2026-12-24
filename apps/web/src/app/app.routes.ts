@@ -40,6 +40,8 @@ export const appRoutes: Routes = [
           { path: 'entries/:id', loadComponent: () => import('./pages/finance/entry').then((m) => m.EntryPage) },
           { path: 'payments', loadComponent: () => import('./pages/finance/payments').then((m) => m.PaymentsPage) },
           { path: 'payments/:id', loadComponent: () => import('./pages/finance/payment').then((m) => m.PaymentPage) },
+          { path: 'cheques', loadComponent: () => import('./pages/finance/cheques').then((m) => m.ChequesPage) },
+          { path: 'cheques/:id', loadComponent: () => import('./pages/finance/cheque').then((m) => m.ChequePage) },
           { path: 'tree', loadComponent: () => import('./pages/finance/tree').then((m) => m.TreePage) },
           { path: 'tree/:id', loadComponent: () => import('./pages/finance/statement').then((m) => m.StatementPage) },
           { path: 'balance', loadComponent: () => import('./pages/finance/balance').then((m) => m.BalancePage) },

@@ -143,7 +143,7 @@ describe('entries', () => {
       [['2101', 100], ['1205', -100]], // a client's cheque passed on
       [['1101', 100], ['5401', 100], ['1102', -200]], // a transfer with an expense tucked in
     ];
-    for (const lines of out) expect((await post(await draft(`${m1}-10`, lines), 409)).code, JSON.stringify(lines)).toBe('NEEDS_APPROVAL');
+    for (const lines of out) expect((await post(await draft(`${m1}-10`, lines), 409)).code, JSON.stringify(lines)).toBe(lines.some(([c]) => c === '2105' || c === '1205') ? 'NEEDS_CHEQUE' : 'NEEDS_APPROVAL');
     await booked(`${m1}-10`, [['1101', 1_000_00], ['1102', -1_000_00]]);
     const receipt = await booked(`${m1}-12`, [['1102', 50_000_00], ['1201', -50_000_00]]);
     // Undoing a receipt takes the money back out.

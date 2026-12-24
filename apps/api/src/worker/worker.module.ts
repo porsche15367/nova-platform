@@ -7,12 +7,13 @@ import { NotificationsSenderModule } from '../notifications/notifications.module
 import { ClockModule } from '../clock/clock.module';
 import { BrokerageCoreModule } from '../brokerage.module';
 import { CollectionsCoreModule } from '../collections/collections.module';
+import { FinanceCoreModule } from '../finance/finance.module';
 import { ClockWorker } from './clock.worker';
 import { CollectionWorker } from './collection.worker';
 import { RetentionWorker } from './retention.worker';
 
 @Module({
-  imports: [DatabaseModule, RedisModule, OrgModule, SettingsModule, NotificationsSenderModule, ClockModule, BrokerageCoreModule, CollectionsCoreModule],
+  imports: [DatabaseModule, RedisModule, OrgModule, SettingsModule, NotificationsSenderModule, ClockModule, BrokerageCoreModule, CollectionsCoreModule, FinanceCoreModule],
   providers: [ClockWorker, CollectionWorker, RetentionWorker],
 })
 export class WorkerModule {}

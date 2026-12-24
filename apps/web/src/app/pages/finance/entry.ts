@@ -78,7 +78,10 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
           @if (e.reversedBy; as r) {
             <a class="link" [routerLink]="['/accounting/entries', r.id]">{{ i.t('fin.reversedByN', { n: r.number }) }}</a>
           }
-          @if (b.canWrite() && e.status === 'POSTED' && !e.reversedBy && e.source !== 'REVERSAL' && !reversing()) {
+          @if (e.chequeId) {
+            <a class="link" [routerLink]="['/accounting/cheques', e.chequeId]">{{ i.t('fin.openCheque') }}</a>
+          }
+          @if (b.canWrite() && e.status === 'POSTED' && !e.reversedBy && e.source !== 'REVERSAL' && !e.chequeId && !reversing()) {
             <button type="button" class="btn btn-move ms-auto" (click)="startReverse(e)">{{ i.t('fin.reverse') }}</button>
           }
         </div>
@@ -189,7 +192,7 @@ export class EntryPage {
   protected readonly error = signal('');
 
   protected readonly options = computed(() =>
-    (this.accounts.data() ?? []).filter((a) => a.isLeaf && a.active).map((a) => ({ id: a.id, code: a.code, label: `${a.code} ${this.b.name(a)}` })),
+    (this.accounts.data() ?? []).filter((a) => a.isLeaf && a.active && (this.opening() || !a.moneyKind || a.moneyKind === 'CASH')).map((a) => ({ id: a.id, code: a.code, label: `${a.code} ${this.b.name(a)}` })),
   );
   protected readonly sums = computed(() => {
     const add = (k: 'debit' | 'credit') => this.rows().reduce((n, r) => n + (parseEgp(r[k]) ?? 0), 0);

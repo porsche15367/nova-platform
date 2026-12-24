@@ -37,6 +37,8 @@ import {
   MONEY_KINDS,
   ORG_UNIT_KINDS,
   PLAN_STATUSES,
+  CHEQUE_DIRECTIONS,
+  CHEQUE_STATUSES,
   PAYMENT_KINDS,
   PAYMENT_STATUSES,
   PROPERTY_STATUSES,
@@ -45,6 +47,7 @@ import {
   type CollectionEvent,
   type CompanyRules,
   type FinanceEventItem,
+  type ChequeStep,
   type FinanceEventType,
   type PlanStep,
 } from '@nova/shared';
@@ -751,6 +754,9 @@ export const financeEntries = pgTable(
     reversesEntryId: uuid('reverses_entry_id').references((): AnyPgColumn => financeEntries.id),
     /** The approved payment that lets this entry take money out. */
     paymentId: uuid('payment_id').references((): AnyPgColumn => financePayments.id),
+    /** The cheque it moves, and how. */
+    chequeId: uuid('cheque_id').references((): AnyPgColumn => financeCheques.id),
+    chequeStep: text('cheque_step').$type<ChequeStep>(),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id),
@@ -763,6 +769,7 @@ export const financeEntries = pgTable(
     unique('finance_entries_number_uq').on(t.companyId, t.number),
     unique('finance_entries_reverses_uq').on(t.reversesEntryId),
     unique('finance_entries_payment_uq').on(t.paymentId),
+    index('finance_entries_cheque_idx').on(t.chequeId).where(sql`${t.chequeId} is not null`),
     index('finance_entries_page_idx').on(t.companyId, t.entryDate.desc().nullsLast(), t.createdAt.desc().nullsLast(), t.id.desc().nullsLast()),
     check('finance_entries_posted', sql`(${t.status} = 'POSTED') = (${t.number} is not null) and (${t.status} = 'POSTED') = (${t.postedAt} is not null) and (${t.status} = 'POSTED') = (${t.postedBy} is not null)`),
     check('finance_entries_reversal', sql`(${t.source} = 'REVERSAL') = (${t.reversesEntryId} is not null)`),
@@ -850,6 +857,11 @@ export const financePayments = pgTable(
     reversesEntryId: uuid('reverses_entry_id').references((): AnyPgColumn => financeEntries.id),
     paidOn: date('paid_on', { mode: 'string' }),
     reference: text('reference'),
+    /** Set when Nova writes a cheque: its number and the account it draws on. The money account is then Cheques given. */
+    chequeNumber: text('cheque_number'),
+    chequeBankId: uuid('cheque_bank_id').references(() => financeAccounts.id),
+    /** The received cheque passed on. The money account is then Cheques received. */
+    passChequeId: uuid('pass_cheque_id').references((): AnyPgColumn => financeCheques.id),
     preparedBy: uuid('prepared_by')
       .notNull()
       .references(() => users.id),
@@ -863,9 +875,59 @@ export const financePayments = pgTable(
     index('finance_payments_status_idx').on(t.companyId, t.status, t.number.desc().nullsLast()),
     index('finance_payments_account_idx').on(t.moneyAccountId),
     uniqueIndex('finance_payments_reversal_uq').on(t.reversesEntryId).where(sql`${t.status} in ('PENDING', 'APPROVED')`),
+    uniqueIndex('finance_payments_pass_uq').on(t.passChequeId).where(sql`${t.status} in ('PENDING', 'APPROVED')`),
+    uniqueIndex('finance_payments_cheque_uq').on(t.chequeBankId, t.chequeNumber).where(sql`${t.status} in ('PENDING', 'APPROVED')`),
+    check('finance_payments_cheque', sql`(${t.chequeNumber} is null) = (${t.chequeBankId} is null) and (${t.chequeNumber} is null or ${t.passChequeId} is null)`),
     check('finance_payments_leaf', sql`${t.moneyAccountIsLeaf}`),
     check('finance_payments_amount', sql`${t.amount} > 0`),
     check('finance_payments_kind', sql`(${t.kind} = 'PAYMENT') = (${t.moneyAccountId} is not null) and (${t.kind} = 'REVERSAL') = (${t.reversesEntryId} is not null)`),
+  ],
+);
+
+export const chequeDirectionEnum = pgEnum('cheque_direction', CHEQUE_DIRECTIONS);
+export const chequeStatusEnum = pgEnum('cheque_status', CHEQUE_STATUSES);
+
+/** Cheques received and given. Only a posted entry moves one: see 0022_cheque_rules.sql. */
+export const financeCheques = pgTable(
+  'finance_cheques',
+  {
+    id: id(),
+    companyId: companyId(),
+    direction: chequeDirectionEnum('direction').notNull(),
+    status: chequeStatusEnum('status').notNull().default('NEW'),
+    number: text('number').notNull(),
+    bank: text('bank').notNull(),
+    party: text('party').notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    dueDate: date('due_date', { mode: 'string' }).notNull(),
+    /** The Cheques received or Cheques given account it sits in while it waits. */
+    holdAccountId: uuid('hold_account_id')
+      .notNull()
+      .references(() => financeAccounts.id),
+    /** What a received cheque settles, or what an opening one Nova gave owes again if it bounces. */
+    fromAccountId: uuid('from_account_id').references(() => financeAccounts.id),
+    /** OUT: the account it draws on. IN: the account it was cleared into. */
+    bankAccountId: uuid('bank_account_id').references(() => financeAccounts.id),
+    /** Already held when the books started, so it has no entry of its own. */
+    opening: boolean('opening').notNull().default(false),
+    /** The approved payment that gave it, or passed it on. */
+    paymentId: uuid('payment_id').references(() => financePayments.id),
+    lastEntryId: uuid('last_entry_id').references((): AnyPgColumn => financeEntries.id),
+    since: date('since', { mode: 'string' }).notNull(),
+    remindAt: timestamp('remind_at', { withTimezone: true }),
+    remindReason: text('remind_reason'),
+    lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('finance_cheques_page_idx').on(t.companyId, t.status, t.dueDate, t.id),
+    uniqueIndex('finance_cheques_out_uq').on(t.bankAccountId, t.number).where(sql`${t.direction} = 'OUT' and ${t.status} <> 'CANCELLED'`),
+    uniqueIndex('finance_cheques_in_uq').on(t.companyId, t.number, sql`lower(${t.bank})`, sql`lower(${t.party})`).where(sql`${t.direction} = 'IN' and ${t.status} <> 'CANCELLED'`),
+    check('finance_cheques_amount', sql`${t.amount} > 0`),
+    check('finance_cheques_sides', sql`(${t.direction} = 'IN' and ${t.fromAccountId} is not null) or (${t.direction} = 'OUT' and ${t.bankAccountId} is not null and (${t.fromAccountId} is not null) = ${t.opening})`),
   ],
 );
 

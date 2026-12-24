@@ -45,8 +45,18 @@ const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' })
           <label class="field flex-[2_1_280px]">{{ i.t('fin.payFor') }}<input class="input" maxlength="300" [value]="memo()" (input)="memo.set(val($event))" /></label>
         </div>
         <div class="flex flex-wrap gap-3">
-          <label class="field flex-[1_1_220px]">{{ i.t('fin.payFrom') }}<nv-select [placeholder]="i.t('admin.choose')" [options]="moneyAccounts()" [value]="from()" (valueChange)="from.set($event)" /></label>
-          <label class="field w-44">{{ i.t('fin.dueDateHint') }}<input class="input" type="date" [disabled]="already()" [value]="due()" (input)="due.set(val($event))" /></label>
+          <label class="field flex-[1_1_220px]">{{ i.t('fin.how') }}<nv-select [options]="ways" [value]="how()" (valueChange)="setHow($event)" /></label>
+          @if (how() === 'pass') {
+            <label class="field flex-[2_1_280px]">{{ i.t('fin.pickCheque') }}<nv-select [placeholder]="i.t(received().length ? 'admin.choose' : 'fin.noPass')" [options]="received()" [value]="passId()" (valueChange)="pickCheque($event)" /></label>
+          } @else {
+            <label class="field flex-[1_1_220px]">{{ i.t(how() === 'cheque' ? 'fin.drawnOn' : 'fin.payFrom') }}<nv-select [placeholder]="i.t('admin.choose')" [options]="moneyAccounts()" [value]="from()" (valueChange)="from.set($event)" /></label>
+          }
+          @if (how() === 'cheque') {
+            <label class="field w-44">{{ i.t('fin.chequeNo') }}<input class="input" dir="ltr" maxlength="40" [value]="chequeNo()" (input)="chequeNo.set(val($event))" /></label>
+            <label class="field w-44">{{ i.t('fin.chequeDate') }}<input class="input" type="date" [value]="due()" (input)="due.set(val($event))" /></label>
+          } @else {
+            <label class="field w-44">{{ i.t('fin.dueDateHint') }}<input class="input" type="date" [disabled]="already()" [value]="due()" (input)="due.set(val($event))" /></label>
+          }
         </div>
         <label class="flex min-h-11 cursor-pointer items-start gap-3">
           <input type="checkbox" class="mt-0.5 h-5 w-5 accent-action" [checked]="already()" (change)="already.set(!already())" />
@@ -97,14 +107,28 @@ const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' })
           <nv-notice tone="warn" class="mx-5 mb-4">{{ i.t('fin.alreadyPaid') }}</nv-notice>
         }
         <dl class="m-0 flex flex-wrap gap-x-10 gap-y-3 border-t border-line px-5 py-4">
-          @if (p.moneyAccount; as m) {
+          @if (p.cheque; as c) {
+            <div>
+              <dt class="text-[13px] text-ink-muted">{{ i.t('fin.how') }}</dt>
+              <dd class="m-0">
+                @if (c.passes; as x) {
+                  {{ i.t('fin.passOf', { n: c.number, party: x.party }) }}<span class="block text-[13px] text-ink-muted">{{ i.t('fin.chequeOf', { n: c.number, bank: x.bank, day: b.day(x.dueDate) }) }}</span>
+                } @else {
+                  {{ i.t('fin.chequeOf', { n: c.number, bank: c.bankAccount ? b.name(c.bankAccount) : '', day: b.day(p.dueDate!) }) }}
+                }
+                @if (c.passes?.id ?? c.chequeId; as id) {
+                  <a class="link block" [routerLink]="['/accounting/cheques', id]">{{ i.t('fin.openCheque') }}</a>
+                }
+              </dd>
+            </div>
+          } @else if (p.moneyAccount; as m) {
             <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.payFrom') }}</dt><dd class="m-0">{{ m.code }} {{ b.name(m) }}</dd></div>
           }
-          @if (p.dueDate) {
+          @if (p.dueDate && !p.cheque?.bankAccount) {
             <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.dueDate') }}</dt><dd class="m-0">{{ b.day(p.dueDate) }}</dd></div>
           }
           @if (p.paidOn) {
-            <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.paidOn') }}</dt><dd class="m-0">{{ b.day(p.paidOn) }}</dd></div>
+            <div><dt class="text-[13px] text-ink-muted">{{ i.t(p.cheque ? 'fin.handedOn' : 'fin.paidOn') }}</dt><dd class="m-0">{{ b.day(p.paidOn) }}</dd></div>
           }
           @if (p.reference) {
             <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.reference') }}</dt><dd class="m-0"><bdi>{{ p.reference }}</bdi></dd></div>
@@ -148,13 +172,15 @@ const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' })
         }
         @if (paying()) {
           <form class="flex flex-col gap-3 border-t border-line px-5 py-4" (submit)="$event.preventDefault(); markPaid(p)">
-            <p class="m-0 text-ink-muted">{{ i.t('fin.markPaidBody') }}</p>
+            <p class="m-0 text-ink-muted">{{ i.t(p.cheque ? 'fin.handedBody' : 'fin.markPaidBody') }}</p>
             <div class="flex flex-wrap gap-3">
-              <label class="field w-44">{{ i.t('fin.paidOn') }}<input class="input" type="date" [max]="day0" [value]="date()" (input)="date.set(val($event))" /></label>
-              <label class="field flex-[1_1_220px]">{{ i.t('fin.referenceHint') }}<input class="input" maxlength="120" [value]="reference()" (input)="reference.set(val($event))" /></label>
+              <label class="field w-44">{{ i.t(p.cheque ? 'fin.handedOn' : 'fin.paidOn') }}<input class="input" type="date" [max]="day0" [value]="date()" (input)="date.set(val($event))" /></label>
+              @if (!p.cheque) {
+                <label class="field flex-[1_1_220px]">{{ i.t('fin.referenceHint') }}<input class="input" maxlength="120" [value]="reference()" (input)="reference.set(val($event))" /></label>
+              }
             </div>
             <div class="flex gap-2">
-              <button type="submit" class="btn btn-primary" [disabled]="busy() || !date()">{{ i.t('fin.markPaid') }}</button>
+              <button type="submit" class="btn btn-primary" [disabled]="busy() || !date()">{{ i.t(p.cheque ? 'fin.handedOver' : 'fin.markPaid') }}</button>
               <button type="button" class="btn btn-ghost" (click)="paying.set(false)">{{ i.t('common.cancel') }}</button>
             </div>
           </form>
@@ -170,7 +196,7 @@ const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' })
             }
             @if (b.canWrite() && p.status !== 'PAID' && p.status !== 'CANCELLED') {
               @if (p.status === 'APPROVED') {
-                <button type="button" class="btn btn-primary" (click)="startPaying()">{{ i.t('fin.markPaid') }}</button>
+                <button type="button" class="btn btn-primary" (click)="startPaying()">{{ i.t(p.cheque ? 'fin.handedOver' : 'fin.markPaid') }}</button>
               }
               @if (p.kind === 'PAYMENT') {
                 <button type="button" class="btn btn-secondary" (click)="edit(p)">{{ i.t('common.edit') }}</button>
@@ -209,6 +235,18 @@ export class PaymentPage {
   protected readonly memo = signal('');
   protected readonly from = signal('');
   protected readonly due = signal('');
+  protected readonly how = signal<'cash' | 'cheque' | 'pass'>('cash');
+  protected readonly ways: SelectOption[] = [
+    { value: 'cash', label: this.i.t('fin.howCash') },
+    { value: 'cheque', label: this.i.t('fin.howCheque') },
+    { value: 'pass', label: this.i.t('fin.howPass') },
+  ];
+  protected readonly chequeNo = signal('');
+  protected readonly passId = signal('');
+  private readonly waiting = query(() => (this.editing() && this.how() === 'pass' ? ['fin-cheques', 'pass'] : null), () => api.finance.cheques({ direction: 'IN', status: 'WAITING', limit: 100 }));
+  protected readonly received = computed<SelectOption[]>(() =>
+    (this.waiting.data()?.items ?? []).map((c) => ({ value: c.id, label: `${c.number}, ${c.party}, ${fmtEgp(c.amount)}, ${this.b.day(c.dueDate)}` })),
+  );
   protected readonly already = signal(false);
   protected readonly rows = signal<Row[]>([blank()]);
   protected readonly paying = signal(false);
@@ -232,6 +270,7 @@ export class PaymentPage {
         this.editing.set(isNew && this.b.canWrite());
         this.paying.set(false);
         this.error.set('');
+        this.setHow('cash');
         if (isNew && !this.b.canWrite()) void this.router.navigate(['/accounting/payments']);
       });
     });
@@ -254,11 +293,26 @@ export class PaymentPage {
     this.rows.update((rs) => rs.filter((r) => r.key !== key));
   }
 
+  protected setHow(way: string) {
+    this.how.set(way as 'cash' | 'cheque' | 'pass');
+    this.chequeNo.set('');
+    this.passId.set('');
+  }
+  /** Passing one on pays its whole amount, so the first line starts with it. */
+  protected pickCheque(id: string) {
+    this.passId.set(id);
+    const c = this.waiting.data()?.items.find((x) => x.id === id);
+    if (c && this.rows().length === 1) this.set(this.rows()[0].key, { amount: fmtEgp(c.amount) });
+  }
+
   protected edit(p: PaymentDetail) {
     this.error.set('');
     this.payee.set(p.payee);
     this.memo.set(p.memo);
-    this.from.set(p.moneyAccount?.id ?? '');
+    this.how.set(p.cheque?.passes ? 'pass' : p.cheque ? 'cheque' : 'cash');
+    this.from.set((p.cheque ? p.cheque.bankAccount?.id : p.moneyAccount?.id) ?? '');
+    this.chequeNo.set(p.cheque?.passes ? '' : (p.cheque?.number ?? ''));
+    this.passId.set(p.cheque?.passes?.id ?? '');
     this.due.set(p.dueDate ?? '');
     this.already.set(p.alreadyPaid);
     this.rows.set(p.lines.map((l) => ({ key: nextKey++, account: `${l.accountCode} ${this.i.locale === 'ar' ? l.accountNameAr : l.accountNameEn}`, amount: fmtEgp(l.amount), memo: l.memo ?? '' })));
@@ -275,7 +329,9 @@ export class PaymentPage {
     const memo = this.memo().trim();
     if (payee.length < 2) return need('fin.payee');
     if (memo.length < 2) return need('fin.payFor');
-    if (!this.from()) return this.stop(this.i.t('fin.noMoneyAccount'));
+    const how = this.how();
+    if (how === 'pass' ? !this.passId() : !this.from()) return how === 'pass' ? need('fin.pickCheque') : this.stop(this.i.t('fin.noMoneyAccount'));
+    if (how === 'cheque' && (!this.chequeNo().trim() || !this.due())) return this.stop(this.i.t('fin.err.CHEQUE_DETAILS'));
     const lines: PaymentInput['lines'] = [];
     for (const [n, r] of this.rows().entries()) {
       if (!r.account.trim() && !r.amount.trim() && !r.memo.trim()) continue;
@@ -287,7 +343,16 @@ export class PaymentPage {
       lines.push({ accountId: acc.id, amount, memo: r.memo.trim() || null });
     }
     if (!lines.length) return this.stop(this.i.t('fin.noLines'));
-    return { payee, memo, moneyAccountId: this.from(), alreadyPaid: this.already(), dueDate: this.already() ? null : this.due() || null, lines };
+    return {
+      payee,
+      memo,
+      moneyAccountId: how === 'pass' ? null : this.from(),
+      chequeNumber: how === 'cheque' ? this.chequeNo().trim() : null,
+      passChequeId: how === 'pass' ? this.passId() : null,
+      alreadyPaid: this.already(),
+      dueDate: this.already() && how !== 'cheque' ? null : this.due() || null,
+      lines,
+    };
   }
 
   private async run(work: () => Promise<unknown>) {
@@ -338,7 +403,8 @@ export class PaymentPage {
       const r = await api.finance.markPaid(p.id, { date: this.date(), reference: this.reference().trim() || null });
       this.paying.set(false);
       await Promise.all([this.q.reload(), this.b.q.reload()]);
-      this.flash.show(this.i.t('fin.paidDone', { n: r.number }));
+      this.registry.invalidate('fin-cheques', 'fin-cheque', 'fin-cheque-summary');
+      this.flash.show(this.i.t(p.cheque?.bankAccount ? 'fin.handedDone' : 'fin.paidDone', { n: r.number }));
     });
   }
   protected async cancel(p: PaymentDetail) {

@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { addMonths, monthEnd, STARTER_TREE, type AccountType, type BooksItem, type FinanceEventItem, type FinanceEventType, type MonthItem, type Page } from '@nova/shared';
+import { addMonths, monthEnd, STARTER_TREE, type AccountType, type BooksItem, type ChequeDirection, type FinanceEventItem, type FinanceEventType, type MonthItem, type Page } from '@nova/shared';
 import type { CompanyActor } from '../auth/decorators';
 import { keyset, type Key } from '../common/page';
 import { addDays, businessDay } from '../common/time';
@@ -170,6 +170,17 @@ export class BooksService {
       await this.log(tx, a, 'MONTH_REOPENED', { month, reason });
     });
     return this.months(a);
+  }
+
+  /** The account cheques wait in: Cheques received or Cheques given. */
+  async chequeAccount(tx: Tx, companyId: string, direction: ChequeDirection): Promise<string> {
+    const [acc] = await tx
+      .select({ id: financeAccounts.id })
+      .from(financeAccounts)
+      .where(and(eq(financeAccounts.companyId, companyId), eq(financeAccounts.moneyKind, direction === 'IN' ? 'CHEQUES_IN' : 'CHEQUES_OUT'), eq(financeAccounts.isLeaf, true), eq(financeAccounts.active, true)))
+      .orderBy(asc(financeAccounts.code))
+      .limit(1);
+    return acc?.id ?? refuse('CHEQUE_ACCOUNT');
   }
 
   // ---------- history ----------

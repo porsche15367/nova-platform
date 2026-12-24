@@ -65,6 +65,9 @@ import { Decide, PAY_TONE } from './decide';
                   </span>
                 </span>
                 <span class="flex flex-wrap items-center gap-2">
+                  @if (p.cheque) {
+                    <span class="chip">{{ i.t('fin.chequeChip') }} <bdi dir="ltr">{{ p.cheque.number }}</bdi></span>
+                  }
                   @if (p.alreadyPaid && p.status !== 'PAID') {
                     <span class="chip bg-clock-soft! text-clock-ink!">{{ i.t('fin.alreadyPaid') }}</span>
                   }

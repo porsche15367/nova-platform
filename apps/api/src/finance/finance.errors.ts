@@ -37,9 +37,18 @@ const MESSAGES: Record<FinanceError, string> = {
   PAYMENT_ACCOUNT: 'Pay from a cash or bank account',
   PAYMENT_LINES: 'A payment goes to accounts that don’t hold money. To move cash between your own accounts, post an entry',
   PAID_BEFORE: 'This date is before the approval. If the money left earlier, mark the payment as already paid and send it again',
-  PAID_FUTURE: 'The payment date can’t be after today',
+  PAID_FUTURE: 'This date can’t be after today',
   ALREADY_ASKED: 'Reversing this entry was already sent for approval',
   NOT_MONEY_OUT: 'Reversing this entry takes no money out, so it needs no approval',
+  NEEDS_CHEQUE: 'Cheques are received, cleared and undone from the Cheques page, and given from Payments',
+  CHEQUE_STATE: 'This cheque has moved on, so this can no longer be done',
+  CHEQUE_DATE: 'This date is before the cheque’s last step',
+  CHEQUE_TAKEN: 'A cheque with this number is already recorded',
+  CHEQUE_PASSING: 'This cheque is already being passed on in another payment',
+  CHEQUE_AMOUNT: 'The payment must be for exactly the amount of the cheque',
+  CHEQUE_ACCOUNT: 'Choose a bank account, and an account that doesn’t hold money for what the cheque settles',
+  CHEQUE_DETAILS: 'A cheque needs its number and its date',
+  CHEQUE_OPENING: 'These cheques add up to more than the opening balance of their account',
 };
 
 /** A refusal by the rules of the books: 409 with a code. */

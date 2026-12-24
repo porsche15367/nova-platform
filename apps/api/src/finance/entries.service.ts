@@ -40,6 +40,7 @@ const COLUMNS = {
   undoNumber: undo.number,
   paymentId: behind.id,
   paymentNumber: behind.number,
+  chequeId: financeEntries.chequeId,
 };
 
 /** Journal entries: drafts that can change, and posted ones that never do. */
@@ -199,11 +200,15 @@ export class EntriesService {
 
   /** Undo a posted entry with its exact opposite, linked both ways. Neither ever disappears. */
   async reverse(a: CompanyActor, id: string, b: { date: string; reason: string }): Promise<{ id: string; number: number }> {
-    return this.db.transaction((tx) => this.reverseIn(tx, a, id, b));
+    return this.db.transaction(async (tx) => {
+      const [e] = await tx.select({ chequeId: financeEntries.chequeId }).from(financeEntries).where(and(eq(financeEntries.id, id), eq(financeEntries.companyId, a.companyId)));
+      if (e?.chequeId) refuse('NEEDS_CHEQUE');
+      return this.reverseIn(tx, a, id, b);
+    });
   }
 
-  /** The reversal itself. One that takes money out names the approved payment that allows it. */
-  async reverseIn(tx: Tx, a: CompanyActor, id: string, b: { date: string; reason: string; paymentId?: string }): Promise<{ id: string; number: number }> {
+  /** The reversal itself. One that takes money out names the approved payment that allows it; one on a cheque names the cheque. */
+  async reverseIn(tx: Tx, a: CompanyActor, id: string, b: { date: string; reason: string; paymentId?: string; chequeId?: string }): Promise<{ id: string; number: number }> {
     return asRefusal(
       async () => {
         const [e] = await tx.select().from(financeEntries).where(and(eq(financeEntries.id, id), eq(financeEntries.companyId, a.companyId)));
@@ -213,7 +218,7 @@ export class EntriesService {
         this.assertDate(date);
         const [r] = await tx
           .insert(financeEntries)
-          .values({ companyId: a.companyId, entryDate: date, memo: b.reason, source: 'REVERSAL', reversesEntryId: id, paymentId: b.paymentId, createdBy: a.userId })
+          .values({ companyId: a.companyId, entryDate: date, memo: b.reason, source: 'REVERSAL', reversesEntryId: id, paymentId: b.paymentId, chequeId: b.chequeId, chequeStep: b.chequeId ? 'UNDO' : null, createdBy: a.userId })
           .returning({ id: financeEntries.id });
         await tx.execute(sql`
           insert into finance_lines (company_id, entry_id, account_id, position, amount, memo)
@@ -224,6 +229,21 @@ export class EntriesService {
       },
       { finance_entries_reverses_uq: 'REVERSED' },
     );
+  }
+
+  /** Book a cheque's next step. The lines come from the cheque itself (finance_cheque_lines), and the database checks them again. */
+  async bookCheque(tx: Tx, a: CompanyActor, c: { id: string; step: 'TAKE' | 'CLEAR' | 'BOUNCE'; date: string; memo: string }): Promise<{ id: string; number: number }> {
+    this.assertDate(c.date);
+    const [e] = await tx
+      .insert(financeEntries)
+      .values({ companyId: a.companyId, entryDate: c.date, memo: c.memo, source: 'CHEQUE', chequeId: c.id, chequeStep: c.step, createdBy: a.userId })
+      .returning({ id: financeEntries.id });
+    await tx.execute(sql`
+      insert into finance_lines (company_id, entry_id, account_id, position, amount)
+      select ${a.companyId}, ${e.id}, account_id, row_number() over (order by amount desc) - 1, amount from finance_cheque_lines(${c.id}, ${c.step})`);
+    const number = await this.markPosted(tx, a, e.id);
+    await this.books.log(tx, a, 'ENTRY_POSTED', { entryId: e.id, number, memo: c.memo, opening: false });
+    return { id: e.id, number };
   }
 
   /** Book an approved payment as it is paid. The database checks it against the approval. */
@@ -241,7 +261,7 @@ export class EntriesService {
 
 type Row = {
   [K in keyof typeof COLUMNS]: unknown;
-} & { id: string; number: number | null; date: string; memo: string; status: EntryStatus; source: EntryItem['source']; total: string; createdByName: string; createdAt: Date; postedByName: string | null; postedAt: Date | null; undoneId: string | null; undoneNumber: number | null; undoId: string | null; undoNumber: number | null; paymentId: string | null; paymentNumber: number | null };
+} & { id: string; number: number | null; date: string; memo: string; status: EntryStatus; source: EntryItem['source']; total: string; createdByName: string; createdAt: Date; postedByName: string | null; postedAt: Date | null; undoneId: string | null; undoneNumber: number | null; undoId: string | null; undoNumber: number | null; paymentId: string | null; paymentNumber: number | null; chequeId: string | null };
 
 function toItem(r: Row): EntryItem {
   return {
@@ -259,5 +279,6 @@ function toItem(r: Row): EntryItem {
     reverses: r.undoneId ? { id: r.undoneId, number: r.undoneNumber! } : null,
     reversedBy: r.undoId ? { id: r.undoId, number: r.undoNumber! } : null,
     payment: r.paymentId ? { id: r.paymentId, number: r.paymentNumber! } : null,
+    chequeId: r.chequeId,
   };
 }

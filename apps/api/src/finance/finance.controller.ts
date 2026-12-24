@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { ENTRY_STATUSES, MAX_PIASTERS, PAYMENT_STATUSES } from '@nova/shared';
+import { CHEQUE_DIRECTIONS, CHEQUE_STATUSES, ENTRY_STATUSES, MAX_PIASTERS, PAYMENT_STATUSES } from '@nova/shared';
 import { hasRole } from '../auth/actor';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { pageQuery } from '../common/page';
@@ -9,6 +9,7 @@ import { AccountsService } from './accounts.service';
 import { BooksService } from './books.service';
 import { EntriesService } from './entries.service';
 import { ApproverService } from './approver.service';
+import { ChequesService } from './cheques.service';
 import { FinanceGuard } from './finance.guard';
 import { PaymentsService } from './payments.service';
 
@@ -31,10 +32,14 @@ const range = z.object({ from: month, to: month }).refine((r) => r.from <= r.to,
 const statementSchema = z.object({ from: month, to: month, page: z.coerce.number().int().min(1).max(10_000).optional() }).refine((r) => r.from <= r.to, { message: 'The first month is after the last' });
 const entriesQuery = z.object({ status: z.enum(ENTRY_STATUSES).optional(), q: z.string().max(80).optional(), accountId: z.uuid().optional(), ...pageQuery });
 
+const chequeNumber = z.string().trim().min(1).max(40);
+
 const paymentSchema = z.object({
   payee: z.string().trim().min(2).max(160),
   memo: z.string().trim().min(2).max(300),
-  moneyAccountId: z.uuid(),
+  moneyAccountId: z.uuid().nullable(),
+  chequeNumber: chequeNumber.nullish(),
+  passChequeId: z.uuid().nullish(),
   alreadyPaid: z.boolean(),
   dueDate: day.nullish(),
   lines: z.array(z.object({ accountId: z.uuid(), amount: z.number().int().min(1).max(MAX_PIASTERS), memo: z.string().trim().max(300).nullish() })).min(1).max(100),
@@ -48,6 +53,19 @@ const decideSchema = z
   })
   .refine((d) => d.decision === 'APPROVED' || !!d.reason, { message: 'Say why it is rejected' });
 const paidSchema = z.object({ date: day, reference: z.string().trim().max(120).nullish() });
+const chequeSchema = z.object({
+  direction: z.enum(CHEQUE_DIRECTIONS),
+  opening: z.boolean(),
+  number: chequeNumber,
+  bank: z.string().trim().max(80),
+  party: z.string().trim().min(2).max(160),
+  amount: z.number().int().min(1).max(MAX_PIASTERS),
+  dueDate: day,
+  date: day.nullish(),
+  fromAccountId: z.uuid(),
+  bankAccountId: z.uuid().nullish(),
+});
+const chequesQuery = z.object({ direction: z.enum(CHEQUE_DIRECTIONS).optional(), status: z.enum(CHEQUE_STATUSES).optional(), q: z.string().max(80).optional(), ...pageQuery });
 const handoverSchema = z.object({ toUserId: z.uuid(), from: day, until: day });
 
 /** The CEO and the GM read everything here. Only the accountant writes, so the person who approves money isn't the one who books it. */
@@ -66,6 +84,7 @@ export class FinanceController {
     private readonly entries: EntriesService,
     private readonly payments: PaymentsService,
     private readonly approver: ApproverService,
+    private readonly cheques: ChequesService,
   ) {}
 
   @Get('books')
@@ -224,6 +243,49 @@ export class FinanceController {
   @Post('entries/:id/ask-reversal')
   askReversal(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ reason }))) b: { reason: string }) {
     return this.payments.askReversal(writer(a), id, b.reason);
+  }
+
+  // ---------- cheques ----------
+  // Nova's own cheques start as payments, so the approver sees them first.
+
+  @Get('cheques')
+  listCheques(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(chequesQuery)) q: z.infer<typeof chequesQuery>) {
+    return this.cheques.list(a, q);
+  }
+
+  @Get('cheques/summary')
+  chequeSummary(@CurrentActor() a: CompanyActor) {
+    return this.cheques.summary(a);
+  }
+
+  @Get('cheques/:id')
+  cheque(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.cheques.get(a, id);
+  }
+
+  @Post('cheques')
+  addCheque(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(chequeSchema)) b: z.infer<typeof chequeSchema>) {
+    return this.cheques.add(writer(a), b);
+  }
+
+  @Post('cheques/:id/clear')
+  clearCheque(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ date: day, bankAccountId: z.uuid().nullish() }))) b: { date: string; bankAccountId?: string | null }) {
+    return this.cheques.clear(writer(a), id, b);
+  }
+
+  @Post('cheques/:id/bounce')
+  bounceCheque(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ date: day, reason }))) b: { date: string; reason: string }) {
+    return this.cheques.bounce(writer(a), id, b);
+  }
+
+  @Post('cheques/:id/undo')
+  undoCheque(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ reason }))) b: { reason: string }) {
+    return this.cheques.undo(writer(a), id, b.reason);
+  }
+
+  @Post('cheques/:id/remind')
+  remindCheque(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ at: z.iso.datetime(), reason }))) b: { at: string; reason: string }) {
+    return this.cheques.remind(writer(a), id, b);
   }
 
   @Get('history')
