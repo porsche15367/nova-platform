@@ -183,6 +183,20 @@
       "when": 1798078015020,
       "tag": "0025_supplier_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798079254036,
+      "tag": "0026_staff_cash",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798079255030,
+      "tag": "0027_staff_cash_rules",
+      "breakpoints": true
     }
   ]
 }

@@ -235,7 +235,7 @@ export class InvoicePage {
   protected readonly similar = signal(false);
   protected val = (e: Event) => (e.target as HTMLInputElement).value;
 
-  protected readonly options = computed(() => costOptions(this.b, (this.accounts.data() ?? []).filter((a) => a.purpose !== 'SUPPLIERS')));
+  protected readonly options = computed(() => costOptions(this.b, (this.accounts.data() ?? []).filter((a) => !a.purpose)));
   protected readonly total = computed(() => rowsTotal(this.rows()));
   private readonly typed = debounced(computed(() => this.supplier().trim()));
   protected readonly found = query(() => (this.isNew() ? ['fin-suppliers', 'pick', this.typed()] : null), () => api.finance.suppliers({ q: this.typed() || undefined, active: true, limit: 20 }));

@@ -146,12 +146,12 @@ export class InvoicesService {
           if (b.date > businessDay()) refuse('PAID_FUTURE');
           if (opening && b.date >= books.startDate) refuse('OPENING_DATE');
           await this.assertNew(tx, a, b, key, amount);
-          const payable = await this.books.supplierAccount(tx, a.companyId);
+          const payable = await this.books.accountFor(tx, a.companyId, 'SUPPLIERS');
           if (!opening) {
             const ids = [...new Set(b.lines.map((l) => l.accountId))];
             const accounts = await tx.select().from(financeAccounts).where(and(eq(financeAccounts.companyId, a.companyId), inArray(financeAccounts.id, ids)));
             if (accounts.length !== ids.length || accounts.some((x) => !x.isLeaf)) refuse('NOT_LEAF');
-            if (accounts.some((x) => x.moneyKind || x.id === payable)) refuse('INVOICE_LINES');
+            if (accounts.some((x) => x.moneyKind || x.purpose)) refuse('INVOICE_LINES');
           }
           await tx.update(financeBooks).set({ nextInvoiceNumber: books.nextInvoiceNumber + 1 }).where(eq(financeBooks.companyId, a.companyId));
           const [i] = await tx

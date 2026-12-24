@@ -52,6 +52,7 @@ const paymentSchema = z.object({
       ahead: z.number().int().min(0).max(MAX_PIASTERS),
     })
     .nullish(),
+  staff: z.object({ amount: positive, settleBy: day }).nullish(),
   lines: z.array(z.object({ accountId: z.uuid(), amount: positive, memo: z.string().trim().max(300).nullish() })).max(100),
 });
 const paymentsQuery = z.object({ status: z.enum(PAYMENT_STATUSES).optional(), q: z.string().max(80).optional(), ...pageQuery });

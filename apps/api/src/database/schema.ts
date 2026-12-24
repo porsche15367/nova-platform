@@ -770,6 +770,8 @@ export const financeEntries = pgTable(
     chequeStep: text('cheque_step').$type<ChequeStep>(),
     /** The supplier invoice it books. */
     invoiceId: uuid('invoice_id').references((): AnyPgColumn => financeInvoices.id),
+    /** The staff cash it settles, by the payment that handed it over. */
+    settlesId: uuid('settles_id').references((): AnyPgColumn => financePayments.id),
     /** Whose account it moves. Set by the database from the invoice, payment or cheque behind it. */
     supplierId: uuid('supplier_id').references((): AnyPgColumn => financeSuppliers.id),
     createdBy: uuid('created_by')
@@ -786,6 +788,7 @@ export const financeEntries = pgTable(
     unique('finance_entries_payment_uq').on(t.paymentId),
     index('finance_entries_cheque_idx').on(t.chequeId).where(sql`${t.chequeId} is not null`),
     unique('finance_entries_invoice_uq').on(t.invoiceId),
+    index('finance_entries_settles_idx').on(t.settlesId).where(sql`${t.settlesId} is not null`),
     index('finance_entries_supplier_idx').on(t.supplierId, t.entryDate, t.number).where(sql`${t.supplierId} is not null`),
     index('finance_entries_page_idx').on(t.companyId, t.entryDate.desc().nullsLast(), t.createdAt.desc().nullsLast(), t.id.desc().nullsLast()),
     check('finance_entries_posted', sql`(${t.status} = 'POSTED') = (${t.number} is not null) and (${t.status} = 'POSTED') = (${t.postedAt} is not null) and (${t.status} = 'POSTED') = (${t.postedBy} is not null)`),
@@ -880,6 +883,8 @@ export const financePayments = pgTable(
     /** The received cheque passed on. The money account is then Cheques received. */
     passChequeId: uuid('pass_cheque_id').references((): AnyPgColumn => financeCheques.id),
     supplierId: uuid('supplier_id').references((): AnyPgColumn => financeSuppliers.id),
+    /** Staff cash: when the person should bring the receipts. */
+    settleBy: date('settle_by', { mode: 'string' }),
     preparedBy: uuid('prepared_by')
       .notNull()
       .references(() => users.id),
@@ -947,6 +952,26 @@ export const financeCheques = pgTable(
     uniqueIndex('finance_cheques_in_uq').on(t.companyId, t.number, sql`lower(${t.bank})`, sql`lower(${t.party})`).where(sql`${t.direction} = 'IN' and ${t.status} <> 'CANCELLED'`),
     check('finance_cheques_amount', sql`${t.amount} > 0`),
     check('finance_cheques_sides', sql`(${t.direction} = 'IN' and ${t.fromAccountId} is not null) or (${t.direction} = 'OUT' and ${t.bankAccountId} is not null and (${t.fromAccountId} is not null) = ${t.opening})`),
+  ],
+);
+
+/** Staff cash someone holds. Kept by the entries that hand it over and settle it: see 0027_staff_cash_rules.sql. */
+export const financeStaffCash = pgTable(
+  'finance_staff_cash',
+  {
+    paymentId: uuid('payment_id').primaryKey(),
+    companyId: companyId(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    left: bigint('left_over', { mode: 'number' }).notNull(),
+    settleBy: date('settle_by', { mode: 'string' }).notNull(),
+    remindAt: timestamp('remind_at', { withTimezone: true }),
+    remindReason: text('remind_reason'),
+    lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({ name: 'finance_staff_cash_payment_fk', columns: [t.paymentId, t.companyId], foreignColumns: [financePayments.id, financePayments.companyId] }),
+    index('finance_staff_cash_open_idx').on(t.companyId, t.settleBy).where(sql`${t.left} > 0`),
+    check('finance_staff_cash_left', sql`${t.left} between 0 and ${t.amount}`),
   ],
 );
 

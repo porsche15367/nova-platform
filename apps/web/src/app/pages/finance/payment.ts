@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { fmtEgp, type PaymentDetail, type PaymentInput } from '@nova/shared';
+import { fmtEgp, parseEgp, type PaymentDetail, type PaymentInput } from '@nova/shared';
 import { api, query, QueryRegistry } from '../../core/api';
 import { Confirm } from '../../ui/confirm';
 import { Flash } from '../../ui/flash';
@@ -33,11 +33,14 @@ import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
       <nv-empty>{{ i.t('common.loading') }}</nv-empty>
     } @else if (editing()) {
       <form class="panel flex flex-col gap-4 p-5" (submit)="$event.preventDefault(); send()">
-        @if (isNew() && !supplier()) {
+        @if (staff()) {
+          <p class="m-0 text-ink-muted">{{ i.t('fin.staff.giveHint') }}</p>
+        } @else if (isNew() && !supplier()) {
           <a class="link self-start" routerLink="/accounting/suppliers">{{ i.t('fin.sup.payHint') }}</a>
+          <a class="link self-start" routerLink="/accounting/payments/new" [queryParams]="{ staff: 1 }">{{ i.t('fin.staff.payHint') }}</a>
         }
         <div class="flex flex-wrap gap-3">
-          <label class="field flex-[1_1_220px]">{{ i.t('fin.payee') }}<input class="input" maxlength="160" [disabled]="!!supplier()" [value]="payee()" (input)="payee.set(val($event))" /></label>
+          <label class="field flex-[1_1_220px]">{{ i.t(staff() ? 'fin.staff.who' : 'fin.payee') }}<input class="input" maxlength="160" [disabled]="!!supplier()" [value]="payee()" (input)="payee.set(val($event))" /></label>
           <label class="field flex-[2_1_280px]">{{ i.t('fin.payFor') }}<input class="input" maxlength="300" [value]="memo()" (input)="memo.set(val($event))" /></label>
         </div>
         <div class="flex flex-wrap gap-3">
@@ -58,7 +61,12 @@ import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
           <input type="checkbox" class="mt-0.5 h-5 w-5 accent-action" [checked]="already()" (change)="already.set(!already())" />
           <span><span class="font-medium">{{ i.t('fin.alreadyPaid') }}</span><span class="block text-[13px] text-ink-muted">{{ i.t('fin.alreadyPaidHint') }}</span></span>
         </label>
-        @if (supplier(); as sup) {
+        @if (staff()) {
+          <div class="flex flex-wrap gap-3">
+            <label class="field w-44">{{ i.t('fin.amount') }}<input class="input" dir="ltr" inputmode="decimal" [value]="staffAmount()" (input)="staffAmount.set(val($event))" /></label>
+            <label class="field w-44">{{ i.t('fin.staff.settleBy') }}<input class="input" type="date" [value]="settleBy()" (input)="settleBy.set(val($event))" /></label>
+          </div>
+        } @else if (supplier(); as sup) {
           <nv-pay-invoices [supplierId]="sup.id" [payment]="payment()" [first]="firstInvoice()" [(covers)]="covers" />
         } @else {
           <nv-account-lines [options]="options()" [legend]="i.t('fin.split')" [hint]="i.t('fin.splitHint')" [(rows)]="rows" />
@@ -112,6 +120,9 @@ import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
           @if (p.dueDate && !p.cheque?.bankAccount) {
             <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.dueDate') }}</dt><dd class="m-0">{{ b.day(p.dueDate) }}</dd></div>
           }
+          @if (p.settleBy) {
+            <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.staff.settleBy') }}</dt><dd class="m-0">{{ b.day(p.settleBy) }}</dd></div>
+          }
           @if (p.paidOn) {
             <div><dt class="text-[13px] text-ink-muted">{{ i.t(p.cheque ? 'fin.handedOn' : 'fin.paidOn') }}</dt><dd class="m-0">{{ b.day(p.paidOn) }}</dd></div>
           }
@@ -119,6 +130,9 @@ import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
             <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.reference') }}</dt><dd class="m-0"><bdi>{{ p.reference }}</bdi></dd></div>
           }
           <div class="self-end">{{ i.t('fin.madeBy', { name: p.preparedByName, at: i.dt(p.createdAt) }) }}</div>
+          @if (p.settleBy && p.status === 'PAID') {
+            <a class="link self-end" [routerLink]="['/accounting/staff-cash', p.id]">{{ i.t('fin.staff.open1') }}</a>
+          }
           @if (p.reverses; as e) {
             <a class="link self-end" [routerLink]="['/accounting/entries', e.id]">{{ i.t('fin.undoes', { n: e.number }) }}</a>
           }
@@ -227,13 +241,14 @@ export class PaymentPage {
   protected readonly day0 = today();
   private readonly route = inject(ActivatedRoute);
   protected readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id')!)), { requireSync: true });
+  private readonly asStaff = toSignal(this.route.queryParamMap.pipe(map((p) => p.has('staff'))), { requireSync: true });
   protected readonly isNew = computed(() => this.id() === 'new');
   protected readonly accounts = query(() => ['fin-accounts'], () => api.finance.accounts());
   protected readonly q = query(() => (this.isNew() ? null : ['fin-payment', this.id()]), (k) => api.finance.payment(String(k[1])));
   protected readonly payment = computed(() => (!this.isNew() && this.q.data()?.id === this.id() ? this.q.data()! : null));
   protected readonly heading = computed(() => {
     const p = this.payment();
-    return p ? this.i.t(this.editing() ? 'fin.editPayment' : 'fin.paymentN', { n: p.number }) : this.i.t('fin.newPayment');
+    return p ? this.i.t(this.editing() ? 'fin.editPayment' : 'fin.paymentN', { n: p.number }) : this.i.t(this.staff() ? 'fin.staff.give' : 'fin.newPayment');
   });
 
   protected readonly editing = signal(false);
@@ -257,6 +272,10 @@ export class PaymentPage {
   protected readonly rows = signal<AccountRow[]>([accountRow()]);
   /** Paying a supplier: the payee is theirs, and the amounts come from their invoices. */
   protected readonly supplier = signal<{ id: string; name: string } | null>(null);
+  /** Staff cash: someone takes it to spend for the company, and settles it by a date. */
+  protected readonly staff = signal(false);
+  protected readonly staffAmount = signal('');
+  protected readonly settleBy = signal('');
   protected readonly firstInvoice = signal<string | null>(null);
   protected readonly covers = signal<Covers>({ invoices: {}, ahead: '' });
   private readonly picker = viewChild(PayInvoices);
@@ -270,14 +289,15 @@ export class PaymentPage {
 
   private readonly open = computed(() => (this.accounts.data() ?? []).filter((a) => a.isLeaf && a.active));
   protected readonly moneyAccounts = computed<SelectOption[]>(() => this.open().filter((a) => a.moneyKind === 'CASH').map((a) => ({ value: a.id, label: `${a.code} ${this.b.name(a)}` })));
-  protected readonly options = computed(() => costOptions(this.b, this.accounts.data() ?? []));
-  protected readonly total = computed(() => (this.supplier() ? coversTotal(this.covers()) : rowsTotal(this.rows())));
+  protected readonly options = computed(() => costOptions(this.b, (this.accounts.data() ?? []).filter((a) => a.purpose !== 'STAFF_CASH')));
+  protected readonly total = computed(() => (this.staff() ? (parseEgp(this.staffAmount()) ?? 0) : this.supplier() ? coversTotal(this.covers()) : rowsTotal(this.rows())));
 
   constructor() {
     // Moving between payments, or to a new one, starts clean.
     effect(() => {
       const isNew = this.isNew();
       this.id();
+      const staff = this.asStaff();
       untracked(() => {
         this.editing.set(isNew && this.b.canWrite());
         this.paying.set(false);
@@ -288,9 +308,13 @@ export class PaymentPage {
           // A line on the bank statement that the books don't have: the money already left.
           this.from.set(from.get('from') ?? '');
           this.memo.set(from.get('memo') ?? '');
-          this.already.set(true);
+          this.already.set(from.get('owed') === null);
           this.rows.set([accountRow({ amount: fmtEgp(Number(from.get('amount'))) })]);
         }
+        this.staff.set(isNew && staff);
+        this.staffAmount.set('');
+        this.settleBy.set('');
+        if (isNew && from.get('payee')) this.payee.set(from.get('payee')!);
         this.supplier.set(null);
         this.covers.set({ invoices: {}, ahead: '' });
         this.firstInvoice.set(isNew ? from.get('invoice') : null);
@@ -334,6 +358,9 @@ export class PaymentPage {
     this.passId.set(p.cheque?.passes?.id ?? '');
     this.due.set(p.dueDate ?? '');
     this.already.set(p.alreadyPaid);
+    this.staff.set(!!p.settleBy);
+    this.staffAmount.set(fmtEgp(p.amount));
+    this.settleBy.set(p.settleBy ?? '');
     this.supplier.set(p.supplier);
     this.covers.set({ invoices: Object.fromEntries(p.invoices.map((v) => [v.id, fmtEgp(v.amount)])), ahead: p.supplier && this.ahead(p) ? fmtEgp(this.ahead(p)) : '' });
     this.rows.set(p.supplier ? [accountRow()] : toRows(this.b, p.lines));
@@ -353,9 +380,13 @@ export class PaymentPage {
     const how = this.how();
     if (how === 'pass' ? !this.passId() : !this.from()) return how === 'pass' ? need('fin.pickCheque') : this.stop(this.i.t('fin.noMoneyAccount'));
     if (how === 'cheque' && (!this.chequeNo().trim() || !this.due())) return this.stop(this.i.t('fin.err.CHEQUE_DETAILS'));
+    const amount = parseEgp(this.staffAmount());
+    if (this.staff() && !amount) return this.stop(this.i.t('fin.staff.need.amount'));
+    if (this.staff() && !this.settleBy()) return this.stop(this.i.t('fin.staff.need.by'));
+    const staff = this.staff() ? { amount: amount!, settleBy: this.settleBy() } : null;
     const supplier = this.supplier() ? this.picker()!.read() : null;
     if (typeof supplier === 'string') return this.stop(supplier);
-    const lines = supplier ? [] : readRows(this.b, this.rows(), this.options());
+    const lines = supplier || staff ? [] : readRows(this.b, this.rows(), this.options());
     if (typeof lines === 'string') return this.stop(lines);
     return {
       payee,
@@ -366,6 +397,7 @@ export class PaymentPage {
       alreadyPaid: this.already(),
       dueDate: this.already() && how !== 'cheque' ? null : this.due() || null,
       supplier,
+      staff,
       lines,
     };
   }
@@ -375,7 +407,7 @@ export class PaymentPage {
     this.error.set('');
     try {
       await work();
-      this.registry.invalidate('fin-approver', 'fin-invoices', 'fin-invoice', 'fin-suppliers', 'fin-supplier', 'fin-supplier-summary');
+      this.registry.invalidate('fin-approver', 'fin-invoices', 'fin-invoice', 'fin-suppliers', 'fin-supplier', 'fin-supplier-summary', 'fin-staff', 'fin-staff-one', 'fin-staff-summary');
     } catch (e) {
       this.error.set(this.b.error(e));
     } finally {

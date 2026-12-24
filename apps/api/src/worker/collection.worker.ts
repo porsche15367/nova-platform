@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { CollectionReminders } from '../collections/reminders.service';
 import { ChequeReminders } from '../finance/cheque-reminders.service';
+import { StaffCashReminders } from '../finance/staff-cash.service';
 import { MonthlyAlerts } from '../finance/summary.service';
 
 const EVERY_MS = 60_000;
@@ -15,6 +16,7 @@ export class CollectionWorker implements OnApplicationBootstrap, OnApplicationSh
   constructor(
     private readonly reminders: CollectionReminders,
     private readonly cheques: ChequeReminders,
+    private readonly staff: StaffCashReminders,
     private readonly monthly: MonthlyAlerts,
   ) {}
 
@@ -26,7 +28,7 @@ export class CollectionWorker implements OnApplicationBootstrap, OnApplicationSh
   async run() {
     if (this.busy) return;
     this.busy = true;
-    for (const [name, list] of [['Collection', this.reminders], ['Cheque', this.cheques], ['Monthly', this.monthly]] as const) {
+    for (const [name, list] of [['Collection', this.reminders], ['Cheque', this.cheques], ['Staff cash', this.staff], ['Monthly', this.monthly]] as const) {
       try {
         await list.sweep();
       } catch (e) {

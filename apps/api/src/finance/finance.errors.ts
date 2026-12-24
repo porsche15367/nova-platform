@@ -65,6 +65,10 @@ const MESSAGES: Record<FinanceError, string> = {
   INVOICE_OVERPAID: 'This is more than what is left to pay on the invoice, or left of the payment',
   INVOICE_STATE: 'This invoice has moved on, so this can no longer be done',
   INVOICE_OPENING: 'These invoices add up to more than the opening balance owed to suppliers',
+  STAFF_ACCOUNT: 'Use “Cash for staff” for this account, so Nova knows who holds the cash and when to ask for it',
+  STAFF_CASH_OVER: 'This is more than what is left to settle. If they spent more than they took, prepare a payment for the extra',
+  STAFF_CASH_SETTLED: 'Part of this cash was already settled. Undo the settlements first',
+  STAFF_CASH_DATE: 'This date is before the cash was handed over',
   CHEQUE_OPENING: 'These cheques add up to more than the opening balance of their account',
 };
 

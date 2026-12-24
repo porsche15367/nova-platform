@@ -30,6 +30,7 @@ const COLUMNS = {
   kind: financePayments.kind,
   status: financePayments.status,
   version: financePayments.version,
+  settleBy: financePayments.settleBy,
   payee: financePayments.payee,
   memo: financePayments.memo,
   amount: financePayments.amount,
@@ -151,6 +152,7 @@ export class PaymentsService {
       .orderBy(asc(financeInvoices.dueDate), asc(financeInvoices.number));
     return {
       ...toItem(p, decisions[0] ?? null),
+      settleBy: p.settleBy,
       supplier: supplier ?? null,
       invoices,
       lines,
@@ -162,14 +164,15 @@ export class PaymentsService {
 
   // ---------- preparing ----------
 
-  /** Paying a supplier: the payee and the lines come from the supplier and their invoices, so the approver sees each one. */
+  /** Staff cash, and paying a supplier: the payee and the lines come from the supplier and their invoices, so the approver sees each one. */
   private async fill(tx: Tx, companyId: string, b: PaymentInput): Promise<PaymentInput> {
+    if (b.staff) return { ...b, supplier: null, lines: [{ accountId: await this.books.accountFor(tx, companyId, 'STAFF_CASH'), amount: b.staff.amount }] };
     if (!b.supplier) return b;
     const { id, ahead, invoices } = b.supplier;
     const [s] = await tx.select().from(financeSuppliers).where(and(eq(financeSuppliers.id, id), eq(financeSuppliers.companyId, companyId)));
     if (!s) throw new NotFoundException('Supplier not found');
     if (!s.active) refuse('SUPPLIER_CLOSED');
-    const accountId = await this.books.supplierAccount(tx, companyId);
+    const accountId = await this.books.accountFor(tx, companyId, 'SUPPLIERS');
     const rows = invoices.length ? await tx.select().from(financeInvoices).where(and(eq(financeInvoices.supplierId, id), inArray(financeInvoices.id, invoices.map((i) => i.id)))) : [];
     const by = new Map(rows.map((r) => [r.id, r]));
     const lines = invoices.map((i) => ({ accountId, amount: i.amount, memo: `${by.get(i.id)?.supplierNumber ?? refuse('INVOICE_STATE')}` }));
@@ -197,6 +200,8 @@ export class PaymentsService {
     const by = new Map(rows.map((r) => [r.id, r]));
     if (from && by.get(from)!.moneyKind !== 'CASH') refuse('PAYMENT_ACCOUNT');
     if (b.lines.some((l) => by.get(l.accountId)!.moneyKind)) refuse('PAYMENT_LINES');
+    // Otherwise nobody would be asked to settle it.
+    if (!b.staff && rows.some((r) => r.purpose === 'STAFF_CASH')) refuse('STAFF_ACCOUNT');
     const amount = b.lines.reduce((n, l) => n + l.amount, 0);
     const none = { chequeNumber: null, chequeBankId: null, passChequeId: null };
     if (b.passChequeId) {
@@ -237,6 +242,7 @@ export class PaymentsService {
       alreadyPaid: b.alreadyPaid,
       dueDate: b.dueDate || null,
       supplierId: b.supplier?.id ?? null,
+      settleBy: b.staff?.settleBy ?? null,
     };
   }
 
