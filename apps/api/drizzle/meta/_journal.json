@@ -113,6 +113,20 @@
       "when": 1798054231225,
       "tag": "0015_finance_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798072583802,
+      "tag": "0016_finance_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798072584505,
+      "tag": "0017_finance_payment_rules",
+      "breakpoints": true
     }
   ]
 }

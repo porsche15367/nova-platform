@@ -5,7 +5,7 @@ import type { CompanyActor } from '../auth/decorators';
 import { STRUCTURE_MAX, warnIfCapped } from '../common/page';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx } from '../database/db';
-import { financeAccounts, financeEntries, financeLines, financeMonthTotals } from '../database/schema';
+import { financeAccounts, financeEntries, financeLines, financeMonthTotals, financePaymentLines, financePayments } from '../database/schema';
 import { BooksService } from './books.service';
 import { asRefusal, refuse } from './finance.errors';
 
@@ -42,7 +42,11 @@ export class AccountsService {
     const used = await this.db
       .select({ id: financeAccounts.id })
       .from(financeAccounts)
-      .where(and(eq(financeAccounts.companyId, a.companyId), sql`exists (select 1 from ${financeLines} where ${financeLines.accountId} = ${financeAccounts.id})`));
+      .where(and(eq(financeAccounts.companyId, a.companyId), 
+          sql`(exists (select 1 from ${financeLines} where ${financeLines.accountId} = ${financeAccounts.id})
+            or exists (select 1 from ${financePaymentLines} where ${financePaymentLines.accountId} = ${financeAccounts.id})
+            or exists (select 1 from ${financePayments} where ${financePayments.moneyAccountId} = ${financeAccounts.id}))`,
+        ));
     const usedIds = new Set(used.map((u) => u.id));
     const [balance] = rollUp(rows, [new Map(totals.map((t) => [t.id, Number(t.sum)]))]);
     return rows.map((r) => ({
@@ -87,7 +91,7 @@ export class AccountsService {
           await this.books.log(tx, a, 'ACCOUNT_ADDED', { code, nameEn: input.nameEn, nameAr: input.nameAr, type: parent.type, money: !!parent.moneyKind });
           return row;
         }),
-      { finance_accounts_code_uq: 'CODE_TAKEN', finance_lines_account_fk: 'USED_PARENT' },
+      { finance_accounts_code_uq: 'CODE_TAKEN', finance_lines_account_fk: 'USED_PARENT', finance_payments_account_fk: 'USED_PARENT', finance_payment_lines_account_fk: 'USED_PARENT' },
     );
   }
 
@@ -149,7 +153,7 @@ export class AccountsService {
           await tx.delete(financeAccounts).where(eq(financeAccounts.id, id));
           await this.books.log(tx, a, 'ACCOUNT_DELETED', { code: acc.code, nameEn: acc.nameEn, nameAr: acc.nameAr });
         }),
-      { finance_accounts_parent_fk: 'HAS_CHILDREN', finance_lines_account_fk: 'IN_USE' },
+      { finance_accounts_parent_fk: 'HAS_CHILDREN', finance_lines_account_fk: 'IN_USE', finance_payments_account_fk: 'IN_USE', finance_payment_lines_account_fk: 'IN_USE' },
     );
     return { ok: true };
   }

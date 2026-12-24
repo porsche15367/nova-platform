@@ -7,7 +7,7 @@ import { Select, type SelectOption } from '../../ui/select';
 import { Empty, Notice, PageHeader } from '../../ui/ui';
 import { Books, today } from './books';
 
-const TABS = ['entries', 'tree', 'balance', 'months', 'history'] as const;
+const TABS = ['entries', 'payments', 'tree', 'balance', 'months', 'history'] as const;
 
 /** The accounting section: set the books up once, then the tabs. */
 @Component({
@@ -58,7 +58,11 @@ const TABS = ['entries', 'tree', 'balance', 'months', 'history'] as const;
         }
         <nav class="nv-chips flex overflow-x-auto border-b border-line" [attr.aria-label]="i.t('fin.title')">
           @for (t of tabs; track t) {
-            <a class="nv-tab border-transparent text-ink-muted no-underline hover:text-ink" [routerLink]="'/accounting/' + t" routerLinkActive="border-action! text-action!" ariaCurrentWhenActive="page">{{ i.t('fin.tabs.' + t) }}</a>
+            <a class="nv-tab border-transparent text-ink-muted no-underline hover:text-ink" [routerLink]="'/accounting/' + t" routerLinkActive="border-action! text-action!" ariaCurrentWhenActive="page">{{ i.t('fin.tabs.' + t) }}
+              @if (t === 'payments' && b.approver.data()?.pending; as n) {
+                <span class="rounded-full px-2 text-xs font-semibold" [class]="b.approver.data()!.canApprove ? 'bg-urgent text-urgent-ink' : 'bg-clock-soft text-clock-ink'"><span class="sr-only">{{ i.t('fin.payStatus.PENDING') }}: </span>{{ n }}</span>
+              }
+            </a>
           }
         </nav>
         <router-outlet class="hidden" />

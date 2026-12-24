@@ -35,6 +35,8 @@ import {
   LEAD_ACTIONS,
   MONEY_KINDS,
   ORG_UNIT_KINDS,
+  PAYMENT_KINDS,
+  PAYMENT_STATUSES,
   PROPERTY_STATUSES,
   PROPERTY_TYPES,
   ROLES,
@@ -557,6 +559,9 @@ export const financeBooks = pgTable('finance_books', {
   lockedThrough: date('locked_through', { mode: 'string' }),
   /** The number the next posted entry gets. A counter, not a sequence, so there are no gaps. */
   nextEntryNumber: integer('next_entry_number').notNull().default(1),
+  /** The one person who approves money going out. Never someone with the Finance role. */
+  approverId: uuid('approver_id').references(() => users.id),
+  nextPaymentNumber: integer('next_payment_number').notNull().default(1),
   createdAt: createdAt(),
 });
 
@@ -599,6 +604,8 @@ export const financeEntries = pgTable(
     status: entryStatusEnum('status').notNull().default('DRAFT'),
     source: entrySourceEnum('source').notNull().default('MANUAL'),
     reversesEntryId: uuid('reverses_entry_id').references((): AnyPgColumn => financeEntries.id),
+    /** The approved payment that lets this entry take money out. */
+    paymentId: uuid('payment_id').references((): AnyPgColumn => financePayments.id),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id),
@@ -610,6 +617,7 @@ export const financeEntries = pgTable(
     unique('finance_entries_company_key').on(t.id, t.companyId),
     unique('finance_entries_number_uq').on(t.companyId, t.number),
     unique('finance_entries_reverses_uq').on(t.reversesEntryId),
+    unique('finance_entries_payment_uq').on(t.paymentId),
     index('finance_entries_page_idx').on(t.companyId, t.entryDate.desc().nullsLast(), t.createdAt.desc().nullsLast(), t.id.desc().nullsLast()),
     check('finance_entries_posted', sql`(${t.status} = 'POSTED') = (${t.number} is not null) and (${t.status} = 'POSTED') = (${t.postedAt} is not null) and (${t.status} = 'POSTED') = (${t.postedBy} is not null)`),
     check('finance_entries_reversal', sql`(${t.source} = 'REVERSAL') = (${t.reversesEntryId} is not null)`),
@@ -670,4 +678,115 @@ export const financeEvents = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('finance_events_page_idx').on(t.companyId, t.id.desc().nullsLast())],
+);
+
+export const paymentKindEnum = pgEnum('payment_kind', PAYMENT_KINDS);
+export const paymentStatusEnum = pgEnum('payment_status', PAYMENT_STATUSES);
+
+/** Money about to leave the company. The triggers in 0017_finance_payment_rules.sql tie it to its approval and its entry. */
+export const financePayments = pgTable(
+  'finance_payments',
+  {
+    id: id(),
+    companyId: companyId(),
+    number: integer('number').notNull(),
+    kind: paymentKindEnum('kind').notNull().default('PAYMENT'),
+    status: paymentStatusEnum('status').notNull().default('PENDING'),
+    /** Goes up with every change, so an approval holds only for what was approved. */
+    version: integer('version').notNull().default(1),
+    payee: text('payee').notNull(),
+    memo: text('memo').notNull(),
+    /** The cash or bank account it leaves. Null for a reversal, which follows its entry. */
+    moneyAccountId: uuid('money_account_id'),
+    moneyAccountIsLeaf: boolean('money_account_is_leaf').notNull().default(true),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    alreadyPaid: boolean('already_paid').notNull().default(false),
+    dueDate: date('due_date', { mode: 'string' }),
+    reversesEntryId: uuid('reverses_entry_id').references((): AnyPgColumn => financeEntries.id),
+    paidOn: date('paid_on', { mode: 'string' }),
+    reference: text('reference'),
+    preparedBy: uuid('prepared_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('finance_payments_company_key').on(t.id, t.companyId),
+    unique('finance_payments_number_uq').on(t.companyId, t.number),
+    foreignKey({ name: 'finance_payments_account_fk', columns: [t.moneyAccountId, t.companyId, t.moneyAccountIsLeaf], foreignColumns: [financeAccounts.id, financeAccounts.companyId, financeAccounts.isLeaf] }),
+    index('finance_payments_page_idx').on(t.companyId, t.number.desc().nullsLast()),
+    index('finance_payments_status_idx').on(t.companyId, t.status, t.number.desc().nullsLast()),
+    index('finance_payments_account_idx').on(t.moneyAccountId),
+    uniqueIndex('finance_payments_reversal_uq').on(t.reversesEntryId).where(sql`${t.status} in ('PENDING', 'APPROVED')`),
+    check('finance_payments_leaf', sql`${t.moneyAccountIsLeaf}`),
+    check('finance_payments_amount', sql`${t.amount} > 0`),
+    check('finance_payments_kind', sql`(${t.kind} = 'PAYMENT') = (${t.moneyAccountId} is not null) and (${t.kind} = 'REVERSAL') = (${t.reversesEntryId} is not null)`),
+  ],
+);
+
+/** What a payment is for. A reversal has none: its lines are its entry's. */
+export const financePaymentLines = pgTable(
+  'finance_payment_lines',
+  {
+    id: id(),
+    companyId: companyId(),
+    paymentId: uuid('payment_id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    accountIsLeaf: boolean('account_is_leaf').notNull().default(true),
+    position: integer('position').notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    memo: text('memo'),
+  },
+  (t) => [
+    foreignKey({ name: 'finance_payment_lines_payment_fk', columns: [t.paymentId, t.companyId], foreignColumns: [financePayments.id, financePayments.companyId] }),
+    foreignKey({ name: 'finance_payment_lines_account_fk', columns: [t.accountId, t.companyId, t.accountIsLeaf], foreignColumns: [financeAccounts.id, financeAccounts.companyId, financeAccounts.isLeaf] }),
+    index('finance_payment_lines_payment_idx').on(t.paymentId, t.position),
+    index('finance_payment_lines_account_idx').on(t.accountId),
+    check('finance_payment_lines_leaf', sql`${t.accountIsLeaf}`),
+    check('finance_payment_lines_amount', sql`${t.amount} > 0`),
+  ],
+);
+
+/** Every decision on a payment, with a copy of what was decided on. Append-only. */
+export const financeApprovals = pgTable(
+  'finance_approvals',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    companyId: companyId(),
+    paymentId: uuid('payment_id')
+      .notNull()
+      .references(() => financePayments.id),
+    version: integer('version').notNull(),
+    decision: text('decision').$type<'APPROVED' | 'REJECTED'>().notNull(),
+    reason: text('reason'),
+    decidedBy: uuid('decided_by')
+      .notNull()
+      .references(() => users.id),
+    /** Set when a stand-in decided: the approver they stood in for. */
+    standingInFor: uuid('standing_in_for').references(() => users.id),
+    snapshot: jsonb('snapshot').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('finance_approvals_payment_idx').on(t.paymentId, t.id.desc().nullsLast()), check('finance_approvals_decision', sql`${t.decision} in ('APPROVED', 'REJECTED')`)],
+);
+
+/** The approver's right given to someone else for set dates. It starts and ends by itself. */
+export const financeHandovers = pgTable(
+  'finance_handovers',
+  {
+    id: id(),
+    companyId: companyId(),
+    fromUserId: uuid('from_user_id')
+      .notNull()
+      .references(() => users.id),
+    toUserId: uuid('to_user_id')
+      .notNull()
+      .references(() => users.id),
+    startDate: date('start_date', { mode: 'string' }).notNull(),
+    endDate: date('end_date', { mode: 'string' }).notNull(),
+    createdAt: createdAt(),
+    /** Ended early. */
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+  },
+  (t) => [index('finance_handovers_company_idx').on(t.companyId, t.endDate), check('finance_handovers_dates', sql`${t.startDate} <= ${t.endDate}`)],
 );

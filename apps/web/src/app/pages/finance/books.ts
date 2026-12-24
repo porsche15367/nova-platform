@@ -11,6 +11,8 @@ export class Books {
   readonly i = inject(I18n);
   private readonly s = inject(Session);
   readonly q = query(() => ['fin-books'], () => api.finance.books());
+  /** Who approves payments, and how many wait. Refreshed with every payment alert. */
+  readonly approver = query(() => (this.books() ? ['fin-approver'] : null), () => api.finance.approver(), { refreshMs: 60_000 });
   readonly books = computed(() => this.q.data()?.books ?? null);
   readonly canWrite = computed(() => this.s.has('FINANCE'));
 

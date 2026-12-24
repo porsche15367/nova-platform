@@ -1,0 +1,409 @@
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, asc, desc, eq, gt, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { fmtEgp, type Page, type PaymentDecision, type PaymentDetail, type PaymentInput, type PaymentItem, type PaymentStatus } from '@nova/shared';
+import type { CompanyActor } from '../auth/decorators';
+import { keyset, type Key } from '../common/page';
+import { businessDay, minutesFromNow } from '../common/time';
+import { DB } from '../common/tokens';
+import type { Db, DbOrTx, Tx } from '../database/db';
+import { financeAccounts, financeApprovals, financeBooks, financeEntries, financeLines, financePaymentLines, financePayments, notifications, users } from '../database/schema';
+import { NotificationsService } from '../notifications/notifications.service';
+import { ApproverService } from './approver.service';
+import { BooksService } from './books.service';
+import { EntriesService } from './entries.service';
+import { asRefusal, refuse } from './finance.errors';
+
+type Payment = typeof financePayments.$inferSelect;
+const KEYS: Key[] = [{ col: financePayments.number, dir: 'desc', cast: 'int' }];
+/** Several payments sent close together ring the approver once; the page lists them all. */
+const QUIET_MINUTES = 10;
+const preparer = alias(users, 'preparer');
+const decider = alias(users, 'decider');
+const absent = alias(users, 'absent');
+
+const COLUMNS = {
+  id: financePayments.id,
+  number: financePayments.number,
+  kind: financePayments.kind,
+  status: financePayments.status,
+  version: financePayments.version,
+  payee: financePayments.payee,
+  memo: financePayments.memo,
+  amount: financePayments.amount,
+  alreadyPaid: financePayments.alreadyPaid,
+  dueDate: financePayments.dueDate,
+  createdAt: financePayments.createdAt,
+  paidOn: financePayments.paidOn,
+  reference: financePayments.reference,
+  reversesEntryId: financePayments.reversesEntryId,
+  preparedByName: preparer.name,
+  accountId: financeAccounts.id,
+  accountCode: financeAccounts.code,
+  accountNameEn: financeAccounts.nameEn,
+  accountNameAr: financeAccounts.nameAr,
+};
+
+/** Money going out: the accountant prepares it, the approver decides, the accountant marks it paid, and only then is it booked. */
+@Injectable()
+export class PaymentsService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly books: BooksService,
+    private readonly entries: EntriesService,
+    private readonly approver: ApproverService,
+    private readonly notify: NotificationsService,
+  ) {}
+
+  private select<X extends Record<string, SQL<string | null>>>(extra: X) {
+    return this.db
+      .select({ ...COLUMNS, ...extra })
+      .from(financePayments)
+      .innerJoin(preparer, eq(preparer.id, financePayments.preparedBy))
+      .leftJoin(financeAccounts, eq(financeAccounts.id, financePayments.moneyAccountId));
+  }
+
+  /** Every decision on these payments, newest first. */
+  private async decisions(ids: string[]): Promise<Map<string, PaymentDecision[]>> {
+    const out = new Map<string, PaymentDecision[]>();
+    if (!ids.length) return out;
+    const rows = await this.db
+      .select({
+        paymentId: financeApprovals.paymentId,
+        decision: financeApprovals.decision,
+        byName: decider.name,
+        forName: absent.name,
+        reason: financeApprovals.reason,
+        at: financeApprovals.createdAt,
+        version: financeApprovals.version,
+      })
+      .from(financeApprovals)
+      .innerJoin(decider, eq(decider.id, financeApprovals.decidedBy))
+      .leftJoin(absent, eq(absent.id, financeApprovals.standingInFor))
+      .where(inArray(financeApprovals.paymentId, ids))
+      .orderBy(desc(financeApprovals.id));
+    for (const { paymentId, at, ...d } of rows) out.set(paymentId, [...(out.get(paymentId) ?? []), { ...d, at: at.toISOString() }]);
+    return out;
+  }
+
+  async list(a: CompanyActor, q: { status?: PaymentStatus; q?: string; limit?: number; cursor?: string }): Promise<Page<PaymentItem>> {
+    const k = keyset(KEYS, q, { status: q.status, q: q.q });
+    const text = q.q?.trim().replace(/^#/, '').replace(/[%_\\]/g, '');
+    const rows = await this.select(k.select)
+      .where(
+        and(
+          eq(financePayments.companyId, a.companyId),
+          q.status ? eq(financePayments.status, q.status) : undefined,
+          text ? or(ilike(financePayments.payee, `%${text}%`), ilike(financePayments.memo, `%${text}%`), sql`${financePayments.number}::text = ${text}`) : undefined,
+          k.where,
+        ),
+      )
+      .orderBy(...k.orderBy)
+      .limit(k.limit);
+    const page = k.page(rows, (r) => r);
+    const decisions = await this.decisions(page.items.map((r) => r.id));
+    return { ...page, items: page.items.map((r) => toItem(r, decisions.get(r.id)?.[0] ?? null)) };
+  }
+
+  async get(a: CompanyActor, id: string): Promise<PaymentDetail> {
+    const [p] = await this.select({}).where(and(eq(financePayments.id, id), eq(financePayments.companyId, a.companyId)));
+    if (!p) throw new NotFoundException('Payment not found');
+    const names = { accountCode: financeAccounts.code, accountNameEn: financeAccounts.nameEn, accountNameAr: financeAccounts.nameAr };
+    // A reversal gives back what its entry recorded, so it shows that entry's other side.
+    const lines = p.reversesEntryId
+      ? await this.db
+          .select({ accountId: financeLines.accountId, ...names, amount: sql<number>`(-${financeLines.amount})`.mapWith(Number), memo: financeLines.memo })
+          .from(financeLines)
+          .innerJoin(financeAccounts, eq(financeAccounts.id, financeLines.accountId))
+          .where(eq(financeLines.entryId, p.reversesEntryId))
+          .orderBy(asc(financeLines.position))
+      : await this.db
+          .select({ accountId: financePaymentLines.accountId, ...names, amount: financePaymentLines.amount, memo: financePaymentLines.memo })
+          .from(financePaymentLines)
+          .innerJoin(financeAccounts, eq(financeAccounts.id, financePaymentLines.accountId))
+          .where(eq(financePaymentLines.paymentId, id))
+          .orderBy(asc(financePaymentLines.position));
+    const linked = await this.db
+      .select({ id: financeEntries.id, number: financeEntries.number, paymentId: financeEntries.paymentId })
+      .from(financeEntries)
+      .where(or(eq(financeEntries.paymentId, id), p.reversesEntryId ? eq(financeEntries.id, p.reversesEntryId) : undefined));
+    const entry = linked.find((e) => e.paymentId === id);
+    const reverses = linked.find((e) => e.id === p.reversesEntryId);
+    const decisions = (await this.decisions([id])).get(id) ?? [];
+    return {
+      ...toItem(p, decisions[0] ?? null),
+      lines,
+      decisions,
+      entry: entry ? { id: entry.id, number: entry.number! } : null,
+      reverses: reverses ? { id: reverses.id, number: reverses.number! } : null,
+    };
+  }
+
+  // ---------- preparing ----------
+
+  private async check(tx: Tx, companyId: string, b: PaymentInput) {
+    const ids = [...new Set([b.moneyAccountId, ...b.lines.map((l) => l.accountId)])];
+    const rows = await tx.select().from(financeAccounts).where(and(eq(financeAccounts.companyId, companyId), inArray(financeAccounts.id, ids)));
+    if (rows.length !== ids.length || rows.some((r) => !r.isLeaf)) refuse('NOT_LEAF');
+    if (rows.some((r) => !r.active)) refuse('CLOSED_ACCOUNT');
+    const by = new Map(rows.map((r) => [r.id, r]));
+    if (by.get(b.moneyAccountId)!.moneyKind !== 'CASH') refuse('PAYMENT_ACCOUNT');
+    if (b.lines.some((l) => by.get(l.accountId)!.moneyKind)) refuse('PAYMENT_LINES');
+  }
+
+  private async writeLines(tx: Tx, companyId: string, paymentId: string, b: PaymentInput) {
+    await tx
+      .insert(financePaymentLines)
+      .values(b.lines.map((l, position) => ({ companyId, paymentId, accountId: l.accountId, amount: l.amount, memo: l.memo || null, position })));
+  }
+
+  private async nextNumber(tx: Tx, a: CompanyActor): Promise<number> {
+    const b = await this.books.lock(tx, a.companyId);
+    await tx.update(financeBooks).set({ nextPaymentNumber: b.nextPaymentNumber + 1 }).where(eq(financeBooks.companyId, a.companyId));
+    return b.nextPaymentNumber;
+  }
+
+  private content(b: PaymentInput) {
+    return {
+      payee: b.payee,
+      memo: b.memo,
+      moneyAccountId: b.moneyAccountId,
+      amount: b.lines.reduce((n, l) => n + l.amount, 0),
+      alreadyPaid: b.alreadyPaid,
+      dueDate: b.dueDate || null,
+    };
+  }
+
+  async create(a: CompanyActor, b: PaymentInput): Promise<{ id: string; number: number }> {
+    const p = await this.db.transaction(async (tx) => {
+      const number = await this.nextNumber(tx, a);
+      await this.check(tx, a.companyId, b);
+      const [row] = await tx.insert(financePayments).values({ companyId: a.companyId, number, ...this.content(b), preparedBy: a.userId }).returning();
+      await this.writeLines(tx, a.companyId, row.id, b);
+      return row;
+    });
+    await this.askApproval(a, p);
+    return { id: p.id, number: p.number };
+  }
+
+  private async lock(tx: Tx, a: CompanyActor, id: string): Promise<Payment> {
+    const [p] = await tx
+      .select()
+      .from(financePayments)
+      .where(and(eq(financePayments.id, id), eq(financePayments.companyId, a.companyId)))
+      .for('update');
+    if (!p) throw new NotFoundException('Payment not found');
+    return p;
+  }
+
+  /** Any change sends it back for approval, whatever was decided before. */
+  async update(a: CompanyActor, id: string, b: PaymentInput) {
+    const p = await asRefusal(() =>
+      this.db.transaction(async (tx) => {
+        const was = await this.lock(tx, a, id);
+        if (was.kind !== 'PAYMENT' || was.status === 'PAID' || was.status === 'CANCELLED') refuse('PAYMENT_STATE');
+        await this.check(tx, a.companyId, b);
+        const [row] = await tx
+          .update(financePayments)
+          .set({ ...this.content(b), preparedBy: a.userId, status: 'PENDING', version: was.version + 1 })
+          .where(eq(financePayments.id, id))
+          .returning();
+        await tx.delete(financePaymentLines).where(eq(financePaymentLines.paymentId, id));
+        await this.writeLines(tx, a.companyId, id, b);
+        return row;
+      }),
+    );
+    await this.askApproval(a, p);
+    return { ok: true };
+  }
+
+  async cancel(a: CompanyActor, id: string) {
+    await this.db.transaction(async (tx) => {
+      const p = await this.lock(tx, a, id);
+      if (p.status === 'PAID' || p.status === 'CANCELLED') refuse('PAYMENT_STATE');
+      await tx.update(financePayments).set({ status: 'CANCELLED' }).where(eq(financePayments.id, id));
+    });
+    return { ok: true };
+  }
+
+  async askReversal(a: CompanyActor, entryId: string, reason: string): Promise<{ id: string; number: number }> {
+    const p = await asRefusal(
+      () =>
+        this.db.transaction(async (tx) => {
+          const number = await this.nextNumber(tx, a);
+          const [e] = await tx.select().from(financeEntries).where(and(eq(financeEntries.id, entryId), eq(financeEntries.companyId, a.companyId)));
+          if (!e) throw new NotFoundException('Entry not found');
+          if (e.status !== 'POSTED' || e.source === 'REVERSAL') refuse('REVERSAL');
+          const [undo] = await tx.select({ id: financeEntries.id }).from(financeEntries).where(eq(financeEntries.reversesEntryId, entryId));
+          if (undo) refuse('REVERSED');
+          const [m] = await tx
+            .select({
+              out: sql<string>`coalesce(sum(${financeLines.amount}) filter (where ${financeAccounts.moneyKind} is not null and ${financeLines.amount} > 0), 0)`,
+              onlyCash: sql<boolean>`bool_and(${financeAccounts.moneyKind} is not distinct from 'CASH')`,
+            })
+            .from(financeLines)
+            .innerJoin(financeAccounts, eq(financeAccounts.id, financeLines.accountId))
+            .where(eq(financeLines.entryId, entryId));
+          if (!Number(m.out) || m.onlyCash || e.source === 'OPENING') refuse('NOT_MONEY_OUT');
+          const [row] = await tx
+            .insert(financePayments)
+            .values({ companyId: a.companyId, number, kind: 'REVERSAL', payee: e.memo, memo: reason, amount: Number(m.out), reversesEntryId: entryId, preparedBy: a.userId })
+            .returning();
+          return row;
+        }),
+      { finance_payments_reversal_uq: 'ALREADY_ASKED' },
+    );
+    await this.askApproval(a, p);
+    return { id: p.id, number: p.number };
+  }
+
+  // ---------- deciding ----------
+
+  /** Approve or reject several at once: all of them, or none if one changed meanwhile. */
+  async decide(a: CompanyActor, b: { items: Array<{ id: string; version: number }>; decision: 'APPROVED' | 'REJECTED'; reason?: string | null }) {
+    const done = await asRefusal(() =>
+      this.db.transaction(async (tx) => {
+        const { standingInFor } = await this.approver.assertCanDecide(tx, a);
+        const out: Payment[] = [];
+        // In id order, so two people deciding on overlapping lists can't block each other.
+        for (const item of [...new Map(b.items.map((i) => [i.id, i])).values()].sort((x, y) => x.id.localeCompare(y.id))) {
+          const p = await this.lock(tx, a, item.id);
+          if (p.version !== item.version) refuse('PAYMENT_CHANGED');
+          // An approval can still be withdrawn until the money is paid.
+          if (p.status !== 'PENDING' && !(p.status === 'APPROVED' && b.decision === 'REJECTED')) refuse('PAYMENT_STATE');
+          const lines = await tx.select().from(financePaymentLines).where(eq(financePaymentLines.paymentId, p.id)).orderBy(asc(financePaymentLines.position));
+          await tx.insert(financeApprovals).values({
+            companyId: a.companyId,
+            paymentId: p.id,
+            version: p.version,
+            decision: b.decision,
+            reason: b.reason || null,
+            decidedBy: a.userId,
+            standingInFor,
+            snapshot: { ...p, lines: lines.map((l) => ({ accountId: l.accountId, amount: l.amount, memo: l.memo })) },
+          });
+          await tx.update(financePayments).set({ status: b.decision }).where(eq(financePayments.id, p.id));
+          out.push(p);
+        }
+        return out;
+      }),
+    );
+    for (const p of done) await this.tellPreparer(a, p, b.decision, b.reason ?? null);
+    return { ok: true };
+  }
+
+  // ---------- paying ----------
+
+  /** The money has left: book it, dated the day it was paid. */
+  async markPaid(a: CompanyActor, id: string, b: { date: string; reference?: string | null }): Promise<{ entryId: string; number: number }> {
+    if (b.date > businessDay()) refuse('PAID_FUTURE');
+    return asRefusal(
+      () =>
+        this.db.transaction(async (tx) => {
+          // The books first, then the payment: the same order as posting.
+          await this.books.lock(tx, a.companyId);
+          const p = await this.lock(tx, a, id);
+          if (p.status !== 'APPROVED') refuse('PAYMENT_STATE');
+          if (!p.alreadyPaid && p.kind === 'PAYMENT') {
+            const [ok] = await tx
+              .select({ at: financeApprovals.createdAt })
+              .from(financeApprovals)
+              .where(and(eq(financeApprovals.paymentId, id), eq(financeApprovals.version, p.version)))
+              .orderBy(desc(financeApprovals.id))
+              .limit(1);
+            if (ok && b.date < businessDay(ok.at)) refuse('PAID_BEFORE');
+          }
+          await tx.update(financePayments).set({ reference: b.reference || null }).where(eq(financePayments.id, id));
+          let e: { id: string; number: number };
+          if (p.kind === 'REVERSAL') e = await this.entries.reverseIn(tx, a, p.reversesEntryId!, { date: b.date, reason: p.memo, paymentId: id });
+          else {
+            const lines = await tx.select().from(financePaymentLines).where(eq(financePaymentLines.paymentId, id)).orderBy(asc(financePaymentLines.position));
+            e = await this.entries.bookPayment(tx, a, {
+              id,
+              date: b.date,
+              memo: `${p.payee}: ${p.memo}`,
+              lines: [...lines.map((l) => ({ accountId: l.accountId, amount: l.amount, memo: l.memo })), { accountId: p.moneyAccountId!, amount: -p.amount, memo: b.reference || null }],
+            });
+          }
+          return { entryId: e.id, number: e.number };
+        }),
+      { finance_entries_reverses_uq: 'REVERSED' },
+    );
+  }
+
+  // ---------- alerts ----------
+
+  private words(p: Payment) {
+    return { paymentId: p.id, number: p.number, payee: p.payee, amount: p.amount, memo: p.memo };
+  }
+
+  private async askApproval(a: CompanyActor, p: Payment) {
+    const { approver, standIn } = await this.approver.acting(this.db, a.companyId);
+    const people = [approver?.id, standIn?.id].filter((x): x is string => !!x);
+    if (!people.length) return;
+    const waiting = await this.db
+      .select({ userId: notifications.userId })
+      .from(notifications)
+      .where(
+        and(
+          inArray(notifications.userId, people),
+          eq(notifications.companyId, a.companyId),
+          eq(notifications.type, 'PAYMENT_TO_APPROVE'),
+          isNull(notifications.readAt),
+          gt(notifications.createdAt, minutesFromNow(-QUIET_MINUTES)),
+        ),
+      );
+    const told = new Set(waiting.map((w) => w.userId));
+    await this.notify.send(
+      people.filter((u) => !told.has(u)),
+      {
+        companyId: a.companyId,
+        type: 'PAYMENT_TO_APPROVE',
+        title: `Approve EGP ${fmtEgp(p.amount)}?`,
+        body: `${p.payee}: ${p.memo}`,
+        data: this.words(p),
+      },
+    );
+  }
+
+  private tellPreparer(a: CompanyActor, p: Payment, decision: 'APPROVED' | 'REJECTED', reason: string | null) {
+    const ok = decision === 'APPROVED';
+    return this.notify.send([p.preparedBy], {
+      companyId: a.companyId,
+      type: ok ? 'PAYMENT_APPROVED' : 'PAYMENT_REJECTED',
+      title: `Payment ${p.number} ${ok ? 'approved' : 'rejected'}`,
+      body: `${p.payee}, EGP ${fmtEgp(p.amount)}${reason ? `: ${reason}` : ''}`,
+      data: { ...this.words(p), reason: reason ?? '', by: a.name },
+    });
+  }
+}
+
+type Row = Omit<PaymentItem, 'createdAt' | 'moneyAccount' | 'decision'> & {
+  createdAt: Date;
+  accountId: string | null;
+  accountCode: string | null;
+  accountNameEn: string | null;
+  accountNameAr: string | null;
+  reversesEntryId: string | null;
+};
+
+function toItem(r: Row, decision: PaymentDecision | null): PaymentItem {
+  return {
+    id: r.id,
+    number: r.number,
+    kind: r.kind,
+    status: r.status,
+    version: r.version,
+    payee: r.payee,
+    memo: r.memo,
+    amount: r.amount,
+    alreadyPaid: r.alreadyPaid,
+    dueDate: r.dueDate,
+    moneyAccount: r.accountId ? { id: r.accountId, code: r.accountCode!, nameEn: r.accountNameEn!, nameAr: r.accountNameAr! } : null,
+    preparedByName: r.preparedByName,
+    createdAt: r.createdAt.toISOString(),
+    paidOn: r.paidOn,
+    reference: r.reference,
+    decision,
+  };
+}

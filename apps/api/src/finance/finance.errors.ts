@@ -28,6 +28,18 @@ const MESSAGES: Record<FinanceError, string> = {
   MONTH_ORDER: 'Months are locked in order and reopened from the last one',
   MONTH_OPEN: 'This month has not ended yet',
   MONTH_DRAFTS: 'There are drafts in this month. Post or delete them first',
+  NOT_APPROVER: 'You are not the person who approves payments today',
+  APPROVER_PERSON: 'Only the CEO or the GM can approve payments, and never someone with the Finance role',
+  HANDOVER_DATES: 'The dates must run from today or later, first to last',
+  HANDOVER_EXISTS: 'Someone is already standing in. End that first',
+  PAYMENT_CHANGED: 'This payment changed after you opened it. Look at it again first',
+  PAYMENT_STATE: 'This payment has moved on, so this can no longer be done',
+  PAYMENT_ACCOUNT: 'Pay from a cash or bank account',
+  PAYMENT_LINES: 'A payment goes to accounts that don’t hold money. To move cash between your own accounts, post an entry',
+  PAID_BEFORE: 'This date is before the approval. If the money left earlier, mark the payment as already paid and send it again',
+  PAID_FUTURE: 'The payment date can’t be after today',
+  ALREADY_ASKED: 'Reversing this entry was already sent for approval',
+  NOT_MONEY_OUT: 'Reversing this entry takes no money out, so it needs no approval',
 };
 
 /** A refusal by the rules of the books: 409 with a code. */

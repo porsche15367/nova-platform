@@ -1,5 +1,6 @@
 import { ar, en, type Dict } from './dict';
 import type { NotificationItem } from './api-types';
+import { fmtEgp } from './finance';
 import type { Locale } from './format';
 
 /** What alertText needs from a translator: the mobile app's I18n has both. */
@@ -37,7 +38,9 @@ export function alertText(
   const d = (n.data ?? {}) as Record<string, string | number | null | undefined>;
   const mine = !!meId && d.holderUserId === meId && n.type === 'CLOCK_EXPIRED';
   const pair = i.raw<string[]>(mine ? 'alerts.text.CLOCK_EXPIRED_MINE' : `alerts.text.${n.type}`);
-  if (!pair || !d.client) return { title: n.title, body: n.body };
+  // Older alerts, and an approval handed over for good, read as they were written.
+  const about = n.type === 'APPROVAL_HANDED' ? d.until : (d.client ?? d.payee);
+  if (!pair || !about) return { title: n.title, body: n.body };
   const vars: Record<string, string | number> = {
     client: String(d.client),
     request: d.propertyType ? i.t(`types.${d.propertyType}`) : i.t('common.request'),
@@ -49,6 +52,12 @@ export function alertText(
     kind: d.kind ? i.t(`actions.${d.kind}`) : '',
     by: String(d.by ?? ''),
     code: String(d.code ?? ''),
+    payee: String(d.payee ?? ''),
+    memo: String(d.memo ?? ''),
+    number: String(d.number ?? ''),
+    amount: fmtEgp(Number(d.amount ?? 0)),
+    from: String(d.from ?? ''),
+    until: String(d.until ?? ''),
     reason: String(d.reason ?? '').replace(/[.。!?؟]+$/u, ''),
   };
   const fill = (s: string) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));

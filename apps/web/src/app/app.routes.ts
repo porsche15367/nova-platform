@@ -34,6 +34,8 @@ export const appRoutes: Routes = [
           { path: '', pathMatch: 'full', redirectTo: 'entries' },
           { path: 'entries', loadComponent: () => import('./pages/finance/entries').then((m) => m.EntriesPage) },
           { path: 'entries/:id', loadComponent: () => import('./pages/finance/entry').then((m) => m.EntryPage) },
+          { path: 'payments', loadComponent: () => import('./pages/finance/payments').then((m) => m.PaymentsPage) },
+          { path: 'payments/:id', loadComponent: () => import('./pages/finance/payment').then((m) => m.PaymentPage) },
           { path: 'tree', loadComponent: () => import('./pages/finance/tree').then((m) => m.TreePage) },
           { path: 'tree/:id', loadComponent: () => import('./pages/finance/statement').then((m) => m.StatementPage) },
           { path: 'balance', loadComponent: () => import('./pages/finance/balance').then((m) => m.BalancePage) },

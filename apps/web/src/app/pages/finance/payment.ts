@@ -1,0 +1,352 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { fmtEgp, parseEgp, type PaymentDetail, type PaymentInput } from '@nova/shared';
+import { api, query, QueryRegistry } from '../../core/api';
+import { Confirm } from '../../ui/confirm';
+import { Flash } from '../../ui/flash';
+import { Icon } from '../../ui/icons';
+import { Select, type SelectOption } from '../../ui/select';
+import { Empty, Notice } from '../../ui/ui';
+import { Books, today } from './books';
+import { Decide, PAY_TONE } from './decide';
+
+interface Row {
+  key: number;
+  account: string;
+  amount: string;
+  memo: string;
+}
+let nextKey = 0;
+const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' });
+
+/** One payment: the accountant's form, the approver's decision, and marking it paid. The id 'new' starts one. */
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, Empty, Icon, Notice, Select],
+  host: { class: 'contents' },
+  template: `
+    <div class="flex flex-wrap items-center gap-3">
+      <a routerLink="/accounting/payments" class="grid h-11 w-11 place-items-center rounded-lg text-ink hover:bg-sunken" [attr.aria-label]="i.t('common.back')"><nv-icon name="arrow-left" /></a>
+      <h2 class="m-0 text-xl font-semibold">{{ heading() }}</h2>
+      @if (payment(); as p) {
+        <span class="chip" [class]="tone[p.status]">{{ i.t('fin.payStatus.' + p.status) }}</span>
+      }
+    </div>
+    @if (q.error() && !payment()) {
+      <nv-notice tone="error">{{ b.error(q.error()) }}</nv-notice>
+    } @else if (!accounts.data() || (!isNew() && !payment())) {
+      <nv-empty>{{ i.t('common.loading') }}</nv-empty>
+    } @else if (editing()) {
+      <form class="panel flex flex-col gap-4 p-5" (submit)="$event.preventDefault(); send()">
+        <div class="flex flex-wrap gap-3">
+          <label class="field flex-[1_1_220px]">{{ i.t('fin.payee') }}<input class="input" maxlength="160" [value]="payee()" (input)="payee.set(val($event))" /></label>
+          <label class="field flex-[2_1_280px]">{{ i.t('fin.payFor') }}<input class="input" maxlength="300" [value]="memo()" (input)="memo.set(val($event))" /></label>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <label class="field flex-[1_1_220px]">{{ i.t('fin.payFrom') }}<nv-select [placeholder]="i.t('admin.choose')" [options]="moneyAccounts()" [value]="from()" (valueChange)="from.set($event)" /></label>
+          <label class="field w-44">{{ i.t('fin.dueDate') }}<input class="input" type="date" [disabled]="already()" [value]="due()" (input)="due.set(val($event))" /></label>
+        </div>
+        <label class="flex min-h-11 cursor-pointer items-start gap-3">
+          <input type="checkbox" class="mt-0.5 h-5 w-5 accent-action" [checked]="already()" (change)="already.set(!already())" />
+          <span><span class="font-medium">{{ i.t('fin.alreadyPaid') }}</span><span class="block text-[13px] text-ink-muted">{{ i.t('fin.alreadyPaidHint') }}</span></span>
+        </label>
+        <datalist id="fin-pay-accounts">
+          @for (o of options(); track o.id) {
+            <option [value]="o.label"></option>
+          }
+        </datalist>
+        <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
+          <legend class="p-0 text-[13px] font-medium">{{ i.t('fin.split') }}</legend>
+          <p class="m-0 text-[13px] text-ink-muted">{{ i.t('fin.splitHint') }}</p>
+          @for (r of rows(); track r.key; let n = $index) {
+            <div class="flex flex-wrap items-center gap-2 max-md:rounded-lg max-md:border max-md:border-line max-md:p-3">
+              <input class="input flex-[2_1_220px]" list="fin-pay-accounts" autocomplete="off" [placeholder]="i.t('fin.pickAccount')" [attr.aria-label]="i.t('fin.account') + ' ' + (n + 1)" [value]="r.account" (input)="set(r.key, { account: val($event) })" (blur)="tidy(r.key)" />
+              <input class="input w-36 text-end" dir="ltr" inputmode="decimal" [placeholder]="i.t('fin.amount')" [attr.aria-label]="i.t('fin.amount') + ' ' + (n + 1)" [value]="r.amount" (input)="set(r.key, { amount: val($event) })" (blur)="tidy(r.key)" />
+              <input class="input min-w-0 flex-[1_1_120px]" maxlength="300" [placeholder]="i.t('fin.lineMemo')" [attr.aria-label]="i.t('fin.lineMemo') + ' ' + (n + 1)" [value]="r.memo" (input)="set(r.key, { memo: val($event) })" />
+              @if (rows().length > 1) {
+                <button type="button" class="grid h-10 w-11 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ink-muted hover:bg-sunken" [attr.aria-label]="i.t('fin.removeLine', { n: n + 1 })" (click)="drop(r.key)"><nv-icon name="x" /></button>
+              }
+            </div>
+          }
+          <button type="button" class="link self-start py-2" (click)="add()">+ {{ i.t('fin.addLine') }}</button>
+        </fieldset>
+        <div class="rounded-lg bg-sunken px-4 py-3">{{ i.t('fin.total') }}: <b class="tabular"><bdi dir="ltr">{{ egp(total()) }}</bdi></b> {{ i.t('common.egp') }}</div>
+        @if (error()) {
+          <nv-notice tone="error">{{ error() }}</nv-notice>
+        }
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="submit" class="btn btn-primary" [disabled]="busy()">{{ i.t('fin.sendToCeo') }}</button>
+          @if (payment()) {
+            <button type="button" class="btn btn-ghost" (click)="editing.set(false)">{{ i.t('common.cancel') }}</button>
+            <span class="text-[13px] text-ink-muted">{{ i.t('fin.resendHint') }}</span>
+          }
+        </div>
+      </form>
+    } @else {
+      @let p = payment()!;
+      <section class="panel overflow-hidden">
+        <div class="flex flex-wrap items-start gap-x-10 gap-y-3 px-5 py-4">
+          <div class="min-w-0 flex-[1_1_260px]">
+            <div class="text-lg font-semibold"><bdi>{{ p.payee }}</bdi></div>
+            <div class="text-ink-muted"><bdi>{{ p.memo }}</bdi></div>
+          </div>
+          <div class="tabular text-[28px] leading-9 font-medium"><bdi dir="ltr">{{ egp(p.amount) }}</bdi> <span class="text-base text-ink-muted">{{ i.t('common.egp') }}</span></div>
+        </div>
+        @if (p.alreadyPaid && p.status !== 'PAID') {
+          <nv-notice tone="warn" class="mx-5 mb-4">{{ i.t('fin.alreadyPaid') }}</nv-notice>
+        }
+        <dl class="m-0 flex flex-wrap gap-x-10 gap-y-3 border-t border-line px-5 py-4">
+          @if (p.moneyAccount; as m) {
+            <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.payFrom') }}</dt><dd class="m-0">{{ m.code }} {{ b.name(m) }}</dd></div>
+          }
+          @if (p.dueDate) {
+            <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.dueDate') }}</dt><dd class="m-0">{{ b.day(p.dueDate) }}</dd></div>
+          }
+          @if (p.paidOn) {
+            <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.paidOn') }}</dt><dd class="m-0">{{ b.day(p.paidOn) }}</dd></div>
+          }
+          @if (p.reference) {
+            <div><dt class="text-[13px] text-ink-muted">{{ i.t('fin.reference') }}</dt><dd class="m-0"><bdi>{{ p.reference }}</bdi></dd></div>
+          }
+          <div class="self-end">{{ i.t('fin.madeBy', { name: p.preparedByName, at: i.dt(p.createdAt) }) }}</div>
+          @if (p.reverses; as e) {
+            <a class="link self-end" [routerLink]="['/accounting/entries', e.id]">{{ i.t('fin.undoes', { n: e.number }) }}</a>
+          }
+          @if (p.entry; as e) {
+            <a class="link self-end" [routerLink]="['/accounting/entries', e.id]">{{ i.t('fin.entryN', { n: e.number }) }}</a>
+          }
+        </dl>
+        <table class="table-std border-t border-line">
+          <thead><tr><th>{{ i.t('fin.account') }}</th><th class="text-end!">{{ i.t('fin.amount') }}</th></tr></thead>
+          <tbody>
+            @for (l of p.lines; track $index) {
+              <tr>
+                <td>{{ l.accountCode }} {{ i.locale === 'ar' ? l.accountNameAr : l.accountNameEn }}@if (l.memo) {<span class="block text-xs text-ink-muted"><bdi>{{ l.memo }}</bdi></span>}</td>
+                <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ egp(l.amount) }}</bdi></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (p.decisions.length) {
+          <div class="border-t border-line px-5 py-4">
+            <h3 class="m-0 text-[13px] font-medium text-ink-muted">{{ i.t('fin.decisions') }}</h3>
+            <ul class="m-0 mt-1 flex list-none flex-col gap-2 p-0">
+              @for (d of p.decisions; track $index) {
+                <li>
+                  {{ i.t(d.decision === 'APPROVED' ? 'fin.approvedBy' : 'fin.rejectedBy', { name: d.byName, at: i.dt(d.at) }) }}
+                  @if (d.forName) { · {{ i.t('fin.standingFor', { name: d.forName }) }} }
+                  @if (d.version !== p.version) { <span class="text-ink-muted">({{ i.t('fin.oldVersion') }})</span> }
+                  @if (d.reason) { <span class="block text-ink-muted"><bdi>{{ d.reason }}</bdi></span> }
+                </li>
+              }
+            </ul>
+          </div>
+        }
+        @if (error()) {
+          <nv-notice tone="error" class="mx-5 mb-4">{{ error() }}</nv-notice>
+        }
+        @if (paying()) {
+          <form class="flex flex-col gap-3 border-t border-line px-5 py-4" (submit)="$event.preventDefault(); markPaid(p)">
+            <p class="m-0 text-ink-muted">{{ i.t('fin.markPaidBody') }}</p>
+            <div class="flex flex-wrap gap-3">
+              <label class="field w-44">{{ i.t('fin.paidOn') }}<input class="input" type="date" [max]="day0" [value]="date()" (input)="date.set(val($event))" /></label>
+              <label class="field flex-[1_1_220px]">{{ i.t('fin.reference') }}<input class="input" maxlength="120" [value]="reference()" (input)="reference.set(val($event))" /></label>
+            </div>
+            <div class="flex gap-2">
+              <button type="submit" class="btn btn-primary" [disabled]="busy() || !date()">{{ i.t('fin.markPaid') }}</button>
+              <button type="button" class="btn btn-ghost" (click)="paying.set(false)">{{ i.t('common.cancel') }}</button>
+            </div>
+          </form>
+        } @else if (b.canWrite() || b.approver.data()?.canApprove) {
+          <div class="flex flex-wrap gap-2 border-t border-line px-5 py-4 empty:hidden">
+            @if (b.approver.data()?.canApprove) {
+              @if (p.status === 'PENDING') {
+                <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="decide(p, 'APPROVED')">{{ i.t('fin.approve') }}</button>
+                <button type="button" class="btn btn-move" [disabled]="busy()" (click)="decide(p, 'REJECTED')">{{ i.t('fin.reject') }}</button>
+              } @else if (p.status === 'APPROVED') {
+                <button type="button" class="btn btn-move" [disabled]="busy()" (click)="decide(p, 'REJECTED')">{{ i.t('fin.withdraw') }}</button>
+              }
+            }
+            @if (b.canWrite() && p.status !== 'PAID' && p.status !== 'CANCELLED') {
+              @if (p.status === 'APPROVED') {
+                <button type="button" class="btn btn-primary" (click)="startPaying()">{{ i.t('fin.markPaid') }}</button>
+              }
+              @if (p.kind === 'PAYMENT') {
+                <button type="button" class="btn btn-secondary" (click)="edit(p)">{{ i.t('common.edit') }}</button>
+              }
+              <button type="button" class="btn btn-move ms-auto" [disabled]="busy()" (click)="cancel(p)">{{ i.t('fin.cancelPayment') }}</button>
+            }
+          </div>
+        }
+      </section>
+    }
+  `,
+})
+export class PaymentPage {
+  protected readonly b = inject(Books);
+  protected readonly i = this.b.i;
+  private readonly router = inject(Router);
+  private readonly confirm = inject(Confirm);
+  private readonly flash = inject(Flash);
+  private readonly registry = inject(QueryRegistry);
+  private readonly decider = inject(Decide);
+  protected readonly egp = fmtEgp;
+  protected readonly tone = PAY_TONE;
+  protected readonly day0 = today();
+  protected readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id')!)), { requireSync: true });
+  protected readonly isNew = computed(() => this.id() === 'new');
+  protected readonly accounts = query(() => ['fin-accounts'], () => api.finance.accounts());
+  protected readonly q = query(() => (this.isNew() ? null : ['fin-payment', this.id()]), (k) => api.finance.payment(String(k[1])));
+  protected readonly payment = computed(() => (!this.isNew() && this.q.data()?.id === this.id() ? this.q.data()! : null));
+  protected readonly heading = computed(() => {
+    const p = this.payment();
+    return p ? this.i.t(this.editing() ? 'fin.editPayment' : 'fin.paymentN', { n: p.number }) : this.i.t('fin.newPayment');
+  });
+
+  protected readonly editing = signal(false);
+  protected readonly payee = signal('');
+  protected readonly memo = signal('');
+  protected readonly from = signal('');
+  protected readonly due = signal('');
+  protected readonly already = signal(false);
+  protected readonly rows = signal<Row[]>([blank()]);
+  protected readonly paying = signal(false);
+  protected readonly date = signal(today());
+  protected readonly reference = signal('');
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  protected val = (e: Event) => (e.target as HTMLInputElement).value;
+
+  private readonly open = computed(() => (this.accounts.data() ?? []).filter((a) => a.isLeaf && a.active));
+  protected readonly moneyAccounts = computed<SelectOption[]>(() => this.open().filter((a) => a.moneyKind === 'CASH').map((a) => ({ value: a.id, label: `${a.code} ${this.b.name(a)}` })));
+  protected readonly options = computed(() => this.open().filter((a) => !a.moneyKind).map((a) => ({ id: a.id, code: a.code, label: `${a.code} ${this.b.name(a)}` })));
+  protected readonly total = computed(() => this.rows().reduce((n, r) => n + (parseEgp(r.amount) ?? 0), 0));
+
+  constructor() {
+    // Moving between payments, or to a new one, starts clean.
+    effect(() => {
+      const isNew = this.isNew();
+      this.id();
+      untracked(() => {
+        this.editing.set(isNew && this.b.canWrite());
+        this.paying.set(false);
+        this.error.set('');
+        if (isNew && !this.b.canWrite()) void this.router.navigate(['/accounting/payments']);
+      });
+    });
+  }
+
+  protected set(key: number, patch: Partial<Row>) {
+    this.rows.update((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  }
+  protected tidy(key: number) {
+    const r = this.rows().find((x) => x.key === key);
+    if (!r) return;
+    const acc = this.options().find((o) => o.code === r.account.trim());
+    const n = parseEgp(r.amount);
+    this.set(key, { account: acc?.label ?? r.account, amount: n ? fmtEgp(n) : r.amount });
+  }
+  protected add() {
+    this.rows.update((rs) => [...rs, blank()]);
+  }
+  protected drop(key: number) {
+    this.rows.update((rs) => rs.filter((r) => r.key !== key));
+  }
+
+  protected edit(p: PaymentDetail) {
+    this.error.set('');
+    this.payee.set(p.payee);
+    this.memo.set(p.memo);
+    this.from.set(p.moneyAccount?.id ?? '');
+    this.due.set(p.dueDate ?? '');
+    this.already.set(p.alreadyPaid);
+    this.rows.set(p.lines.map((l) => ({ key: nextKey++, account: `${l.accountCode} ${this.i.locale === 'ar' ? l.accountNameAr : l.accountNameEn}`, amount: fmtEgp(l.amount), memo: l.memo ?? '' })));
+    this.editing.set(true);
+  }
+
+  private stop(text: string): null {
+    this.error.set(text);
+    return null;
+  }
+  private read(): PaymentInput | null {
+    const need = (key: string) => this.stop(`${this.i.t(key)}: ${this.i.t('fin.required')}`);
+    const payee = this.payee().trim();
+    const memo = this.memo().trim();
+    if (payee.length < 2) return need('fin.payee');
+    if (memo.length < 2) return need('fin.payFor');
+    if (!this.from()) return this.stop(this.i.t('fin.noMoneyAccount'));
+    const lines: PaymentInput['lines'] = [];
+    for (const [n, r] of this.rows().entries()) {
+      if (!r.account.trim() && !r.amount.trim() && !r.memo.trim()) continue;
+      const typed = r.account.trim();
+      const acc = this.options().find((o) => o.label === typed || o.code === typed);
+      if (!acc) return this.stop(this.i.t('fin.lineAccount', { n: n + 1 }));
+      const amount = parseEgp(r.amount);
+      if (!amount) return this.stop(this.i.t('fin.lineSum', { n: n + 1 }));
+      lines.push({ accountId: acc.id, amount, memo: r.memo.trim() || null });
+    }
+    if (!lines.length) return this.stop(this.i.t('fin.noLines'));
+    return { payee, memo, moneyAccountId: this.from(), alreadyPaid: this.already(), dueDate: this.already() ? null : this.due() || null, lines };
+  }
+
+  private async run(work: () => Promise<unknown>) {
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await work();
+      this.registry.invalidate('fin-approver');
+    } catch (e) {
+      this.error.set(this.b.error(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected send() {
+    const input = this.read();
+    if (!input) return;
+    void this.run(async () => {
+      const p = this.payment();
+      const made = p ? { id: p.id, number: p.number } : await api.finance.createPayment(input);
+      if (p) await api.finance.updatePayment(p.id, input);
+      this.flash.show(this.i.t('fin.sent', { n: made.number }));
+      this.editing.set(false);
+      if (p) await this.q.reload();
+      else await this.router.navigate(['/accounting/payments', made.id], { replaceUrl: true });
+    });
+  }
+  protected decide(p: PaymentDetail, decision: 'APPROVED' | 'REJECTED') {
+    void this.run(async () => {
+      try {
+        await this.decider.ask(this.b, [p], decision);
+      } catch (e) {
+        await this.q.reload();
+        throw e;
+      }
+    });
+  }
+  protected startPaying() {
+    this.date.set(today());
+    this.reference.set('');
+    this.error.set('');
+    this.paying.set(true);
+  }
+  protected markPaid(p: PaymentDetail) {
+    void this.run(async () => {
+      const r = await api.finance.markPaid(p.id, { date: this.date(), reference: this.reference().trim() || null });
+      this.paying.set(false);
+      await Promise.all([this.q.reload(), this.b.q.reload()]);
+      this.flash.show(this.i.t('fin.paidDone', { n: r.number }));
+    });
+  }
+  protected async cancel(p: PaymentDetail) {
+    if (!(await this.confirm.ask({ title: `${this.i.t('fin.cancelPayment')}: ${p.payee}`, body: this.i.t('fin.cancelBody'), confirm: this.i.t('fin.cancelPayment'), cancel: this.i.t('fin.keep'), danger: true }))) return;
+    await this.run(async () => {
+      await api.finance.cancelPayment(p.id);
+      await this.q.reload();
+      this.flash.show(this.i.t('fin.cancelledDone'));
+    });
+  }
+}
