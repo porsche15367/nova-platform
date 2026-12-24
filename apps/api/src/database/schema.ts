@@ -55,6 +55,7 @@ import {
   type RegularEvery,
   type TermPart,
   type ShareRole,
+  type TaxKind,
 } from '@nova/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -779,6 +780,8 @@ export const financeEntries = pgTable(
     commissionPartId: uuid('commission_part_id').references((): AnyPgColumn => commissionParts.id),
     /** The part of a commission whose team share it records. */
     sharePartId: uuid('share_part_id').references((): AnyPgColumn => commissionParts.id),
+    /** The part of a commission this adds the VAT of. */
+    vatPartId: uuid('vat_part_id').references((): AnyPgColumn => commissionParts.id),
     /** Whose account it moves. Set by the database from the invoice, payment or cheque behind it. */
     supplierId: uuid('supplier_id').references((): AnyPgColumn => financeSuppliers.id),
     createdBy: uuid('created_by')
@@ -796,6 +799,7 @@ export const financeEntries = pgTable(
     index('finance_entries_cheque_idx').on(t.chequeId).where(sql`${t.chequeId} is not null`),
     unique('finance_entries_invoice_uq').on(t.invoiceId),
     index('finance_entries_commission_idx').on(t.commissionPartId).where(sql`${t.commissionPartId} is not null`),
+    index('finance_entries_vat_idx').on(t.vatPartId).where(sql`${t.vatPartId} is not null`),
     index('finance_entries_share_idx').on(t.sharePartId).where(sql`${t.sharePartId} is not null`),
     index('finance_entries_settles_idx').on(t.settlesId).where(sql`${t.settlesId} is not null`),
     index('finance_entries_supplier_idx').on(t.supplierId, t.entryDate, t.number).where(sql`${t.supplierId} is not null`),
@@ -1322,6 +1326,8 @@ export const commissionParts = pgTable(
     /** Piasters. */
     amount: bigint('amount', { mode: 'number' }).notNull(),
     days: integer('days').notNull(),
+    /** The VAT the developer owes on top. Set by its own entry, so it can be recorded on another day than the commission. */
+    vat: bigint('vat', { mode: 'number' }).notNull().default(0),
     /** Set by its entry, or by hand for one from before the books started. */
     earnedOn: date('earned_on', { mode: 'string' }),
     dueDate: date('due_date', { mode: 'string' }),
@@ -1374,6 +1380,24 @@ export const commissionRates = pgTable(
     check('commission_rates_percent', sql`case when ${t.percent} is null then ${t.userId} is not null else ${t.percent} between 0 and 10000 end`),
     check('commission_rates_decided', sql`(${t.status} in ('APPROVED', 'REJECTED')) = (${t.decidedAt} is not null) and (${t.decidedAt} is null) = (${t.decidedBy} is null)`),
   ],
+);
+
+/** Tax rates by the day they start. A correction is a new row, and the latest one for a day counts. */
+export const taxRates = pgTable(
+  'tax_rates',
+  {
+    id: id(),
+    companyId: companyId(),
+    kind: text('kind').$type<TaxKind>().notNull(),
+    percent: integer('percent').notNull(),
+    startsOn: date('starts_on', { mode: 'string' }).notNull(),
+    reason: text('reason').notNull(),
+    setBy: uuid('set_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('tax_rates_idx').on(t.companyId, t.kind, t.startsOn), check('tax_rates_percent', sql`${t.percent} between 0 and 10000`)],
 );
 
 /** Who sold a done deal and who was above them then, so a later move between teams doesn't change who shares it. */

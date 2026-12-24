@@ -464,6 +464,57 @@ describe('commissions', () => {
     await (await as('gm')).get('/api/finance/team/owed').expect(200);
   });
 
+  it('carry VAT once the accountant enters a rate, and none before', async () => {
+    const tax = async (b: object, status = 201, who = 'finance') => (await (await as(who)).post('/api/finance/taxes').send({ kind: 'VAT', reason: 'Our accountant confirmed it', ...b }).expect(status)).body;
+    const vatOwed = async () => -Number((await db.execute(sql`select coalesce(sum(debit - credit), 0) as n from finance_month_totals where account_id = ${acc('2201')}`)).rows[0].n);
+    const gap = async () => {
+      const s: CommissionSummary = await read('commissions/summary');
+      return s.books - s.owed;
+    };
+    const was = await gap();
+    expect((await read('taxes')).now).toEqual({ VAT: null, DEVELOPER_HOLDS: null });
+    const x = await earned();
+    let [p] = (await commission(x.id)).parts;
+    expect(p).toMatchObject({ amount: 12_500_00, vat: 0, vatMissing: 0, vatEntryId: null, left: 12_500_00 });
+    expect((await send(`commissions/parts/${p.id}/vat`, { date: plus(0) }, 409)).code).toBe('VAT_STATE');
+
+    await tax({ percent: 1400, startsOn: plus(0) }, 403, 'gm');
+    // A rate that starts tomorrow changes nothing today. One from today finds the part that has none.
+    await tax({ percent: 2000, startsOn: plus(1) });
+    expect((await commission(x.id)).parts[0].vatMissing).toBe(0);
+    expect((await tax({ percent: 1400, startsOn: plus(0) })).now.VAT).toEqual({ percent: 1400, startsOn: plus(0) });
+    expect((await commission(x.id)).parts[0].vatMissing).toBe(1_750_00);
+    expect((await read('commissions?view=VAT&limit=100')).items.map((r: CommissionRow) => r.dealId)).toContain(x.id);
+    [p] = (await send(`commissions/parts/${p.id}/vat`, { date: plus(0) })).parts;
+    expect(p).toMatchObject({ amount: 12_500_00, vat: 1_750_00, vatMissing: 0, left: 14_250_00 });
+    expect(await gap()).toBe(was);
+
+    // Now it is recorded together with the commission, and the developer pays both, less what they hold back.
+    const before = await vatOwed();
+    const y = await earned();
+    const [q] = (await commission(y.id)).parts;
+    expect(q).toMatchObject({ vat: 1_750_00, left: 14_250_00 });
+    expect((await vatOwed()) - before).toBe(1_750_00);
+    const receive = (amount: number, status = 201) => send('commissions/receipts', { payer: 'Dev', date: plus(0), withheld: 625_00, accountId: acc('1101'), parts: [{ id: q.id, amount }] }, status);
+    expect((await receive(14_250_01, 409)).code).toBe('COMMISSION_OVER');
+    await receive(14_250_00);
+    expect((await commission(y.id)).parts[0]).toMatchObject({ state: 'RECEIVED', left: 0 });
+    expect((await send(`entries/${q.vatEntryId}/reverse`, { date: plus(0), reason: 'Mistake' }, 409)).code).toBe('COMMISSION_PAID');
+    expect(await gap()).toBe(was);
+
+    // Undone in order: the VAT first, then the commission.
+    if (p.share) await send(`entries/${p.share.entryId}/reverse`, { date: plus(0), reason: 'Mistake' });
+    expect((await send(`entries/${p.entryId}/reverse`, { date: plus(0), reason: 'Mistake' }, 409)).code).toBe('COMMISSION_VAT');
+    await send(`entries/${p.vatEntryId}/reverse`, { date: plus(0), reason: 'Mistake' });
+    await send(`entries/${p.entryId}/reverse`, { date: plus(0), reason: 'Mistake' });
+    expect(await gap()).toBe(was);
+    expect(await pgError(sql`update tax_rates set percent = 1`)).toContain('append-only');
+    await tax({ percent: 0, startsOn: plus(0) });
+    const z = await earned();
+    expect((await commission(z.id)).parts[0]).toMatchObject({ vat: 0, vatMissing: 0 });
+    await (await as('youssef')).get('/api/finance/taxes').expect(403);
+  });
+
   it('are seen by the CEO and the GM, and never by sales', async () => {
     for (const who of ['ceo', 'gm']) {
       await (await as(who)).get('/api/finance/commissions/summary').expect(200);

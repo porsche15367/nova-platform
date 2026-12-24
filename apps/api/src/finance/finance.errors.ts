@@ -71,6 +71,8 @@ const MESSAGES: Record<FinanceError, string> = {
   COMMISSION_OVER: 'This is more than what is left to pay on one of the parts',
   COMMISSION_PARTS: 'Give each part an amount, in order of what the client pays',
   COMMISSION_SHARED: 'The team’s share of this part is in the books. Undo that entry first',
+  COMMISSION_VAT: 'The VAT on this part is in the books. Undo that entry first',
+  VAT_STATE: 'There is no VAT to record on this part. Reload to see where it is',
   SHARE_NOT_SET: 'Someone on this deal has no percentage yet. The CEO sets it first, and 0 means no share',
   SHARE_STATE: 'The team’s share of this part has moved on. Reload to see where it is',
   SHARE_OVER: 'The team’s percentages on this deal add up to more than 100%',

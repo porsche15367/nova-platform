@@ -102,6 +102,11 @@ export class CommissionsController {
     return this.commissions.share(writer(a), id, b.date);
   }
 
+  @Post('parts/:id/vat')
+  vat(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(shareSchema)) b: z.infer<typeof shareSchema>) {
+    return this.commissions.vat(writer(a), id, b.date);
+  }
+
   @Post('parts/:id/unearn')
   unearn(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
     return this.commissions.unearn(writer(a), id);

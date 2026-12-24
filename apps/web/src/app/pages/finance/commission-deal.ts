@@ -61,14 +61,25 @@ import { COMMISSION_KEYS, partLine, partWhen } from './commissions';
                     @if (p.opening) {
                       <span class="block text-[13px] text-ink-muted">{{ i.t('fin.com.earlyChip') }}</span>
                     }
-                    @if (p.entryId) {
-                      <a class="link text-[13px]" [routerLink]="['/accounting/entries', p.entryId]">{{ i.t('fin.com.openEntry') }}</a>
+                    @if (p.vat) {
+                      <span class="block text-[13px]">{{ i.t('fin.com.vat.on', { amount: egp(p.vat) }) }}</span>
                     }
+                    <span class="flex flex-wrap gap-x-4">
+                      @if (p.entryId) {
+                        <a class="link text-[13px]" [routerLink]="['/accounting/entries', p.entryId]">{{ i.t('fin.com.openEntry') }}</a>
+                      }
+                      @if (p.vatEntryId) {
+                        <a class="link text-[13px]" [routerLink]="['/accounting/entries', p.vatEntryId]">{{ i.t('fin.com.vat.entry') }}</a>
+                      }
+                    </span>
                   </span>
                   <span class="flex flex-col items-end gap-1 max-sm:items-start">
                     <span class="tabular font-semibold"><bdi dir="ltr">{{ egp(p.amount) }}</bdi></span>
+                    @if (p.vat) {
+                      <span class="tabular text-[13px] text-ink-muted">{{ i.t('fin.com.vat.withVat', { amount: egp(p.amount + p.vat) }) }}</span>
+                    }
                     @if (p.state === 'EARNED' && p.received) {
-                      <span class="tabular text-[13px] text-ink-muted">{{ i.t('fin.com.leftOf', { left: egp(p.left), total: egp(p.amount) }) }}</span>
+                      <span class="tabular text-[13px] text-ink-muted">{{ i.t('fin.com.leftOf', { left: egp(p.left), total: egp(p.amount + p.vat) }) }}</span>
                     }
                     <span class="chip" [class]="tone[p.state]">{{ i.t('fin.com.state.' + p.state) }}</span>
                   </span>
@@ -88,6 +99,9 @@ import { COMMISSION_KEYS, partLine, partWhen } from './commissions';
                     }
                     @if (p.state === 'READY' || p.state === 'WAITING') {
                       <button type="button" class="btn btn-sm btn-ghost" (click)="start(p, 'early')">{{ i.t('fin.com.early') }}</button>
+                    }
+                    @if (p.vatMissing) {
+                      <button type="button" class="btn btn-sm btn-secondary" (click)="start(p, 'vat')">{{ i.t('fin.com.vat.record') }}</button>
                     }
                     @if (canShare(p)) {
                       <button type="button" class="btn btn-sm btn-secondary" (click)="start(p, 'share')">{{ i.t('fin.com.team.record') }}</button>
@@ -119,9 +133,9 @@ import { COMMISSION_KEYS, partLine, partWhen } from './commissions';
                   </form>
                 } @else if (open()?.id === p.id) {
                   <form class="flex flex-col gap-3 rounded-lg bg-sunken p-4" (submit)="$event.preventDefault(); earn(p)">
-                    <b>{{ i.t(form() === 'early' ? 'fin.com.early' : form() === 'share' ? 'fin.com.team.record' : 'fin.com.earnTitle') }}</b>
+                    <b>{{ i.t(form() === 'early' ? 'fin.com.early' : form() === 'share' ? 'fin.com.team.record' : form() === 'vat' ? 'fin.com.vat.record' : 'fin.com.earnTitle') }}</b>
                     @if (form() !== 'share') {
-                      <p class="m-0 text-[13px] text-ink-muted">{{ i.t(form() === 'early' ? 'fin.com.earlyHint' : 'fin.com.earnHint', { amount: egp(p.amount) }) }}</p>
+                      <p class="m-0 text-[13px] text-ink-muted">{{ i.t(form() === 'early' ? 'fin.com.earlyHint' : form() === 'vat' ? 'fin.com.vat.hint' : 'fin.com.earnHint', { amount: egp(form() === 'vat' ? p.vatMissing : p.amount) }) }}</p>
                     }
                     <div class="flex flex-wrap gap-3">
                       <label class="field w-48">{{ i.t(form() === 'early' ? 'fin.com.earlyDate' : 'fin.date') }}<input class="input" type="date" [value]="date()" (input)="date.set(val($event))" /></label>
@@ -244,7 +258,7 @@ export class CommissionDealPage {
   protected readonly q = query(() => ['fin-com-deal', this.id()], (k) => api.finance.commissionDeal(String(k[1])));
   protected readonly deal = computed(() => (this.q.data()?.dealId === this.id() ? this.q.data()! : null));
 
-  protected readonly form = signal<'' | 'parts' | 'earn' | 'early' | 'later' | 'share'>('');
+  protected readonly form = signal<'' | 'parts' | 'earn' | 'early' | 'later' | 'share' | 'vat'>('');
   protected readonly open = signal<CommissionPart | null>(null);
   protected readonly rows = signal<PartRow[]>([]);
   protected readonly date = signal('');
@@ -287,9 +301,9 @@ export class CommissionDealPage {
     this.rows.set(rest.length ? rest : [partRow()]);
     this.form.set('parts');
   }
-  protected start(p: CommissionPart, how: 'earn' | 'early' | 'later' | 'share') {
+  protected start(p: CommissionPart, how: 'earn' | 'early' | 'later' | 'share' | 'vat') {
     this.error.set('');
-    this.date.set(how === 'earn' || how === 'share' ? (p.earnedOn ?? today()) : '');
+    this.date.set(how === 'earn' || how === 'share' || how === 'vat' ? (p.earnedOn ?? today()) : '');
     this.left.set(fmtEgp(p.amount));
     this.time.set('10:00');
     this.reason.set('');
@@ -326,6 +340,7 @@ export class CommissionDealPage {
     const date = this.date();
     if (!date) return this.error.set(this.i.t('fin.com.need.date'));
     if (this.form() === 'earn') return void this.run(() => api.finance.earnCommission(p.id, { date }), 'fin.com.earned');
+    if (this.form() === 'vat') return void this.run(() => api.finance.recordVat(p.id, date), 'fin.com.vat.recorded');
     if (this.form() === 'share') return void this.run(() => api.finance.recordShare(p.id, date), 'fin.com.team.recorded');
     const first = `${this.b.books()!.startMonth}-01`;
     if (date >= first) return this.error.set(this.i.t('fin.com.need.beforeStart', { day: this.b.day(first) }));

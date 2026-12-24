@@ -31,15 +31,21 @@ export const TERM_PARTS_MAX = 12;
 
 /** WAITING: the client hasn't paid enough. READY: they have, and the accountant should record it. EARNED: in the books, owed until received. CLOSED: the deal was cancelled first. */
 export type CommissionState = 'WAITING' | 'READY' | 'EARNED' | 'RECEIVED' | 'CLOSED';
-export const COMMISSION_VIEWS = ['READY', 'OWED', 'WAITING', 'MISSING', 'SHARES'] as const;
-/** SHARES lists earned parts whose team share isn't recorded. MISSING lists deals with no commission set yet. The others list parts. */
+export const COMMISSION_VIEWS = ['READY', 'OWED', 'WAITING', 'MISSING', 'SHARES', 'VAT'] as const;
+/** VAT lists earned parts whose VAT isn't recorded. SHARES lists earned parts whose team share isn't recorded. MISSING lists deals with no commission set yet. The others list parts. */
 export type CommissionView = (typeof COMMISSION_VIEWS)[number];
 
 export interface CommissionPart {
   id: string;
   position: number;
   clientPercent: number;
+  /** Nova's commission, before VAT. */
   amount: number;
+  /** The VAT recorded on it, which the developer owes as well. */
+  vat: number;
+  /** The VAT still to record, at the rate in force on the day it was earned. */
+  vatMissing: number;
+  vatEntryId: string | null;
   days: number;
   state: CommissionState;
   /** The day the client reached the percentage, or the day it went in the books. */
@@ -48,6 +54,7 @@ export interface CommissionPart {
   dueDate: string | null;
   daysLate: number;
   received: number;
+  /** Still to come, with its VAT once that is recorded. */
   left: number;
   /** Owed since before the books started, so it has no entry of its own. */
   opening: boolean;
@@ -77,6 +84,8 @@ export interface CommissionSummary {
   missing: number;
   /** Earned parts whose team share isn't in the books. */
   shares: number;
+  /** Earned parts whose VAT isn't in the books. */
+  vat: number;
   /** People of the sales team who can be paid now. */
   payTeam: number;
   /** The balance of Owed by developers in the tree. */
