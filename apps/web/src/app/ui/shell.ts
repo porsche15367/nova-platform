@@ -7,10 +7,12 @@ import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import type { ConnectedPosition } from '@angular/cdk/overlay';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { api, query } from '../core/api';
+import { financeTitle } from '../core/finance-nav';
 import { I18n } from '../core/i18n';
 import { AlertSound, Live, notificationText } from '../core/live';
 import { UrgentAlerts } from './urgent';
 import { notificationLink, NotificationsMenu } from './notifications-menu';
+import { FinanceMenu } from './finance-menu';
 import { FlashHost } from './flash';
 import { NotificationsStore } from '../core/notifications';
 import { switchLocale, switchTheme } from '../core/prefs';
@@ -24,7 +26,7 @@ interface NavItem {
   label: string;
   icon: IconName;
   roles: AnyRole[];
-  badge?: 'callbacks' | 'alerts' | 'myLeads' | 'collect';
+  badge?: 'callbacks' | 'alerts' | 'myLeads';
   /** Shown only when the active company runs this module. */
   module?: 'brokerage' | 'finance';
 }
@@ -43,8 +45,8 @@ const NAV: NavItem[] = [
   { href: '/inventory', module: 'brokerage', label: 'nav.inventory', icon: 'home', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'ADMIN'] },
   { href: '/deals', module: 'brokerage', label: 'nav.deals', icon: 'wallet', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE'] },
   { href: '/payment-plans', module: 'brokerage', label: 'nav.plans', icon: 'calendar', roles: ['OPERATIONS', 'ADMIN'] },
-  { href: '/to-collect', module: 'finance', label: 'nav.collect', icon: 'calendar', roles: ['FINANCE', 'CEO', 'GM'], badge: 'collect' },
-  { href: '/accounting', module: 'finance', label: 'nav.accounting', icon: 'book', roles: ['CEO', 'GM', 'FINANCE'] },
+  // Shown as the Finance section, with its own groups.
+  { href: '/accounting', module: 'finance', label: 'nav.finance', icon: 'book', roles: ['CEO', 'GM', 'FINANCE'] },
   { href: '/notifications', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'ADMIN'], badge: 'alerts' },
   { href: '/rules', module: 'brokerage', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
   { href: '/admin', label: 'nav.admin', icon: 'org', roles: ['CEO', 'GM', 'ADMIN'] },
@@ -89,7 +91,7 @@ export class Toasts {
 @Component({
   selector: 'nv-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, Icon, Logo, Select, Toasts, UrgentAlerts, NotificationsMenu, FlashHost],
+  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, FinanceMenu, Icon, Logo, Select, Toasts, UrgentAlerts, NotificationsMenu, FlashHost],
   host: { '(document:keydown.escape)': 'closeDrawer()' },
   template: `
     <!-- Logo, company and the main menu: the side menu on a laptop, the drawer on a phone. -->
@@ -116,18 +118,22 @@ export class Toasts {
     <ng-template #navList>
       <nav aria-label="Main" class="flex flex-col gap-1">
         @for (n of items(); track n.href) {
-          <a
-            [routerLink]="n.href"
-            routerLinkActive="bg-action-soft font-semibold text-action! hover:bg-action-soft!"
-            ariaCurrentWhenActive="page"
-            class="flex min-h-11 items-center gap-3 rounded-lg px-3 font-medium text-ink-muted no-underline transition-colors duration-150 hover:bg-sunken hover:text-ink"
-          >
-            <nv-icon [name]="n.icon" />
-            {{ i.t(n.label) }}
-            @if (badge(n); as b) {
-              <span class="ms-auto rounded-full px-2 text-xs font-semibold" [class]="n.badge === 'callbacks' || n.badge === 'collect' ? 'bg-clock-soft text-clock-ink' : 'bg-urgent text-urgent-ink'">{{ b }}</span>
-            }
-          </a>
+          @if (n.href === '/accounting') {
+            <nv-finance-menu />
+          } @else {
+            <a
+              [routerLink]="n.href"
+              routerLinkActive="bg-action-soft font-semibold text-action! hover:bg-action-soft!"
+              ariaCurrentWhenActive="page"
+              class="flex min-h-11 items-center gap-3 rounded-lg px-3 font-medium text-ink-muted no-underline transition-colors duration-150 hover:bg-sunken hover:text-ink"
+            >
+              <nv-icon [name]="n.icon" />
+              {{ i.t(n.label) }}
+              @if (badge(n); as b) {
+                <span class="ms-auto rounded-full px-2 text-xs font-semibold" [class]="n.badge === 'callbacks' ? 'bg-clock-soft text-clock-ink' : 'bg-urgent text-urgent-ink'">{{ b }}</span>
+              }
+            </a>
+          }
         }
       </nav>
     </ng-template>
@@ -282,6 +288,8 @@ export class Shell implements OnInit, OnDestroy {
   /** The page name in the phone's top bar: the menu item this page belongs to. */
   protected readonly title = computed(() => {
     const path = this.url().split(/[?#]/)[0];
+    const finance = financeTitle(path);
+    if (finance) return this.i.t(finance);
     const hit = NAV.find((n) => path === n.href || path.startsWith(n.href + '/'));
     if (hit) return this.i.t(hit.label);
     if (path.startsWith('/profile') || path.startsWith('/people')) return this.i.t('menu.profile');
@@ -344,10 +352,8 @@ export class Shell implements OnInit, OnDestroy {
     this.live.disconnect();
   }
 
-  private readonly collect = query(() => (this.s.has('FINANCE') && this.s.modules().has('finance') ? ['collect-summary'] : null), () => api.collections.summary(), { refreshMs: 60_000 });
   protected badge(n: NavItem): number | undefined {
     if (n.badge === 'callbacks') return this.counts.data()?.callbacks || undefined;
-    if (n.badge === 'collect') return this.collect.data()?.now || undefined;
     if (n.badge === 'alerts') return this.unread() || undefined;
     if (n.badge === 'myLeads') return this.needsAction() || undefined;
     return undefined;

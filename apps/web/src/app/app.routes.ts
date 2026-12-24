@@ -35,7 +35,8 @@ export const appRoutes: Routes = [
         canActivate: [needsModule('finance'), roles('CEO', 'GM', 'FINANCE')],
         loadComponent: () => import('./pages/finance/finance').then((m) => m.FinancePage),
         children: [
-          { path: '', pathMatch: 'full', redirectTo: 'entries' },
+          { path: '', pathMatch: 'full', redirectTo: 'home' },
+          { path: 'home', loadComponent: () => import('./pages/finance/home').then((m) => m.FinanceHomePage) },
           { path: 'entries', loadComponent: () => import('./pages/finance/entries').then((m) => m.EntriesPage) },
           { path: 'entries/:id', loadComponent: () => import('./pages/finance/entry').then((m) => m.EntryPage) },
           { path: 'payments', loadComponent: () => import('./pages/finance/payments').then((m) => m.PaymentsPage) },

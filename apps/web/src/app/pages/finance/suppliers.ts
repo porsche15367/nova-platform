@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { fmtEgp, INVOICE_FILTERS, type InvoiceAges, type InvoiceFilter } from '@nova/shared';
 import { api, debounced, pagedQuery, query } from '../../core/api';
 import { LoadMore } from '../../ui/paging';
@@ -93,7 +93,7 @@ export class SuppliersPage {
   protected readonly views = ['invoices', 'suppliers'] as const;
   protected readonly view = signal<'invoices' | 'suppliers'>('invoices');
   protected readonly q = signal('');
-  protected readonly filter = signal<InvoiceFilter | ''>('UNPAID');
+  protected readonly filter = signal<InvoiceFilter | ''>(INVOICE_FILTERS.find((f) => f === inject(ActivatedRoute).snapshot.queryParamMap.get('filter')) ?? 'UNPAID');
   private readonly qd = debounced(this.q);
   protected readonly sum = query(() => ['fin-supplier-summary'], () => api.finance.supplierSummary());
   protected readonly invoices = pagedQuery(

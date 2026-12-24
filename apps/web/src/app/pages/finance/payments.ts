@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { fmtEgp, PAYMENT_STATUSES, type PaymentItem, type PaymentStatus } from '@nova/shared';
 import { api, debounced, pagedQuery, query } from '../../core/api';
 import { LoadMore } from '../../ui/paging';
@@ -99,8 +99,9 @@ export class PaymentsPage {
   protected readonly tone = PAY_TONE;
   private readonly regulars = query(() => ['fin-regulars'], () => api.finance.regulars());
   protected readonly dueRegulars = computed(() => (this.regulars.data() ?? []).filter((r) => r.due).length);
+  private readonly asked = inject(ActivatedRoute).snapshot.queryParamMap;
   protected readonly q = signal('');
-  protected readonly status = signal<PaymentStatus | ''>('');
+  protected readonly status = signal<PaymentStatus | ''>(PAYMENT_STATUSES.find((s) => s === this.asked.get('status')) ?? '');
   private readonly qd = debounced(this.q);
   protected readonly busy = signal(false);
   protected readonly error = signal('');

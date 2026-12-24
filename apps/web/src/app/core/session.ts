@@ -2,6 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import type { Me, Role } from '@nova/shared';
 import { api, ApiError } from './api';
+import { FINANCE_HOME } from './finance-nav';
 
 export type AnyRole = Role | 'CEO';
 const ROLE_ORDER: AnyRole[] = ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'FINANCE', 'ADMIN', 'SALESMAN'];
@@ -55,6 +56,7 @@ export class Session {
 /** Where someone lands: their role's page, or a page every company has when the company doesn't run sales here. */
 export function homeOf(s: Session): string {
   const role = s.primaryRole();
+  if (role === 'FINANCE' && s.modules().has('finance')) return FINANCE_HOME;
   if (s.modules().has('brokerage')) return homeFor(role);
   if (role === 'CEO') return '/group';
   if (role === 'GM' || role === 'ADMIN') return '/admin';

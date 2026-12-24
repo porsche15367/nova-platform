@@ -20,7 +20,7 @@ export const en = {
   nav: { collect: 'To collect', plans: 'Payment plans',
     myLeads: 'My leads', callbacks: 'Callbacks', myDeals: 'My deals', myPerformance: 'My performance',
     intake: 'Leads intake', allLeads: 'All leads', team: 'Team dashboard', unit: 'Sales unit', insights: 'Company insights',
-    group: 'Group overview', inventory: 'Inventory', alerts: 'Notifications', deals: 'Deals and Finance', accounting: 'Accounting', rules: 'Rules and targets', admin: 'People and teams',
+    group: 'Group overview', inventory: 'Inventory', alerts: 'Notifications', deals: 'Deals and Finance', finance: 'Finance', finHome: 'Today', fin: { in: 'Money in', out: 'Money out', bank: 'Bank', books: 'Books and reports' }, rules: 'Rules and targets', admin: 'People and teams',
   },
   login: {
     title: 'Sign in to Nova', email: 'Work email', password: 'Password', submit: 'Sign in', wrong: 'Wrong email or password',
@@ -241,7 +241,7 @@ export const en = {
   kinds: { COMPANY: 'Company', DEPARTMENT: 'Department', SALES_UNIT: 'Sales unit', TEAM: 'Team' },
   modules: { brokerage: 'Brokerage', finance: 'Accounting' },
   fin: {
-    title: 'Accounting', tabs: { entries: 'Entries', payments: 'Payments', suppliers: 'Suppliers', commissions: 'Commissions', 'staff-cash': 'Staff cash', cheques: 'Cheques', bank: 'Bank', reports: 'Reports', taxes: 'Taxes', tree: 'Tree', balance: 'Trial balance', months: 'Months', summary: 'Summary', history: 'History' },
+    title: 'Accounting', tabs: { entries: 'Entries', payments: 'Payments', suppliers: 'Suppliers', commissions: 'Commissions', 'staff-cash': 'Staff cash', cheques: 'Cheques', bank: 'Bank matching', reports: 'Reports', taxes: 'Taxes', tree: 'Tree', balance: 'Trial balance', months: 'Months', summary: 'Summary', history: 'History' },
     readOnly: 'You can see everything here. Only the accountant can change the books.',
     setupTitle: 'Set up the books', setupBody: 'Pick the first month the books cover. Nova then builds a ready tree of accounts for a brokerage, which you can change.',
     setupHint: 'Books usually start with the financial year, such as January. You can change this month until the first entry is posted.',
@@ -290,6 +290,13 @@ export const en = {
       add: 'Add the statement', addHint: 'Choose the file from the bank (Excel or CSV), or copy the lines from Excel and paste them here with the heading row. Lines already added are skipped.', file: 'Choose file', paste: 'Or paste the lines here', found: '{n} lines: EGP {inn} in, EGP {out} out', unread: '{n} rows could not be read and will be left out', noHead: 'Nova could not find the columns. Include the heading row, with a date, a description, and amounts in and out.', addN: 'Add {n} lines', added: '{added} added, {matched} matched by Nova, {skipped} already here.', oneLine: 'Or type one line', way: 'In or out?', inn: 'Money in', out: 'Money out', addOne: 'Add line', needLine: 'Enter the date, a description and the amount.',
       match: 'Match', matchHint: 'Tick lines on both sides that are the same money. They must add up to the same amount.', sums: 'Bank {bank}, Nova {books}', seen: 'It is on the statement', matched: 'Matched.', rematch: 'Match again', rematched: '{n} matched.', later: 'Settled {day}', pay: 'Send for approval', record: 'Record it', remove: 'Remove', removeTitle: 'Remove this statement line?', matches: 'Matched this month ({n})', unmatch: 'Separate',
       finish: 'Finish checking', finishTitle: 'Finish checking {month}?', finishBody: 'What is still on one side only stays listed for the CEO. You can open it again.', finished: 'Checked by {name}, {at}', reopen: 'Open again', isBox: 'This is cash counted by hand, with no bank statement', isBank: 'This account has a bank statement', cancelOut: 'Cancelled out in Nova',
+    },
+    home: {
+      todo: 'To do', clear: 'Nothing is waiting. You are up to date.', start: 'Start', approve: 'Payments for you to approve', waiting: 'Payments waiting for approval', all: 'See all {n}', noneWaiting: 'No payments are waiting.', rates: 'Commission percentages waiting for a decision: {n}', summary: 'Open the summary',
+      task: {
+        collect: 'Client payments to follow up', commission: 'Commissions ready to record', missing: 'Deals with no commission set', vat: 'Commissions with no VAT recorded', shares: 'Commissions with no team share recorded', approved: 'Approved payments to pay', rejected: 'Rejected payments to change or cancel',
+        regular: 'Regular payments to prepare', invoices: 'Supplier invoices past their date', team: 'People of the sales team to pay', cheques: 'Cheques that are due', staff: 'Staff cash not settled on time', bank: 'Accounts to match for last month',
+      },
     },
     sum: {
       title: 'Summary of {month}', inn: 'Money in', out: 'Money out', balance: 'Cash and banks at the end', inOutHint: 'Moves between the company’s own accounts are not counted.', bank: 'Does the bank agree?', notChecked: 'Not checked yet', agrees: 'Agrees with the bank', differs: 'Differences', gap: 'Not explained: EGP {amount}', unusual: 'Worth a look', nothing: 'Nothing unusual this month.',
@@ -505,7 +512,7 @@ export const ar: Dict = {
   nav: { collect: 'التحصيل', plans: 'خطط السداد',
     myLeads: 'عملائي', callbacks: 'المكالمات المؤجلة', myDeals: 'صفقاتي', myPerformance: 'أدائي',
     intake: 'استقبال العملاء', allLeads: 'كل العملاء', team: 'لوحة الفريق', unit: 'وحدة المبيعات', insights: 'مؤشرات الشركة',
-    group: 'نظرة على المجموعة', inventory: 'المخزون', alerts: 'الإشعارات', deals: 'الصفقات والمالية', accounting: 'الحسابات', rules: 'القواعد والأهداف', admin: 'الأفراد والفرق',
+    group: 'نظرة على المجموعة', inventory: 'المخزون', alerts: 'الإشعارات', deals: 'الصفقات والمالية', finance: 'المالية', finHome: 'اليوم', fin: { in: 'الوارد', out: 'الصادر', bank: 'البنك', books: 'الدفاتر والتقارير' }, rules: 'القواعد والأهداف', admin: 'الأفراد والفرق',
   },
   login: {
     title: 'تسجيل الدخول إلى نوفا', email: 'البريد الإلكتروني للعمل', password: 'كلمة المرور', submit: 'دخول',
@@ -726,7 +733,7 @@ export const ar: Dict = {
   kinds: { COMPANY: 'الشركة', DEPARTMENT: 'إدارة', SALES_UNIT: 'وحدة مبيعات', TEAM: 'فريق' },
   modules: { brokerage: 'الوساطة', finance: 'الحسابات' },
   fin: {
-    title: 'الحسابات', tabs: { entries: 'القيود', payments: 'المدفوعات', suppliers: 'الموردون', commissions: 'العمولات', 'staff-cash': 'العهد', cheques: 'الشيكات', bank: 'البنك', reports: 'التقارير', taxes: 'الضرائب', tree: 'شجرة الحسابات', balance: 'ميزان المراجعة', months: 'الشهور', summary: 'الملخص', history: 'السجل' },
+    title: 'الحسابات', tabs: { entries: 'القيود', payments: 'المدفوعات', suppliers: 'الموردون', commissions: 'العمولات', 'staff-cash': 'العهد', cheques: 'الشيكات', bank: 'مطابقة البنك', reports: 'التقارير', taxes: 'الضرائب', tree: 'شجرة الحسابات', balance: 'ميزان المراجعة', months: 'الشهور', summary: 'الملخص', history: 'السجل' },
     readOnly: 'يمكنك الاطلاع على كل شيء هنا، وتعديل الدفاتر للمحاسب فقط.',
     setupTitle: 'تجهيز الدفاتر', setupBody: 'اختر أول شهر تغطيه الدفاتر، وستُنشئ نوفا شجرة حسابات جاهزة لشركة تسويق عقاري يمكنك تعديلها.',
     setupHint: 'تبدأ الدفاتر عادةً مع السنة المالية، مثل يناير. يمكنك تغيير هذا الشهر حتى ترحيل أول قيد.',
@@ -775,6 +782,13 @@ export const ar: Dict = {
       add: 'إضافة كشف البنك', addHint: 'اختر ملف البنك (Excel أو CSV)، أو انسخ البنود من Excel والصقها هنا مع صف العناوين. البنود المضافة من قبل يتم تخطيها.', file: 'اختيار ملف', paste: 'أو الصق البنود هنا', found: 'عدد البنود {n}: وارد {inn} جنيه، صادر {out} جنيه', unread: 'تعذرت قراءة {n} صفوف وسيتم تركها', noHead: 'لم تجد نوفا الأعمدة. أضف صف العناوين وفيه التاريخ والبيان ومبالغ السحب والإيداع.', addN: 'إضافة {n} بنود', added: 'أُضيف {added}، وطابقت نوفا {matched}، و{skipped} موجودة من قبل.', oneLine: 'أو اكتب بندًا واحدًا', way: 'وارد أم صادر؟', inn: 'وارد', out: 'صادر', addOne: 'إضافة البند', needLine: 'أدخل التاريخ والبيان والمبلغ.',
       match: 'مطابقة', matchHint: 'حدد من الجانبين البنود التي تمثل المال نفسه، على أن يتساوى المجموعان.', sums: 'البنك {bank}، نوفا {books}', seen: 'موجود في الكشف', matched: 'تمت المطابقة.', rematch: 'إعادة المطابقة', rematched: 'تمت مطابقة {n}.', later: 'سُوّي في {day}', pay: 'إرسال للموافقة', record: 'تسجيله', remove: 'حذف', removeTitle: 'حذف هذا البند من الكشف؟', matches: 'المطابق هذا الشهر ({n})', unmatch: 'فصل',
       finish: 'إنهاء المراجعة', finishTitle: 'إنهاء مراجعة {month}؟', finishBody: 'ما بقي في جانب واحد فقط يظل ظاهرًا للرئيس التنفيذي. يمكنك فتحها مرة أخرى.', finished: 'راجعه {name}، {at}', reopen: 'فتحها مرة أخرى', isBox: 'هذه نقدية تُعد باليد وليس لها كشف بنك', isBank: 'لهذا الحساب كشف بنك', cancelOut: 'أُلغي في نوفا',
+    },
+    home: {
+      todo: 'المطلوب', clear: 'لا شيء ينتظرك. كل شيء محدّث.', start: 'ابدأ', approve: 'مدفوعات تنتظر موافقتك', waiting: 'مدفوعات تنتظر الموافقة', all: 'عرض الكل ({n})', noneWaiting: 'لا توجد مدفوعات منتظرة.', rates: 'نسب عمولة تنتظر القرار: {n}', summary: 'فتح الملخص',
+      task: {
+        collect: 'دفعات عملاء للمتابعة', commission: 'عمولات جاهزة للتسجيل', missing: 'صفقات بلا عمولة محددة', vat: 'عمولات بلا ضريبة قيمة مضافة مسجلة', shares: 'عمولات بلا نصيب فريق مسجل', approved: 'مدفوعات معتمدة للدفع', rejected: 'مدفوعات مرفوضة للتعديل أو الإلغاء',
+        regular: 'مدفوعات دورية للتجهيز', invoices: 'فواتير موردين متأخرة', team: 'أفراد من فريق المبيعات للدفع لهم', cheques: 'شيكات مستحقة', staff: 'عهد لم تُسوَّ في موعدها', bank: 'حسابات لمطابقتها عن الشهر الماضي',
+      },
     },
     sum: {
       title: 'ملخص {month}', inn: 'الوارد', out: 'الصادر', balance: 'النقدية والبنوك في نهاية الشهر', inOutHint: 'التحويلات بين حسابات الشركة غير محسوبة.', bank: 'هل البنك مطابق؟', notChecked: 'لم تتم المراجعة', agrees: 'مطابق للبنك', differs: 'فروق', gap: 'بلا تفسير: {amount} جنيه', unusual: 'يستحق النظر', nothing: 'لا يوجد شيء غير معتاد هذا الشهر.',
