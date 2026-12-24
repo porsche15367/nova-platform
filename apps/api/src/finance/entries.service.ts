@@ -41,6 +41,7 @@ const COLUMNS = {
   paymentId: behind.id,
   paymentNumber: behind.number,
   chequeId: financeEntries.chequeId,
+  invoiceId: financeEntries.invoiceId,
 };
 
 /** Journal entries: drafts that can change, and posted ones that never do. */
@@ -246,6 +247,19 @@ export class EntriesService {
     return { id: e.id, number };
   }
 
+  /** Book a supplier's invoice. The database checks the lines against it. */
+  async bookInvoice(tx: Tx, a: CompanyActor, i: { id: string; date: string; memo: string; lines: EntryInput['lines'] }): Promise<{ id: string; number: number }> {
+    this.assertDate(i.date);
+    const [e] = await tx
+      .insert(financeEntries)
+      .values({ companyId: a.companyId, entryDate: i.date, memo: i.memo, source: 'INVOICE', invoiceId: i.id, createdBy: a.userId })
+      .returning({ id: financeEntries.id });
+    await this.writeLines(tx, a.companyId, e.id, i.lines);
+    const number = await this.markPosted(tx, a, e.id);
+    await this.books.log(tx, a, 'ENTRY_POSTED', { entryId: e.id, number, memo: i.memo, opening: false });
+    return { id: e.id, number };
+  }
+
   /** Book an approved payment as it is paid. The database checks it against the approval. */
   async bookPayment(tx: Tx, a: CompanyActor, p: { id: string; date: string; memo: string; lines: EntryInput['lines'] }): Promise<{ id: string; number: number }> {
     const [e] = await tx
@@ -261,7 +275,7 @@ export class EntriesService {
 
 type Row = {
   [K in keyof typeof COLUMNS]: unknown;
-} & { id: string; number: number | null; date: string; memo: string; status: EntryStatus; source: EntryItem['source']; total: string; createdByName: string; createdAt: Date; postedByName: string | null; postedAt: Date | null; undoneId: string | null; undoneNumber: number | null; undoId: string | null; undoNumber: number | null; paymentId: string | null; paymentNumber: number | null; chequeId: string | null };
+} & { id: string; number: number | null; date: string; memo: string; status: EntryStatus; source: EntryItem['source']; total: string; createdByName: string; createdAt: Date; postedByName: string | null; postedAt: Date | null; undoneId: string | null; undoneNumber: number | null; undoId: string | null; undoNumber: number | null; paymentId: string | null; paymentNumber: number | null; chequeId: string | null; invoiceId: string | null };
 
 function toItem(r: Row): EntryItem {
   return {
@@ -280,5 +294,6 @@ function toItem(r: Row): EntryItem {
     reversedBy: r.undoId ? { id: r.undoId, number: r.undoNumber! } : null,
     payment: r.paymentId ? { id: r.paymentId, number: r.paymentNumber! } : null,
     chequeId: r.chequeId,
+    invoiceId: r.invoiceId,
   };
 }

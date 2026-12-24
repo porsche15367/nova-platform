@@ -15,11 +15,12 @@ import { FinanceGuard } from './finance.guard';
 import { SummaryService } from './summary.service';
 import { PaymentsService } from './payments.service';
 
-const month = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/);
-const day = z.iso.date().refine((d) => d >= '2000-01-01' && d <= '2099-12-31');
+export const month = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/);
+export const day = z.iso.date().refine((d) => d >= '2000-01-01' && d <= '2099-12-31');
 const name = z.string().trim().min(2).max(120);
 const code = z.string().regex(/^\d{2,12}$/);
 const amount = z.number().int().min(-MAX_PIASTERS).max(MAX_PIASTERS).refine((n) => n !== 0);
+export const positive = z.number().int().min(1).max(MAX_PIASTERS);
 const reason = z.string().trim().min(3).max(300);
 
 const accountSchema = z.object({ parentId: z.uuid(), code: code.optional(), nameEn: name, nameAr: name, isLeaf: z.boolean() });
@@ -44,7 +45,14 @@ const paymentSchema = z.object({
   passChequeId: z.uuid().nullish(),
   alreadyPaid: z.boolean(),
   dueDate: day.nullish(),
-  lines: z.array(z.object({ accountId: z.uuid(), amount: z.number().int().min(1).max(MAX_PIASTERS), memo: z.string().trim().max(300).nullish() })).min(1).max(100),
+  supplier: z
+    .object({
+      id: z.uuid(),
+      invoices: z.array(z.object({ id: z.uuid(), amount: positive })).max(99).refine((l) => new Set(l.map((i) => i.id)).size === l.length),
+      ahead: z.number().int().min(0).max(MAX_PIASTERS),
+    })
+    .nullish(),
+  lines: z.array(z.object({ accountId: z.uuid(), amount: positive, memo: z.string().trim().max(300).nullish() })).max(100),
 });
 const paymentsQuery = z.object({ status: z.enum(PAYMENT_STATUSES).optional(), q: z.string().max(80).optional(), ...pageQuery });
 const decideSchema = z
@@ -74,7 +82,7 @@ const chequesQuery = z.object({ direction: z.enum(CHEQUE_DIRECTIONS).optional(),
 const handoverSchema = z.object({ toUserId: z.uuid(), from: day, until: day });
 
 /** The CEO and the GM read everything here. Only the accountant writes, so the person who approves money isn't the one who books it. */
-function writer(a: CompanyActor): CompanyActor {
+export function writer(a: CompanyActor): CompanyActor {
   if (!hasRole(a, 'FINANCE')) throw new ForbiddenException('Only the accountant can change the books');
   return a;
 }

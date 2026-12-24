@@ -1,3 +1,4 @@
+import { invoiceKey, invoiceLike, supplierKey } from './finance';
 import { describe, expect, it } from 'vitest';
 import { addMonths, fmtEgp, monthEnd, naturalBalance, parseEgp, STARTER_TREE } from './index';
 
@@ -36,5 +37,23 @@ describe('the starter tree', () => {
     const codes = STARTER_TREE.map((a) => a.code);
     expect(new Set(codes).size).toBe(codes.length);
     for (const c of codes) if (c.length > 1) expect(codes.some((p) => p !== c && c.startsWith(p)), c).toBe(true);
+  });
+});
+
+describe('supplier invoices', () => {
+  it('reads one number however it is typed', () => {
+    for (const t of ['INV 145', 'inv145', 'INV-145', ' INV ١٤٥ ', 'Inv. #145']) expect(invoiceKey(t)).toBe('INV145');
+    expect(invoiceKey('145 / 2027')).toBe('145/2027');
+    expect(invoiceKey('145/2027')).not.toBe(invoiceKey('1452027'));
+    expect(invoiceKey(' - ')).toBe('');
+  });
+  it('sees which numbers look alike', () => {
+    for (const t of ['0145', '145', 'INV 145']) expect(invoiceLike(invoiceKey(t))).toBe('145');
+    expect(invoiceLike(invoiceKey('145/2027'))).not.toBe('145');
+    expect(invoiceLike('ABC')).toBe('ABC');
+  });
+  it('knows a supplier by name', () => {
+    expect(supplierKey('City  Tower Co.')).toBe(supplierKey('city tower co'));
+    expect(supplierKey('شركة الأهرام')).toBe(supplierKey('شركه الاهرام'));
   });
 });

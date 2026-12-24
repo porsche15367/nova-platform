@@ -28,6 +28,7 @@ import {
   ENTRY_STATUSES,
   FINANCE_STATUSES,
   FINISHINGS,
+  INVOICE_STATUSES,
   LEAD_EVENT_TYPES,
   LEAD_KINDS,
   LEAD_SOURCES,
@@ -44,6 +45,7 @@ import {
   PROPERTY_STATUSES,
   PROPERTY_TYPES,
   ROLES,
+  type AccountPurpose,
   type CollectionEvent,
   type CompanyRules,
   type FinanceEventItem,
@@ -710,6 +712,7 @@ export const financeBooks = pgTable('finance_books', {
   /** The one person who approves money going out. Never someone with the Finance role. */
   approverId: uuid('approver_id').references(() => users.id),
   nextPaymentNumber: integer('next_payment_number').notNull().default(1),
+  nextInvoiceNumber: integer('next_invoice_number').notNull().default(1),
   /** The last month whose summary went out, its 1st day. */
   summarySent: date('summary_sent', { mode: 'string' }),
   createdAt: createdAt(),
@@ -731,6 +734,8 @@ export const financeAccounts = pgTable(
     moneyKind: moneyKindEnum('money_kind'),
     /** Cash that is counted by hand, so there is no bank statement to match. */
     cashBox: boolean('cash_box').notNull().default(false),
+    /** Set on the accounts Nova books to by itself. */
+    purpose: text('purpose').$type<AccountPurpose>(),
     active: boolean('active').notNull().default(true),
     createdAt: createdAt(),
   },
@@ -741,6 +746,8 @@ export const financeAccounts = pgTable(
     foreignKey({ name: 'finance_accounts_parent_fk', columns: [t.parentId, t.companyId, t.type, t.parentIsLeaf], foreignColumns: [t.id, t.companyId, t.type, t.isLeaf] }),
     index('finance_accounts_parent_idx').on(t.parentId),
     check('finance_accounts_parent_is_group', sql`not ${t.parentIsLeaf}`),
+    uniqueIndex('finance_accounts_purpose_uq').on(t.companyId, t.purpose),
+    check('finance_accounts_purpose', sql`${t.purpose} is null or (${t.isLeaf} and ${t.active})`),
   ],
 );
 
@@ -761,6 +768,10 @@ export const financeEntries = pgTable(
     /** The cheque it moves, and how. */
     chequeId: uuid('cheque_id').references((): AnyPgColumn => financeCheques.id),
     chequeStep: text('cheque_step').$type<ChequeStep>(),
+    /** The supplier invoice it books. */
+    invoiceId: uuid('invoice_id').references((): AnyPgColumn => financeInvoices.id),
+    /** Whose account it moves. Set by the database from the invoice, payment or cheque behind it. */
+    supplierId: uuid('supplier_id').references((): AnyPgColumn => financeSuppliers.id),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id),
@@ -774,6 +785,8 @@ export const financeEntries = pgTable(
     unique('finance_entries_reverses_uq').on(t.reversesEntryId),
     unique('finance_entries_payment_uq').on(t.paymentId),
     index('finance_entries_cheque_idx').on(t.chequeId).where(sql`${t.chequeId} is not null`),
+    unique('finance_entries_invoice_uq').on(t.invoiceId),
+    index('finance_entries_supplier_idx').on(t.supplierId, t.entryDate, t.number).where(sql`${t.supplierId} is not null`),
     index('finance_entries_page_idx').on(t.companyId, t.entryDate.desc().nullsLast(), t.createdAt.desc().nullsLast(), t.id.desc().nullsLast()),
     check('finance_entries_posted', sql`(${t.status} = 'POSTED') = (${t.number} is not null) and (${t.status} = 'POSTED') = (${t.postedAt} is not null) and (${t.status} = 'POSTED') = (${t.postedBy} is not null)`),
     check('finance_entries_reversal', sql`(${t.source} = 'REVERSAL') = (${t.reversesEntryId} is not null)`),
@@ -866,6 +879,7 @@ export const financePayments = pgTable(
     chequeBankId: uuid('cheque_bank_id').references(() => financeAccounts.id),
     /** The received cheque passed on. The money account is then Cheques received. */
     passChequeId: uuid('pass_cheque_id').references((): AnyPgColumn => financeCheques.id),
+    supplierId: uuid('supplier_id').references((): AnyPgColumn => financeSuppliers.id),
     preparedBy: uuid('prepared_by')
       .notNull()
       .references(() => users.id),
@@ -878,6 +892,7 @@ export const financePayments = pgTable(
     index('finance_payments_page_idx').on(t.companyId, t.number.desc().nullsLast()),
     index('finance_payments_status_idx').on(t.companyId, t.status, t.number.desc().nullsLast()),
     index('finance_payments_account_idx').on(t.moneyAccountId),
+    index('finance_payments_supplier_idx').on(t.supplierId).where(sql`${t.supplierId} is not null`),
     uniqueIndex('finance_payments_reversal_uq').on(t.reversesEntryId).where(sql`${t.status} in ('PENDING', 'APPROVED')`),
     uniqueIndex('finance_payments_pass_uq').on(t.passChequeId).where(sql`${t.status} in ('PENDING', 'APPROVED')`),
     uniqueIndex('finance_payments_cheque_uq').on(t.chequeBankId, t.chequeNumber).where(sql`${t.status} in ('PENDING', 'APPROVED')`),
@@ -932,6 +947,106 @@ export const financeCheques = pgTable(
     uniqueIndex('finance_cheques_in_uq').on(t.companyId, t.number, sql`lower(${t.bank})`, sql`lower(${t.party})`).where(sql`${t.direction} = 'IN' and ${t.status} <> 'CANCELLED'`),
     check('finance_cheques_amount', sql`${t.amount} > 0`),
     check('finance_cheques_sides', sql`(${t.direction} = 'IN' and ${t.fromAccountId} is not null) or (${t.direction} = 'OUT' and ${t.bankAccountId} is not null and (${t.fromAccountId} is not null) = ${t.opening})`),
+  ],
+);
+
+export const financeSuppliers = pgTable(
+  'finance_suppliers',
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text('name').notNull(),
+    /** supplierKey(name). */
+    nameKey: text('name_key').notNull(),
+    taxNumber: text('tax_number'),
+    phone: text('phone'),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('finance_suppliers_company_key').on(t.id, t.companyId),
+    unique('finance_suppliers_name_uq').on(t.companyId, t.nameKey),
+    unique('finance_suppliers_tax_uq').on(t.companyId, t.taxNumber),
+  ],
+);
+
+export const invoiceStatusEnum = pgEnum('invoice_status', INVOICE_STATUSES);
+
+/** Invoices from suppliers. The facts never change, and the status follows the entry: see 0025_supplier_rules.sql. */
+export const financeInvoices = pgTable(
+  'finance_invoices',
+  {
+    id: id(),
+    companyId: companyId(),
+    number: integer('number').notNull(),
+    supplierId: uuid('supplier_id').notNull(),
+    supplierNumber: text('supplier_number').notNull(),
+    /** invoiceKey(supplierNumber), and the looser invoiceLike of it. */
+    numberKey: text('number_key').notNull(),
+    numberLike: text('number_like').notNull(),
+    status: invoiceStatusEnum('status').notNull().default('NEW'),
+    date: date('date', { mode: 'string' }).notNull(),
+    dueDate: date('due_date', { mode: 'string' }).notNull(),
+    memo: text('memo').notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    /** The Tax Authority's ID of an e-invoice, in capitals. */
+    taxId: text('tax_id'),
+    /** Owed from before the books started, so it has no entry of its own. */
+    opening: boolean('opening').notNull().default(false),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: 'finance_invoices_supplier_fk', columns: [t.supplierId, t.companyId], foreignColumns: [financeSuppliers.id, financeSuppliers.companyId] }),
+    unique('finance_invoices_company_key').on(t.id, t.companyId),
+    unique('finance_invoices_number_uq').on(t.companyId, t.number),
+    uniqueIndex('finance_invoices_supplier_uq').on(t.supplierId, t.numberKey).where(sql`${t.status} <> 'VOID'`),
+    uniqueIndex('finance_invoices_tax_uq').on(t.companyId, t.taxId).where(sql`${t.status} <> 'VOID'`),
+    index('finance_invoices_like_idx').on(t.supplierId, t.numberLike),
+    index('finance_invoices_due_idx').on(t.companyId, t.status, t.dueDate),
+    check('finance_invoices_amount', sql`${t.amount} > 0`),
+    check('finance_invoices_key', sql`${t.numberKey} <> ''`),
+  ],
+);
+
+export const financeInvoiceLines = pgTable(
+  'finance_invoice_lines',
+  {
+    invoiceId: uuid('invoice_id').notNull(),
+    companyId: companyId(),
+    position: integer('position').notNull(),
+    accountId: uuid('account_id').notNull(),
+    accountIsLeaf: boolean('account_is_leaf').notNull().default(true),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    memo: text('memo'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.invoiceId, t.position] }),
+    foreignKey({ name: 'finance_invoice_lines_invoice_fk', columns: [t.invoiceId, t.companyId], foreignColumns: [financeInvoices.id, financeInvoices.companyId] }),
+    foreignKey({ name: 'finance_invoice_lines_account_fk', columns: [t.accountId, t.companyId, t.accountIsLeaf], foreignColumns: [financeAccounts.id, financeAccounts.companyId, financeAccounts.isLeaf] }),
+    index('finance_invoice_lines_account_idx').on(t.accountId),
+    check('finance_invoice_lines_leaf', sql`${t.accountIsLeaf}`),
+    check('finance_invoice_lines_amount', sql`${t.amount} > 0`),
+  ],
+);
+
+/** How much of a payment goes to which invoice. Counts while the payment stands: finance_payment_live(). */
+export const financeSettlements = pgTable(
+  'finance_settlements',
+  {
+    paymentId: uuid('payment_id').notNull(),
+    invoiceId: uuid('invoice_id').notNull(),
+    companyId: companyId(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.paymentId, t.invoiceId] }),
+    foreignKey({ name: 'finance_settlements_payment_fk', columns: [t.paymentId, t.companyId], foreignColumns: [financePayments.id, financePayments.companyId] }),
+    foreignKey({ name: 'finance_settlements_invoice_fk', columns: [t.invoiceId, t.companyId], foreignColumns: [financeInvoices.id, financeInvoices.companyId] }),
+    index('finance_settlements_invoice_idx').on(t.invoiceId),
+    check('finance_settlements_amount', sql`${t.amount} > 0`),
   ],
 );
 

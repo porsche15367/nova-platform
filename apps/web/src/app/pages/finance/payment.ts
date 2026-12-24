@@ -1,30 +1,23 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { fmtEgp, parseEgp, type PaymentDetail, type PaymentInput } from '@nova/shared';
+import { fmtEgp, type PaymentDetail, type PaymentInput } from '@nova/shared';
 import { api, query, QueryRegistry } from '../../core/api';
 import { Confirm } from '../../ui/confirm';
 import { Flash } from '../../ui/flash';
 import { Icon } from '../../ui/icons';
 import { Select, type SelectOption } from '../../ui/select';
 import { Empty, Notice } from '../../ui/ui';
+import { AccountLines, accountRow, costOptions, readRows, rowsTotal, toRows, type AccountRow } from './account-lines';
 import { Books, today } from './books';
 import { Decide, PAY_TONE } from './decide';
-
-interface Row {
-  key: number;
-  account: string;
-  amount: string;
-  memo: string;
-}
-let nextKey = 0;
-const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' });
+import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
 
 /** One payment: the accountant's form, the approver's decision, and marking it paid. The id 'new' starts one. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, Icon, Notice, Select],
+  imports: [RouterLink, AccountLines, Empty, Icon, Notice, PayInvoices, Select],
   host: { class: 'contents' },
   template: `
     <div class="flex flex-wrap items-center gap-3">
@@ -40,8 +33,11 @@ const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' })
       <nv-empty>{{ i.t('common.loading') }}</nv-empty>
     } @else if (editing()) {
       <form class="panel flex flex-col gap-4 p-5" (submit)="$event.preventDefault(); send()">
+        @if (isNew() && !supplier()) {
+          <a class="link self-start" routerLink="/accounting/suppliers">{{ i.t('fin.sup.payHint') }}</a>
+        }
         <div class="flex flex-wrap gap-3">
-          <label class="field flex-[1_1_220px]">{{ i.t('fin.payee') }}<input class="input" maxlength="160" [value]="payee()" (input)="payee.set(val($event))" /></label>
+          <label class="field flex-[1_1_220px]">{{ i.t('fin.payee') }}<input class="input" maxlength="160" [disabled]="!!supplier()" [value]="payee()" (input)="payee.set(val($event))" /></label>
           <label class="field flex-[2_1_280px]">{{ i.t('fin.payFor') }}<input class="input" maxlength="300" [value]="memo()" (input)="memo.set(val($event))" /></label>
         </div>
         <div class="flex flex-wrap gap-3">
@@ -62,26 +58,11 @@ const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' })
           <input type="checkbox" class="mt-0.5 h-5 w-5 accent-action" [checked]="already()" (change)="already.set(!already())" />
           <span><span class="font-medium">{{ i.t('fin.alreadyPaid') }}</span><span class="block text-[13px] text-ink-muted">{{ i.t('fin.alreadyPaidHint') }}</span></span>
         </label>
-        <datalist id="fin-pay-accounts">
-          @for (o of options(); track o.id) {
-            <option [value]="o.label"></option>
-          }
-        </datalist>
-        <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
-          <legend class="p-0 text-[13px] font-medium">{{ i.t('fin.split') }}</legend>
-          <p class="m-0 text-[13px] text-ink-muted">{{ i.t('fin.splitHint') }}</p>
-          @for (r of rows(); track r.key; let n = $index) {
-            <div class="flex flex-wrap items-center gap-2 max-md:rounded-lg max-md:border max-md:border-line max-md:p-3">
-              <input class="input flex-[2_1_220px]" list="fin-pay-accounts" autocomplete="off" [placeholder]="i.t('fin.pickAccount')" [attr.aria-label]="i.t('fin.account') + ' ' + (n + 1)" [value]="r.account" (input)="set(r.key, { account: val($event) })" (blur)="tidy(r.key)" />
-              <input class="input w-36 text-end" dir="ltr" inputmode="decimal" [placeholder]="i.t('fin.amount')" [attr.aria-label]="i.t('fin.amount') + ' ' + (n + 1)" [value]="r.amount" (input)="set(r.key, { amount: val($event) })" (blur)="tidy(r.key)" />
-              <input class="input min-w-0 flex-[1_1_120px]" maxlength="300" [placeholder]="i.t('fin.lineMemo')" [attr.aria-label]="i.t('fin.lineMemo') + ' ' + (n + 1)" [value]="r.memo" (input)="set(r.key, { memo: val($event) })" />
-              @if (rows().length > 1) {
-                <button type="button" class="grid h-10 w-11 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ink-muted hover:bg-sunken" [attr.aria-label]="i.t('fin.removeLine', { n: n + 1 })" (click)="drop(r.key)"><nv-icon name="x" /></button>
-              }
-            </div>
-          }
-          <button type="button" class="link self-start py-2" (click)="add()">+ {{ i.t('fin.addLine') }}</button>
-        </fieldset>
+        @if (supplier(); as sup) {
+          <nv-pay-invoices [supplierId]="sup.id" [payment]="payment()" [first]="firstInvoice()" [(covers)]="covers" />
+        } @else {
+          <nv-account-lines [options]="options()" [legend]="i.t('fin.split')" [hint]="i.t('fin.splitHint')" [(rows)]="rows" />
+        }
         <div class="rounded-lg bg-sunken px-4 py-3">{{ i.t('fin.total') }}: <b class="tabular"><bdi dir="ltr">{{ egp(total()) }}</bdi></b> {{ i.t('common.egp') }}</div>
         @if (error()) {
           <nv-notice tone="error">{{ error() }}</nv-notice>
@@ -98,7 +79,11 @@ const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' })
       <section class="panel overflow-hidden">
         <div class="flex flex-wrap items-start gap-x-10 gap-y-3 px-5 py-4">
           <div class="min-w-0 flex-[1_1_260px]">
-            <div class="text-lg font-semibold"><bdi>{{ p.payee }}</bdi></div>
+            @if (p.supplier; as sup) {
+              <a class="link text-lg" [routerLink]="['/accounting/suppliers', sup.id]"><bdi>{{ p.payee }}</bdi></a>
+            } @else {
+              <div class="text-lg font-semibold"><bdi>{{ p.payee }}</bdi></div>
+            }
             <div class="text-ink-muted"><bdi>{{ p.memo }}</bdi></div>
           </div>
           <div class="tabular text-[28px] leading-9 font-medium"><bdi dir="ltr">{{ egp(p.amount) }}</bdi><span class="ms-2 text-base text-ink-muted">{{ i.t('common.egp') }}</span></div>
@@ -141,17 +126,37 @@ const blank = (): Row => ({ key: nextKey++, account: '', amount: '', memo: '' })
             <a class="link self-end" [routerLink]="['/accounting/entries', e.id]">{{ i.t('fin.entryN', { n: e.number }) }}</a>
           }
         </dl>
-        <table class="table-std border-t border-line">
-          <thead><tr><th>{{ i.t('fin.account') }}</th><th class="text-end!">{{ i.t('fin.amount') }}</th></tr></thead>
-          <tbody>
-            @for (l of p.lines; track $index) {
-              <tr>
-                <td>{{ l.accountCode }} {{ i.locale === 'ar' ? l.accountNameAr : l.accountNameEn }}@if (l.memo) {<span class="block text-xs text-ink-muted"><bdi>{{ l.memo }}</bdi></span>}</td>
-                <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ egp(l.amount) }}</bdi></td>
-              </tr>
+        @if (p.supplier) {
+          <ul class="m-0 list-none p-0">
+            @for (v of p.invoices; track v.id) {
+              <li class="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-5 py-3">
+                <span class="min-w-0 flex-[1_1_220px]"><a class="link" [routerLink]="['/accounting/suppliers/invoices', v.id]"><bdi>{{ i.t('fin.sup.title', { n: v.supplierNumber }) }}</bdi></a><span class="block text-[13px] text-ink-muted">{{ b.day(v.date) }}</span></span>
+                <span class="text-end"><b class="tabular"><bdi dir="ltr">{{ egp(v.amount) }}</bdi></b>
+                  @if (v.amount < v.total) {
+                    <span class="tabular block text-[13px] text-ink-muted">{{ i.t('fin.sup.ofTotal', { total: egp(v.total) }) }}</span>
+                  }
+                </span>
+              </li>
             }
-          </tbody>
-        </table>
+            @if (ahead(p); as n) {
+              <li class="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-5 py-3">
+                <span class="flex-[1_1_220px]">{{ i.t('fin.sup.payAhead') }}</span><b class="tabular"><bdi dir="ltr">{{ egp(n) }}</bdi></b>
+              </li>
+            }
+          </ul>
+        } @else {
+          <table class="table-std border-t border-line">
+            <thead><tr><th>{{ i.t('fin.account') }}</th><th class="text-end!">{{ i.t('fin.amount') }}</th></tr></thead>
+            <tbody>
+              @for (l of p.lines; track $index) {
+                <tr>
+                  <td>{{ l.accountCode }} {{ i.locale === 'ar' ? l.accountNameAr : l.accountNameEn }}@if (l.memo) {<span class="block text-xs text-ink-muted"><bdi>{{ l.memo }}</bdi></span>}</td>
+                  <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ egp(l.amount) }}</bdi></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
         @if (p.decisions.length) {
           <div class="border-t border-line px-5 py-4">
             <h3 class="m-0 text-[13px] font-medium text-ink-muted">{{ i.t('fin.decisions') }}</h3>
@@ -249,7 +254,13 @@ export class PaymentPage {
     (this.waiting.data()?.items ?? []).map((c) => ({ value: c.id, label: `${c.number}, ${c.party}, ${fmtEgp(c.amount)}, ${this.b.day(c.dueDate)}` })),
   );
   protected readonly already = signal(false);
-  protected readonly rows = signal<Row[]>([blank()]);
+  protected readonly rows = signal<AccountRow[]>([accountRow()]);
+  /** Paying a supplier: the payee is theirs, and the amounts come from their invoices. */
+  protected readonly supplier = signal<{ id: string; name: string } | null>(null);
+  protected readonly firstInvoice = signal<string | null>(null);
+  protected readonly covers = signal<Covers>({ invoices: {}, ahead: '' });
+  private readonly picker = viewChild(PayInvoices);
+  protected readonly ahead = (p: PaymentDetail) => p.amount - p.invoices.reduce((n, v) => n + v.amount, 0);
   protected readonly paying = signal(false);
   protected readonly date = signal(today());
   protected readonly reference = signal('');
@@ -259,8 +270,8 @@ export class PaymentPage {
 
   private readonly open = computed(() => (this.accounts.data() ?? []).filter((a) => a.isLeaf && a.active));
   protected readonly moneyAccounts = computed<SelectOption[]>(() => this.open().filter((a) => a.moneyKind === 'CASH').map((a) => ({ value: a.id, label: `${a.code} ${this.b.name(a)}` })));
-  protected readonly options = computed(() => this.open().filter((a) => !a.moneyKind).map((a) => ({ id: a.id, code: a.code, label: `${a.code} ${this.b.name(a)}` })));
-  protected readonly total = computed(() => this.rows().reduce((n, r) => n + (parseEgp(r.amount) ?? 0), 0));
+  protected readonly options = computed(() => costOptions(this.b, this.accounts.data() ?? []));
+  protected readonly total = computed(() => (this.supplier() ? coversTotal(this.covers()) : rowsTotal(this.rows())));
 
   constructor() {
     // Moving between payments, or to a new one, starts clean.
@@ -278,28 +289,27 @@ export class PaymentPage {
           this.from.set(from.get('from') ?? '');
           this.memo.set(from.get('memo') ?? '');
           this.already.set(true);
-          this.rows.set([{ ...blank(), amount: fmtEgp(Number(from.get('amount'))) }]);
+          this.rows.set([accountRow({ amount: fmtEgp(Number(from.get('amount'))) })]);
         }
+        this.supplier.set(null);
+        this.covers.set({ invoices: {}, ahead: '' });
+        this.firstInvoice.set(isNew ? from.get('invoice') : null);
+        const sup = isNew ? from.get('supplier') : null;
+        if (sup) void this.paySupplier(sup, from.get('invoice'));
         if (isNew && !this.b.canWrite()) void this.router.navigate(['/accounting/payments']);
       });
     });
   }
 
-  protected set(key: number, patch: Partial<Row>) {
-    this.rows.update((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  }
-  protected tidy(key: number) {
-    const r = this.rows().find((x) => x.key === key);
-    if (!r) return;
-    const acc = this.options().find((o) => o.code === r.account.trim());
-    const n = parseEgp(r.amount);
-    this.set(key, { account: acc?.label ?? r.account, amount: n ? fmtEgp(n) : r.amount });
-  }
-  protected add() {
-    this.rows.update((rs) => [...rs, blank()]);
-  }
-  protected drop(key: number) {
-    this.rows.update((rs) => rs.filter((r) => r.key !== key));
+  private async paySupplier(id: string, invoice: string | null) {
+    try {
+      const [s, v] = await Promise.all([api.finance.supplier(id), invoice ? api.finance.invoice(invoice) : null]);
+      this.supplier.set({ id: s.id, name: s.name });
+      this.payee.set(s.name);
+      if (v) this.memo.set(`${this.i.t('fin.sup.title', { n: v.supplierNumber })}: ${v.memo}`);
+    } catch (e) {
+      this.error.set(this.b.error(e));
+    }
   }
 
   protected setHow(way: string) {
@@ -311,7 +321,7 @@ export class PaymentPage {
   protected pickCheque(id: string) {
     this.passId.set(id);
     const c = this.waiting.data()?.items.find((x) => x.id === id);
-    if (c && this.rows().length === 1) this.set(this.rows()[0].key, { amount: fmtEgp(c.amount) });
+    if (c && this.rows().length === 1) this.rows.update(([r]) => [{ ...r, amount: fmtEgp(c.amount) }]);
   }
 
   protected edit(p: PaymentDetail) {
@@ -324,7 +334,9 @@ export class PaymentPage {
     this.passId.set(p.cheque?.passes?.id ?? '');
     this.due.set(p.dueDate ?? '');
     this.already.set(p.alreadyPaid);
-    this.rows.set(p.lines.map((l) => ({ key: nextKey++, account: `${l.accountCode} ${this.i.locale === 'ar' ? l.accountNameAr : l.accountNameEn}`, amount: fmtEgp(l.amount), memo: l.memo ?? '' })));
+    this.supplier.set(p.supplier);
+    this.covers.set({ invoices: Object.fromEntries(p.invoices.map((v) => [v.id, fmtEgp(v.amount)])), ahead: p.supplier && this.ahead(p) ? fmtEgp(this.ahead(p)) : '' });
+    this.rows.set(p.supplier ? [accountRow()] : toRows(this.b, p.lines));
     this.editing.set(true);
   }
 
@@ -341,17 +353,10 @@ export class PaymentPage {
     const how = this.how();
     if (how === 'pass' ? !this.passId() : !this.from()) return how === 'pass' ? need('fin.pickCheque') : this.stop(this.i.t('fin.noMoneyAccount'));
     if (how === 'cheque' && (!this.chequeNo().trim() || !this.due())) return this.stop(this.i.t('fin.err.CHEQUE_DETAILS'));
-    const lines: PaymentInput['lines'] = [];
-    for (const [n, r] of this.rows().entries()) {
-      if (!r.account.trim() && !r.amount.trim() && !r.memo.trim()) continue;
-      const typed = r.account.trim();
-      const acc = this.options().find((o) => o.label === typed || o.code === typed);
-      if (!acc) return this.stop(this.i.t('fin.lineAccount', { n: n + 1 }));
-      const amount = parseEgp(r.amount);
-      if (!amount) return this.stop(this.i.t('fin.lineSum', { n: n + 1 }));
-      lines.push({ accountId: acc.id, amount, memo: r.memo.trim() || null });
-    }
-    if (!lines.length) return this.stop(this.i.t('fin.noLines'));
+    const supplier = this.supplier() ? this.picker()!.read() : null;
+    if (typeof supplier === 'string') return this.stop(supplier);
+    const lines = supplier ? [] : readRows(this.b, this.rows(), this.options());
+    if (typeof lines === 'string') return this.stop(lines);
     return {
       payee,
       memo,
@@ -360,6 +365,7 @@ export class PaymentPage {
       passChequeId: how === 'pass' ? this.passId() : null,
       alreadyPaid: this.already(),
       dueDate: this.already() && how !== 'cheque' ? null : this.due() || null,
+      supplier,
       lines,
     };
   }
@@ -369,7 +375,7 @@ export class PaymentPage {
     this.error.set('');
     try {
       await work();
-      this.registry.invalidate('fin-approver');
+      this.registry.invalidate('fin-approver', 'fin-invoices', 'fin-invoice', 'fin-suppliers', 'fin-supplier', 'fin-supplier-summary');
     } catch (e) {
       this.error.set(this.b.error(e));
     } finally {
