@@ -21,6 +21,7 @@ import { TeamSharesController } from './team-shares.controller';
 import { TeamSharesService } from './team-shares.service';
 import { TaxesController } from './taxes.controller';
 import { TaxesService } from './taxes.service';
+import { TaxReportService } from './tax-report.service';
 import { TeamPayoutsService } from './team-payouts.service';
 import { SuppliersController } from './suppliers.controller';
 import { SuppliersService } from './suppliers.service';
@@ -28,7 +29,7 @@ import { SuppliersService } from './suppliers.service';
 /** The company's books. Depends only on the core, so a company can run it with or without the brokerage module. */
 @Module({
   controllers: [FinanceController, SuppliersController, StaffCashController, RegularsController, CommissionsController, TeamSharesController, TaxesController],
-  providers: [BooksService, AccountsService, EntriesService, ApproverService, PaymentsService, SuppliersService, InvoicesService, ChequesService, ChequeReminders, StaffCashService, StaffCashReminders, RegularsService, RegularReminders, CommissionsService, TeamSharesService, TeamPayoutsService, TaxesService, CommissionFiller, CommissionForecast, CommissionReminders, BankService, SummaryService, MonthlyAlerts],
+  providers: [BooksService, AccountsService, EntriesService, ApproverService, PaymentsService, SuppliersService, InvoicesService, ChequesService, ChequeReminders, StaffCashService, StaffCashReminders, RegularsService, RegularReminders, CommissionsService, TeamSharesService, TeamPayoutsService, TaxesService, TaxReportService, CommissionFiller, CommissionForecast, CommissionReminders, BankService, SummaryService, MonthlyAlerts],
 })
 export class FinanceModule {}
 

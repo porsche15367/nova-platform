@@ -39,3 +39,39 @@ export interface SupplierHold {
   kind: SupplierTaxKind;
   amount: number;
 }
+
+/** One entry on a tax account. An entry that undoes another has the opposite sign, and its details. */
+export interface TaxLine {
+  entryId: string;
+  number: number;
+  date: string;
+  memo: string;
+  amount: number;
+  /** The developer or the supplier. */
+  party: string | null;
+  taxNumber: string | null;
+  invoice: { id: string; number: string } | null;
+  /** The invoice's ID at the Tax Authority. */
+  taxId: string | null;
+  kind: SupplierTaxKind | null;
+}
+
+export const TAX_LISTS = ['charged', 'bought', 'held', 'withheld', 'paid'] as const;
+/**
+ * charged: VAT Nova added to its sales. bought: VAT on what Nova bought. held: tax held back from suppliers.
+ * withheld: tax developers held back from Nova. paid: VAT and held-back tax sent to the Tax Authority.
+ */
+export type TaxList = (typeof TAX_LISTS)[number];
+
+/** One month of tax, read from the books. */
+export interface TaxMonth {
+  month: string;
+  lists: Record<TaxList, TaxLine[]>;
+  totals: Record<TaxList, number>;
+  /** The part of `bought` with a Tax Authority ID. Only that can be claimed back. */
+  claimable: number;
+  /** Charged less claimable. Below zero, it carries to the next month. */
+  vatDue: number;
+  /** At the end of the month: what is owed to the Tax Authority, and what is on Nova's side. */
+  balances: { vatToPay: number; heldToPay: number; vatToRecover: number; withheld: number };
+}

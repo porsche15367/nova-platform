@@ -501,6 +501,11 @@ describe('commissions', () => {
     expect((await commission(y.id)).parts[0]).toMatchObject({ state: 'RECEIVED', left: 0 });
     expect((await send(`entries/${q.vatEntryId}/reverse`, { date: plus(0), reason: 'Mistake' }, 409)).code).toBe('COMMISSION_PAID');
     expect(await gap()).toBe(was);
+    const month = await read(`taxes/month?month=${plus(0).slice(0, 7)}`);
+    expect(month.lists.charged.filter((l: { entryId: string }) => [p.vatEntryId, q.vatEntryId].includes(l.entryId))).toHaveLength(2);
+    expect(month.lists.charged.every((l: { party: string | null; amount: number }) => l.party && l.amount === 1_750_00)).toBe(true);
+    expect(month.totals.charged).toBe(month.balances.vatToPay);
+    expect(month.lists.withheld).toContainEqual(expect.objectContaining({ amount: 625_00, party: expect.any(String) }));
 
     // Undone in order: the VAT first, then the commission.
     if (p.share) await send(`entries/${p.share.entryId}/reverse`, { date: plus(0), reason: 'Mistake' });

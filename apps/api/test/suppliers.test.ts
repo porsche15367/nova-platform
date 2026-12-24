@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { sql } from 'drizzle-orm';
-import { addMonths, type AccountItem, type InvoiceDetail, type InvoiceItem, type PaymentDetail, type SupplierDetail, type SupplierStatement, type SupplierSummary } from '@nova/shared';
+import { addMonths, type AccountItem, type InvoiceDetail, type InvoiceItem, type PaymentDetail, type SupplierDetail, type SupplierStatement, type SupplierSummary, type TaxMonth } from '@nova/shared';
 import { resetInfra } from './setup';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
@@ -273,13 +273,40 @@ describe('paying suppliers', () => {
     expect((await invoice(v)).left).toBe(1_140_00);
     expect(await balance('2202')).toBe(tax);
     // A cheque is written for what they get, and a bounce gives back the tax too.
+    const was: TaxMonth = await read(`taxes/month?month=${today.slice(0, 7)}`);
+    expect(was.totals.held).toBe(0);
     const c = (await pay(print, [], { ...hold(30_00), chequeNumber: '77', dueDate: today })).id;
     await decide(c);
     await paid(c);
     const cheque = (await read('cheques?direction=OUT')).items.find((x: { number: string }) => x.number === '77');
     expect(cheque.amount).toBe(1_110_00);
     expect(Math.abs((await balance('2202')) - tax)).toBe(30_00);
+    let m: TaxMonth = await read(`taxes/month?month=${today.slice(0, 7)}`);
+    expect(m.lists.held.at(-1)).toMatchObject({ amount: 30_00, party: 'Print House', kind: 'HOLD_SERVICES' });
+    expect(m.totals).toMatchObject({ held: 30_00, paid: 0 });
+    // Sending it to the Tax Authority is no tax held back.
+    const sent = (await send('payments', { payee: 'Tax Authority', memo: 'Held back', moneyAccountId: id('1102'), alreadyPaid: false, lines: [{ accountId: id('2202'), amount: 10_00 }] })).id;
+    await decide(sent);
+    const gone = await paid(sent);
+    m = await read(`taxes/month?month=${today.slice(0, 7)}`);
+    expect(m.totals).toMatchObject({ held: 30_00, paid: 10_00 });
+    expect(m.balances.heldToPay).toBe(20_00);
+    await send(`entries/${gone.entryId}/reverse`, { date: today, reason: 'Mistake' });
     await send(`cheques/${cheque.id}/bounce`, { date: today, reason: 'No funds' });
+    m = await read(`taxes/month?month=${today.slice(0, 7)}`);
+    expect([m.totals.held, m.totals.paid, m.balances.heldToPay]).toEqual([0, 0, 0]);
+    // VAT counts once the invoice has its Tax Authority ID.
+    const its = (await invoice(v)).entry!.date.slice(0, 7);
+    const [no, yes]: TaxMonth[] = [await read(`taxes/month?month=${its}`), (await (await fin()).patch(`/api/finance/invoices/${v}`).send({ taxId: 'ETA-H1' }).expect(200), await read(`taxes/month?month=${its}`))];
+    expect(yes.claimable - no.claimable).toBe(140_00);
+    expect(yes.vatDue - no.vatDue).toBe(-140_00);
+    // Setting the two VAT accounts against each other is no sale and no purchase.
+    const net = await send('entries', { date: today, memo: 'VAT return', lines: [{ accountId: id('2201'), amount: 50_00 }, { accountId: id('1203'), amount: -50_00 }] });
+    const then: TaxMonth = await read(`taxes/month?month=${today.slice(0, 7)}`);
+    await send(`entries/${net.id}/post`, {});
+    const now: TaxMonth = await read(`taxes/month?month=${today.slice(0, 7)}`);
+    expect(now.totals).toEqual(then.totals);
+    expect(now.balances.vatToPay).toBe(then.balances.vatToPay - 50_00);
     expect((await invoice(v)).left).toBe(1_140_00);
     expect(await balance('2202')).toBe(tax);
     await agree();
