@@ -2,12 +2,14 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { fmtEgp, parseEgp, type EntryDetail, type EntryInput } from '@nova/shared';
+import { fmtEgp, naturalBalance, parseEgp, type EntryDetail, type EntryInput } from '@nova/shared';
 import { api, query } from '../../core/api';
 import { Confirm } from '../../ui/confirm';
 import { Flash } from '../../ui/flash';
 import { Icon } from '../../ui/icons';
 import { Empty, Notice } from '../../ui/ui';
+import { Session } from '../../core/session';
+import { AccountInput } from './account-input';
 import { Books, today } from './books';
 
 interface Row {
@@ -24,7 +26,7 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
 /** One entry: a form while it is a draft, a fixed record once posted. The id 'new' or 'opening' starts one. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, Icon, Notice],
+  imports: [RouterLink, AccountInput, Empty, Icon, Notice],
   host: { class: 'contents' },
   template: `
     <div class="flex flex-wrap items-center gap-3">
@@ -115,10 +117,23 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
         }
       </section>
     } @else {
+      @if (!opening()) {
+        <section class="panel flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-3">
+          <p class="m-0 flex-[1_1_100%] text-ink-muted">{{ i.t('fin.explain.rare') }}</p>
+          @for (l of everyday; track l.key) {
+            <a class="link py-1" [routerLink]="l.link">{{ i.t('fin.explain.' + l.key) }}</a>
+          }
+        </section>
+      }
       <form class="panel flex flex-col gap-4 p-5" (submit)="$event.preventDefault()">
         <div class="flex flex-wrap gap-3">
           <label class="field w-44">{{ i.t('fin.date') }}<input class="input" type="date" [disabled]="opening()" [value]="date()" (input)="date.set(val($event))" /></label>
           <label class="field flex-[1_1_260px]">{{ i.t('fin.memo') }}<input class="input" maxlength="300" [value]="memo()" (input)="memo.set(val($event))" /></label>
+        </div>
+        <div class="flex flex-col gap-1 rounded-lg bg-sunken px-4 py-3">
+          <p class="m-0"><b>{{ i.t('fin.debit') }}</b>: {{ i.t('fin.explain.debit') }}</p>
+          <p class="m-0"><b>{{ i.t('fin.credit') }}</b>: {{ i.t('fin.explain.credit') }}</p>
+          <p class="m-0 text-[13px] text-ink-muted">{{ i.t('fin.explain.example') }}</p>
         </div>
         <datalist id="fin-accounts">
           @for (o of options(); track o.id) {
@@ -131,11 +146,14 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
           </div>
           @for (r of rows(); track r.key; let n = $index) {
             <div class="line-grid max-md:rounded-lg max-md:border max-md:border-line max-md:p-3">
-              <input class="input max-md:col-span-full" list="fin-accounts" autocomplete="off" [placeholder]="i.t('fin.pickAccount')" [attr.aria-label]="i.t('fin.account') + ' ' + (n + 1)" [value]="r.account" (input)="set(r.key, { account: val($event) })" (blur)="tidy(r.key)" />
+              <nv-account-input class="max-md:col-span-full" list="fin-accounts" [options]="options()" [label]="i.t('fin.account') + ' ' + (n + 1)" [value]="r.account" (typed)="set(r.key, { account: $event })" (left)="tidy(r.key)" />
               <input class="input text-end" dir="ltr" inputmode="decimal" [placeholder]="i.t('fin.debit')" [attr.aria-label]="i.t('fin.debit') + ' ' + (n + 1)" [value]="r.debit" (input)="set(r.key, { debit: val($event), credit: '' })" (blur)="tidy(r.key)" />
               <input class="input text-end" dir="ltr" inputmode="decimal" [placeholder]="i.t('fin.credit')" [attr.aria-label]="i.t('fin.credit') + ' ' + (n + 1)" [value]="r.credit" (input)="set(r.key, { credit: val($event), debit: '' })" (blur)="tidy(r.key)" />
               <input class="input max-md:col-span-1" maxlength="300" [placeholder]="i.t('fin.lineMemo')" [attr.aria-label]="i.t('fin.lineMemo') + ' ' + (n + 1)" [value]="r.memo" (input)="set(r.key, { memo: val($event) })" />
               <button type="button" class="grid h-10 w-11 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ink-muted hover:bg-sunken max-md:justify-self-end" [attr.aria-label]="i.t('fin.removeLine', { n: n + 1 })" (click)="drop(r.key)"><nv-icon name="x" /></button>
+              @if (moves(r); as e) {
+                <span class="col-span-full text-[13px] text-ink-muted" aria-live="polite">{{ i.t(e.up ? 'fin.explain.up' : 'fin.explain.down', { name: e.name, amount: egp(e.amount) }) }}</span>
+              }
             </div>
           }
           <button type="button" class="link self-start py-2" (click)="add()">+ {{ i.t('fin.addLine') }}</button>
@@ -165,7 +183,7 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
     }
   `,
   styles: `
-    .line-grid { display: grid; gap: 0.5rem; align-items: center; grid-template-columns: minmax(200px, 2fr) 130px 130px minmax(120px, 1fr) 44px; }
+    .line-grid { display: grid; gap: 0.5rem; align-items: center; grid-template-columns: minmax(240px, 2fr) 130px 130px minmax(120px, 1fr) 44px; }
     @media (width < 48rem) { .line-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
   `,
 })
@@ -202,8 +220,20 @@ export class EntryPage {
   protected readonly error = signal('');
 
   protected readonly options = computed(() =>
-    (this.accounts.data() ?? []).filter((a) => a.isLeaf && a.active && (this.opening() || !a.moneyKind || a.moneyKind === 'CASH')).map((a) => ({ id: a.id, code: a.code, label: `${a.code} ${this.b.name(a)}` })),
+    (this.accounts.data() ?? []).filter((a) => a.isLeaf && a.active && (this.opening() || !a.moneyKind || a.moneyKind === 'CASH')).map((a) => ({ id: a.id, code: a.code, type: a.type, name: this.b.name(a), label: `${a.code} ${this.b.name(a)}` })),
   );
+  /** What a line does to its account, in words: the same side raises some accounts and lowers others. */
+  protected moves(r: Row) {
+    const acc = this.options().find((o) => o.label === r.account.trim() || o.code === r.account.trim());
+    const amount = parseEgp(r.debit || r.credit);
+    return acc && amount ? { name: acc.name, amount, up: naturalBalance(acc.type, r.debit ? amount : -amount) > 0 } : null;
+  }
+  /** What most entries are for has its own page, which fills in both sides. */
+  protected readonly everyday = [
+    { key: 'pay', link: '/accounting/payments/new' },
+    { key: 'invoice', link: '/accounting/suppliers/invoices/new' },
+    ...(inject(Session).modules().has('brokerage') ? [{ key: 'commission', link: '/accounting/commissions' }] : []),
+  ];
   protected readonly sums = computed(() => {
     const add = (k: 'debit' | 'credit') => this.rows().reduce((n, r) => n + (parseEgp(r[k]) ?? 0), 0);
     return { debit: add('debit'), credit: add('credit') };
