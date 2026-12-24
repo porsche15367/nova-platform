@@ -41,12 +41,13 @@ export function alertText(
   const mine = !!meId && d.holderUserId === meId && n.type === 'CLOCK_EXPIRED';
   const pair = i.raw<string[]>(mine ? 'alerts.text.CLOCK_EXPIRED_MINE' : `alerts.text.${n.type}`);
   // Older alerts, and an approval handed over for good, read as they were written.
-  const about = n.type === 'APPROVAL_HANDED' ? d.until : (d.client ?? d.payee);
+  const about = n.type === 'APPROVAL_HANDED' ? d.until : n.type === 'COLLECT_MANY' ? d.n : (d.client ?? d.payee);
   if (!pair || !about) return { title: n.title, body: n.body };
   const vars: Record<string, string | number> = {
     client: String(d.client),
     request: d.propertyType ? i.t(`types.${d.propertyType}`) : i.t('common.request'),
-    n: Number(d.minutes ?? 15),
+    n: Number(d.n ?? d.minutes ?? 15),
+    day: d.day ? fmtDay(String(d.day), i.locale) : '',
     holder: String(d.holder ?? ''),
     team: d.team ? `, ${d.team}` : '',
     sm: d.salesManager ? i.t('alerts.under', { name: String(d.salesManager) }) : '',

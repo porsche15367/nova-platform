@@ -7,6 +7,8 @@ import { env } from './config/env';
 import { AppModule } from './app.module';
 import { RedisIoAdapter } from './socket.adapter';
 import { ClockWorker } from './worker/clock.worker';
+import { CollectionWorker } from './worker/collection.worker';
+import { CollectionReminders } from './collections/reminders.service';
 import { EscalationService } from './leads/escalation.service';
 
 export async function createApp() {
@@ -32,6 +34,7 @@ async function bootstrap() {
     // Local development: run the timer worker in the same process.
     const worker = new ClockWorker(app.get(EscalationService));
     await worker.onApplicationBootstrap();
+    new CollectionWorker(app.get(CollectionReminders)).onApplicationBootstrap();
   }
   await app.listen(env().PORT);
   console.log(`API on :${env().PORT}`);

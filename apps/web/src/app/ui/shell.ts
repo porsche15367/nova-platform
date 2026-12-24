@@ -24,7 +24,7 @@ interface NavItem {
   label: string;
   icon: IconName;
   roles: AnyRole[];
-  badge?: 'callbacks' | 'alerts' | 'myLeads';
+  badge?: 'callbacks' | 'alerts' | 'myLeads' | 'collect';
   /** Shown only when the active company runs this module. */
   module?: 'brokerage' | 'finance';
 }
@@ -43,6 +43,7 @@ const NAV: NavItem[] = [
   { href: '/inventory', module: 'brokerage', label: 'nav.inventory', icon: 'home', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'ADMIN'] },
   { href: '/deals', module: 'brokerage', label: 'nav.deals', icon: 'wallet', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE'] },
   { href: '/payment-plans', module: 'brokerage', label: 'nav.plans', icon: 'calendar', roles: ['OPERATIONS', 'ADMIN'] },
+  { href: '/to-collect', module: 'finance', label: 'nav.collect', icon: 'calendar', roles: ['FINANCE', 'CEO', 'GM'], badge: 'collect' },
   { href: '/accounting', module: 'finance', label: 'nav.accounting', icon: 'book', roles: ['CEO', 'GM', 'FINANCE'] },
   { href: '/notifications', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'ADMIN'], badge: 'alerts' },
   { href: '/rules', module: 'brokerage', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
@@ -124,7 +125,7 @@ export class Toasts {
             <nv-icon [name]="n.icon" />
             {{ i.t(n.label) }}
             @if (badge(n); as b) {
-              <span class="ms-auto rounded-full px-2 text-xs font-semibold" [class]="n.badge === 'callbacks' ? 'bg-clock-soft text-clock-ink' : 'bg-urgent text-urgent-ink'">{{ b }}</span>
+              <span class="ms-auto rounded-full px-2 text-xs font-semibold" [class]="n.badge === 'callbacks' || n.badge === 'collect' ? 'bg-clock-soft text-clock-ink' : 'bg-urgent text-urgent-ink'">{{ b }}</span>
             }
           </a>
         }
@@ -343,8 +344,10 @@ export class Shell implements OnInit, OnDestroy {
     this.live.disconnect();
   }
 
+  private readonly collect = query(() => (this.s.has('FINANCE') && this.s.modules().has('finance') ? ['collect-summary'] : null), () => api.collections.summary(), { refreshMs: 60_000 });
   protected badge(n: NavItem): number | undefined {
     if (n.badge === 'callbacks') return this.counts.data()?.callbacks || undefined;
+    if (n.badge === 'collect') return this.collect.data()?.now || undefined;
     if (n.badge === 'alerts') return this.unread() || undefined;
     if (n.badge === 'myLeads') return this.needsAction() || undefined;
     return undefined;

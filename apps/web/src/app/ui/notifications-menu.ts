@@ -21,6 +21,9 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   LEAD_MOVED: { icon: 'users', tint: 'bg-sunken text-ink-muted' },
   AUTO_SWITCHED: { icon: 'users', tint: 'bg-sunken text-ink-muted' },
   UNIT_RELEASED: { icon: 'home', tint: 'bg-sunken text-ink-muted' },
+  COLLECT_DUE: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
+  COLLECT_MANY: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
+  CLIENT_LATE: { icon: 'clock', tint: 'bg-urgent-soft text-urgent' },
   PLAN_NEEDED: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
   PLAN_RETURNED: { icon: 'calendar', tint: 'bg-urgent-soft text-urgent' },
   PLAN_READY: { icon: 'calendar', tint: 'bg-action-soft text-action' },
@@ -33,6 +36,10 @@ export const notificationLook = (n: NotificationItem): Look => LOOK[n.type] ?? {
 
 /** Where a notification leads: deal news opens Deals (or My deals for a salesman), the rest opens the lead. */
 export function notificationLink(s: Session, n: NotificationItem): string[] | null {
+  if (n.type.startsWith('COLLECT_')) {
+    if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;
+    return n.data['dealId'] ? ['/to-collect', String(n.data['dealId'])] : ['/to-collect'];
+  }
   if (n.type.startsWith('PLAN_')) return s.modules().has('brokerage') && n.data['dealId'] ? ['/payment-plans', String(n.data['dealId'])] : null;
   if (n.type.startsWith('PAYMENT_') || n.type === 'APPROVAL_HANDED') {
     if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;

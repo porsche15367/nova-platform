@@ -7,6 +7,7 @@ import { SettingsModule } from './settings/settings.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ClockModule } from './clock/clock.module';
 import { BrokerageModule } from './brokerage.module';
+import { CollectionsModule } from './collections/collections.module';
 import { FinanceModule } from './finance/finance.module';
 import { HealthController } from './health/health.controller';
 
@@ -21,6 +22,7 @@ import { HealthController } from './health/health.controller';
     ClockModule,
     BrokerageModule,
     FinanceModule,
+    CollectionsModule,
   ],
   controllers: [HealthController],
 })
