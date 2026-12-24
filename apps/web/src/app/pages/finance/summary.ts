@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { CHEQUE_DIRECTIONS, fmtEgp } from '@nova/shared';
+import { CHEQUE_DIRECTIONS, fmtEgp, profitLoss } from '@nova/shared';
 import { api, query } from '../../core/api';
 import { Session } from '../../core/session';
 import { Select } from '../../ui/select';
@@ -30,6 +30,12 @@ import { Books } from './books';
         <nv-stat [label]="i.t('fin.sum.balance')" [value]="egp(s.balance)" />
       </section>
       <p class="m-0 text-[13px] text-ink-muted">{{ i.t('fin.sum.inOutHint') }}</p>
+      @if (profit(); as p) {
+        <a class="panel flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-5 py-3 text-ink no-underline hover:bg-sunken/50" routerLink="/accounting/reports" [queryParams]="{ month: month() }">
+          <span class="font-medium">{{ i.t(p.amount < 0 ? 'fin.rep.lossOf' : 'fin.rep.profitOf') }}</span>
+          <bdi class="tabular font-semibold" dir="ltr" [class.text-urgent]="p.amount < 0">{{ egp(abs(p.amount)) }}</bdi>
+        </a>
+      }
       <section class="panel overflow-hidden">
         <h3 class="m-0 px-5 py-3 text-base font-semibold">{{ i.t('fin.sum.bank') }}</h3>
         @for (c of s.banks; track c.account.id) {
@@ -120,6 +126,8 @@ export class SummaryPage {
   protected readonly directions = CHEQUE_DIRECTIONS;
   protected readonly month = computed(() => this.params().get('month') ?? this.b.lastMonth());
   protected readonly q = query(() => ['fin-summary', this.month()], (k) => api.finance.monthSummary(String(k[1])));
+  private readonly trial = query(() => ['fin-balance', this.month(), this.month()], (k) => api.finance.trialBalance({ from: String(k[1]), to: String(k[2]) }));
+  protected readonly profit = computed(() => (this.trial.data() ? profitLoss(this.trial.data()!).profit : null));
   /** From the sales side, for a company that has it. */
   protected readonly late = query(() => (this.s.modules().has('brokerage') ? ['collect-summary'] : null), () => api.collections.summary());
   protected go = (month: string) => void this.router.navigate([], { queryParams: { month } });

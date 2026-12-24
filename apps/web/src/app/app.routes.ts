@@ -54,6 +54,7 @@ export const appRoutes: Routes = [
           { path: 'summary', loadComponent: () => import('./pages/finance/summary').then((m) => m.SummaryPage) },
           { path: 'tree', loadComponent: () => import('./pages/finance/tree').then((m) => m.TreePage) },
           { path: 'tree/:id', loadComponent: () => import('./pages/finance/statement').then((m) => m.StatementPage) },
+          { path: 'reports', loadComponent: () => import('./pages/finance/reports').then((m) => m.ReportsPage) },
           { path: 'balance', loadComponent: () => import('./pages/finance/balance').then((m) => m.BalancePage) },
           { path: 'months', loadComponent: () => import('./pages/finance/months').then((m) => m.MonthsPage) },
           { path: 'history', loadComponent: () => import('./pages/finance/history').then((m) => m.HistoryPage) },

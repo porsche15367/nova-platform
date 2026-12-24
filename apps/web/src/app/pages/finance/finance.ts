@@ -7,7 +7,7 @@ import { Select, type SelectOption } from '../../ui/select';
 import { Empty, Notice, PageHeader } from '../../ui/ui';
 import { Books, today } from './books';
 
-const TABS = ['entries', 'payments', 'suppliers', 'staff-cash', 'cheques', 'bank', 'summary', 'tree', 'balance', 'months', 'history'] as const;
+const TABS = ['entries', 'payments', 'suppliers', 'staff-cash', 'cheques', 'bank', 'summary', 'reports', 'tree', 'balance', 'months', 'history'] as const;
 
 /** The accounting section: set the books up once, then the tabs. */
 @Component({

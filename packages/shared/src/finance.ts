@@ -282,6 +282,83 @@ export interface TrialBalance {
   totals: { opening: number; debit: number; credit: number; closing: number };
 }
 
+export interface ReportRow {
+  accountId: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  isLeaf: boolean;
+  /** 0 for a group right under one of the five main ones. */
+  depth: number;
+  amount: number;
+  before: number;
+}
+export interface ReportPart {
+  rows: ReportRow[];
+  amount: number;
+  before: number;
+}
+export interface ReportSum {
+  amount: number;
+  before: number;
+}
+
+/** What the company earned and spent in a period. Costs are positive numbers. */
+export interface ProfitLoss {
+  revenue: ReportPart;
+  /** Group 51, what each sale itself cost. */
+  sales: ReportPart;
+  /** What is left of revenue after the cost of sales. */
+  gross: ReportSum;
+  costs: ReportPart;
+  profit: ReportSum;
+}
+
+/** What the company owns and owes at the end of a month. What it owes is a positive number. */
+export interface BalanceSheet {
+  assets: ReportPart;
+  liabilities: ReportPart;
+  equity: ReportPart;
+  /** Profit not moved to Retained earnings by an entry, so the two sides match without closing the year by hand. */
+  profit: ReportSum;
+  /** Liabilities, equity and profit together. Always the same as the assets. */
+  claims: ReportSum;
+}
+
+type Amounts = (r: TrialBalanceRow) => ReportSum;
+/** The accounts under a code, with what they add up to. The five main groups keep their codes, and every code starts with its group's. */
+function reportPart(t: TrialBalance, amounts: Amounts, belongs: (code: string) => boolean): ReportPart {
+  const all = t.rows.filter((r) => r.parentId && belongs(r.code)).map((r) => ({ accountId: r.accountId, code: r.code, nameEn: r.nameEn, nameAr: r.nameAr, isLeaf: r.isLeaf, depth: r.depth - 1, ...amounts(r) }));
+  const sum = (k: keyof ReportSum) => all.reduce((n, r) => (r.isLeaf ? n + r[k] : n), 0);
+  return { rows: all.filter((r) => r.amount || r.before), amount: sum('amount'), before: sum('before') };
+}
+const COST_OF_SALES = '51';
+
+/** The profit and loss of a period, beside an earlier one when it is given. */
+export function profitLoss(now: TrialBalance, earlier?: TrialBalance | null): ProfitLoss {
+  const was = new Map((earlier?.rows ?? []).map((r) => [r.accountId, r.debit - r.credit]));
+  const side =
+    (sign: 1 | -1): Amounts =>
+    (r) => ({ amount: sign * (r.debit - r.credit) || 0, before: sign * (was.get(r.accountId) ?? 0) || 0 });
+  const revenue = reportPart(now, side(-1), (c) => c.startsWith('4'));
+  const sales = reportPart(now, side(1), (c) => c.startsWith(COST_OF_SALES));
+  const costs = reportPart(now, side(1), (c) => c.startsWith('5') && !c.startsWith(COST_OF_SALES));
+  const gross = { amount: revenue.amount - sales.amount, before: revenue.before - sales.before };
+  return { revenue, sales, gross, costs, profit: { amount: gross.amount - costs.amount, before: gross.before - costs.before } };
+}
+
+/** The balance sheet at the end of the trial balance's last month, beside where its first month started. */
+export function balanceSheet(t: TrialBalance): BalanceSheet {
+  const side =
+    (sign: 1 | -1): Amounts =>
+    (r) => ({ amount: sign * r.closing || 0, before: sign * r.opening || 0 });
+  const assets = reportPart(t, side(1), (c) => c.startsWith('1'));
+  const liabilities = reportPart(t, side(-1), (c) => c.startsWith('2'));
+  const equity = reportPart(t, side(-1), (c) => c.startsWith('3'));
+  const { amount, before } = reportPart(t, side(-1), (c) => c.startsWith('4') || c.startsWith('5'));
+  return { assets, liabilities, equity, profit: { amount, before }, claims: { amount: liabilities.amount + equity.amount + amount, before: liabilities.before + equity.before + before } };
+}
+
 export interface MonthItem {
   month: string;
   status: 'OPEN' | 'LOCKED';
