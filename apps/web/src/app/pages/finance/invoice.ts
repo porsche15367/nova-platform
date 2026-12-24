@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { fmtEgp, parseEgp, supplierKey, westernDigits, type FinanceError, type InvoiceDetail, type InvoiceInput } from '@nova/shared';
+import { fmtEgp, parseEgp, supplierKey, takesCosts, westernDigits, type FinanceError, type InvoiceDetail, type InvoiceInput } from '@nova/shared';
 import { api, ApiError, debounced, query, QueryRegistry } from '../../core/api';
 import { Confirm } from '../../ui/confirm';
 import { Flash } from '../../ui/flash';
@@ -235,7 +235,7 @@ export class InvoicePage {
   protected readonly similar = signal(false);
   protected val = (e: Event) => (e.target as HTMLInputElement).value;
 
-  protected readonly options = computed(() => costOptions(this.b, (this.accounts.data() ?? []).filter((a) => !a.purpose)));
+  protected readonly options = computed(() => costOptions(this.b, (this.accounts.data() ?? []).filter((a) => takesCosts(a.purpose))));
   protected readonly total = computed(() => rowsTotal(this.rows()));
   private readonly typed = debounced(computed(() => this.supplier().trim()));
   protected readonly found = query(() => (this.isNew() ? ['fin-suppliers', 'pick', this.typed()] : null), () => api.finance.suppliers({ q: this.typed() || undefined, active: true, limit: 20 }));

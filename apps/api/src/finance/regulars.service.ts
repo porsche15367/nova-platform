@@ -1,6 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
-import { fmtEgp, nextDue, REGULAR_AHEAD_DAYS, REMIND_HOUR, type PaymentStatus, type RegularDetail, type RegularEvery, type RegularInput, type RegularItem } from '@nova/shared';
+import { fmtEgp, nextDue, REGULAR_AHEAD_DAYS, REMIND_HOUR, takesCosts, type PaymentStatus, type RegularDetail, type RegularEvery, type RegularInput, type RegularItem } from '@nova/shared';
 import type { CompanyActor } from '../auth/decorators';
 import { businessDay } from '../common/time';
 import { DB } from '../common/tokens';
@@ -76,7 +76,7 @@ export class RegularsService {
     if (accounts.some((x) => !x.active)) refuse('CLOSED_ACCOUNT');
     const by = new Map(accounts.map((x) => [x.id, x]));
     if (by.get(b.moneyAccountId)!.moneyKind !== 'CASH') refuse('PAYMENT_ACCOUNT');
-    if (b.lines.some((l) => by.get(l.accountId)!.moneyKind || by.get(l.accountId)!.purpose)) refuse('PAYMENT_LINES');
+    if (b.lines.some((l) => by.get(l.accountId)!.moneyKind || !takesCosts(by.get(l.accountId)!.purpose))) refuse('PAYMENT_LINES');
     const moved = b.nextDue !== was?.nextDue;
     const values = {
       payee: b.payee,

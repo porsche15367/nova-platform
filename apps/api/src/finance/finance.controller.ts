@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { CHEQUE_DIRECTIONS, CHEQUE_STATUSES, ENTRY_STATUSES, MAX_PIASTERS, PAYMENT_STATUSES } from '@nova/shared';
+import { CHEQUE_DIRECTIONS, CHEQUE_STATUSES, ENTRY_STATUSES, MAX_PIASTERS, PAYMENT_STATUSES, SUPPLIER_TAX_KINDS } from '@nova/shared';
 import { hasRole } from '../auth/actor';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { pageQuery } from '../common/page';
@@ -50,6 +50,7 @@ const paymentSchema = z.object({
       id: z.uuid(),
       invoices: z.array(z.object({ id: z.uuid(), amount: positive })).max(99).refine((l) => new Set(l.map((i) => i.id)).size === l.length),
       ahead: z.number().int().min(0).max(MAX_PIASTERS),
+      held: z.object({ kind: z.enum(SUPPLIER_TAX_KINDS), amount: positive }).nullish(),
     })
     .nullish(),
   regular: z.object({ id: z.uuid(), due: day }).nullish(),

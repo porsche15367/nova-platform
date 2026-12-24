@@ -32,6 +32,7 @@ const COLUMNS = {
   kind: financePayments.kind,
   status: financePayments.status,
   version: financePayments.version,
+  heldKind: financePayments.heldKind,
   settleBy: financePayments.settleBy,
   regularId: financePayments.regularId,
   regularDue: financePayments.regularDue,
@@ -163,6 +164,7 @@ export class PaymentsService {
       regular: p.regularId ? { id: p.regularId, due: p.regularDue! } : null,
       supplier: supplier ?? null,
       invoices,
+      held: p.heldKind ? { kind: p.heldKind, amount: -lines.filter((l) => l.amount < 0).reduce((n, l) => n + l.amount, 0) } : null,
       team: await this.payouts.ofPayment(id),
       lines,
       decisions,
@@ -182,7 +184,7 @@ export class PaymentsService {
       return { ...b, payee: name, supplier: null, lines: b.team.shares.map((s) => ({ accountId, amount: s.amount, memo: units.get(s.id) ?? refuse('SHARE_STATE') })) };
     }
     if (!b.supplier) return b;
-    const { id, ahead, invoices } = b.supplier;
+    const { id, ahead, invoices, held } = b.supplier;
     const [s] = await tx.select().from(financeSuppliers).where(and(eq(financeSuppliers.id, id), eq(financeSuppliers.companyId, companyId)));
     if (!s) throw new NotFoundException('Supplier not found');
     if (!s.active) refuse('SUPPLIER_CLOSED');
@@ -191,6 +193,10 @@ export class PaymentsService {
     const by = new Map(rows.map((r) => [r.id, r]));
     const lines = invoices.map((i) => ({ accountId, amount: i.amount, memo: `${by.get(i.id)?.supplierNumber ?? refuse('INVOICE_STATE')}` }));
     if (ahead) lines.push({ accountId, amount: ahead, memo: '' });
+    if (held) {
+      if (held.amount >= lines.reduce((n, l) => n + l.amount, 0)) refuse('TAX_HELD');
+      lines.push({ accountId: await this.books.accountFor(tx, companyId, 'TAX_HELD'), amount: -held.amount, memo: '' });
+    }
     return { ...b, payee: s.name, lines };
   }
 
@@ -259,6 +265,7 @@ export class PaymentsService {
       alreadyPaid: b.alreadyPaid,
       dueDate: b.dueDate || null,
       supplierId: b.supplier?.id ?? null,
+      heldKind: b.supplier?.held?.kind ?? null,
       settleBy: b.staff?.settleBy ?? null,
       teamUserId: b.team?.id ?? null,
     };

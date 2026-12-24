@@ -472,7 +472,7 @@ describe('commissions', () => {
       return s.books - s.owed;
     };
     const was = await gap();
-    expect((await read('taxes')).now).toEqual({ VAT: null, DEVELOPER_HOLDS: null });
+    expect((await read('taxes')).now).toMatchObject({ VAT: null, DEVELOPER_HOLDS: null });
     const x = await earned();
     let [p] = (await commission(x.id)).parts;
     expect(p).toMatchObject({ amount: 12_500_00, vat: 0, vatMissing: 0, vatEntryId: null, left: 12_500_00 });

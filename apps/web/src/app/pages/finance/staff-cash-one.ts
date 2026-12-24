@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { fmtEgp, parseEgp, type StaffCashDetail } from '@nova/shared';
+import { fmtEgp, parseEgp, takesCosts, type StaffCashDetail } from '@nova/shared';
 import { api, query, QueryRegistry } from '../../core/api';
 import { Flash } from '../../ui/flash';
 import { Icon } from '../../ui/icons';
@@ -138,7 +138,7 @@ export class StaffCashOnePage {
   private readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id')!)), { requireSync: true });
   protected readonly q = query(() => ['fin-staff-one', this.id()], (k) => api.finance.staffCashOne(String(k[1])));
   private readonly accounts = query(() => ['fin-accounts'], () => api.finance.accounts());
-  protected readonly options = computed(() => costOptions(this.b, (this.accounts.data() ?? []).filter((a) => !a.purpose)));
+  protected readonly options = computed(() => costOptions(this.b, (this.accounts.data() ?? []).filter((a) => takesCosts(a.purpose))));
   protected readonly cash = computed<SelectOption[]>(() => (this.accounts.data() ?? []).filter((a) => a.isLeaf && a.active && a.moneyKind === 'CASH').map((a) => ({ value: a.id, label: `${a.code} ${this.b.name(a)}` })));
 
   protected readonly form = signal<'' | 'settle' | 'later'>('');

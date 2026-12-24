@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { fmtEgp, REMIND_HOUR, REMIND_MAX_MS, type StaffCashDetail, type StaffCashItem, type StaffCashSummary, type StaffSettleInput } from '@nova/shared';
+import { fmtEgp, REMIND_HOUR, REMIND_MAX_MS, takesCosts, type StaffCashDetail, type StaffCashItem, type StaffCashSummary, type StaffSettleInput } from '@nova/shared';
 import type { CompanyActor } from '../auth/decorators';
 import { businessDay } from '../common/time';
 import { DB } from '../common/tokens';
@@ -94,7 +94,7 @@ export class StaffCashService {
           const accounts = await tx.select().from(financeAccounts).where(and(eq(financeAccounts.companyId, a.companyId), inArray(financeAccounts.id, lines.map((l) => l.accountId))));
           const by = new Map(accounts.map((x) => [x.id, x]));
           if (lines.some((l) => !by.get(l.accountId)?.isLeaf)) refuse('NOT_LEAF');
-          if (b.lines.some((l) => by.get(l.accountId)!.moneyKind || by.get(l.accountId)!.purpose)) refuse('PAYMENT_LINES');
+          if (b.lines.some((l) => by.get(l.accountId)!.moneyKind || !takesCosts(by.get(l.accountId)!.purpose))) refuse('PAYMENT_LINES');
           if (back && by.get(back.accountId)!.moneyKind !== 'CASH') refuse('PAYMENT_ACCOUNT');
           const held = await this.books.accountFor(tx, a.companyId, 'STAFF_CASH');
           await this.entries.bookSettlement(tx, a, {

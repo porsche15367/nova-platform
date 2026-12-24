@@ -55,6 +55,7 @@ import {
   type RegularEvery,
   type TermPart,
   type ShareRole,
+  type SupplierTaxKind,
   type TaxKind,
 } from '@nova/shared';
 
@@ -896,6 +897,8 @@ export const financePayments = pgTable(
     /** The received cheque passed on. The money account is then Cheques received. */
     passChequeId: uuid('pass_cheque_id').references((): AnyPgColumn => financeCheques.id),
     supplierId: uuid('supplier_id').references((): AnyPgColumn => financeSuppliers.id),
+    /** Tax held back from the supplier: what for. The amount is the payment's one line below zero. */
+    heldKind: text('held_kind').$type<SupplierTaxKind>(),
     /** Staff cash: when the person should bring the receipts. */
     settleBy: date('settle_by', { mode: 'string' }),
     /** Pays this person of the sales team their shares of commission. */
@@ -924,6 +927,7 @@ export const financePayments = pgTable(
     uniqueIndex('finance_payments_regular_uq').on(t.regularId, t.regularDue).where(sql`${t.status} <> 'CANCELLED'`),
     check('finance_payments_regular', sql`(${t.regularId} is null) = (${t.regularDue} is null)`),
     check('finance_payments_cheque', sql`(${t.chequeNumber} is null) = (${t.chequeBankId} is null) and (${t.chequeNumber} is null or ${t.passChequeId} is null)`),
+    check('finance_payments_held', sql`${t.heldKind} is null or ${t.supplierId} is not null`),
     check('finance_payments_leaf', sql`${t.moneyAccountIsLeaf}`),
     check('finance_payments_amount', sql`${t.amount} > 0`),
     check('finance_payments_kind', sql`(${t.kind} = 'PAYMENT') = (${t.moneyAccountId} is not null) and (${t.kind} = 'REVERSAL') = (${t.reversesEntryId} is not null)`),
@@ -1237,7 +1241,7 @@ export const financePaymentLines = pgTable(
     index('finance_payment_lines_payment_idx').on(t.paymentId, t.position),
     index('finance_payment_lines_account_idx').on(t.accountId),
     check('finance_payment_lines_leaf', sql`${t.accountIsLeaf}`),
-    check('finance_payment_lines_amount', sql`${t.amount} > 0`),
+    check('finance_payment_lines_amount', sql`${t.amount} <> 0`),
   ],
 );
 
