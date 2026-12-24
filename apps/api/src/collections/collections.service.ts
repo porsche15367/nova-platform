@@ -154,6 +154,12 @@ export class CollectionsService {
         .where(and(eq(clientPayments.id, id), isNull(clientPayments.removedAt)))
         .returning();
       if (!gone) throw new ConflictException({ code: 'GONE', message: 'This payment was already removed' });
+      // Commission already in the books was earned by what the client paid.
+      const { rows } = await tx.execute(sql`
+        select 1 from commission_parts c join deals d on d.id = c.deal_id
+         where c.deal_id = ${p.dealId} and c.earned_on is not null and not c.opening
+           and (select coalesce(sum(amount), 0) from client_payments where deal_id = d.id and removed_at is null) * 10000 < d.value * 100 * c.client_percent limit 1`);
+      if (rows.length) throw new ConflictException({ code: 'COMMISSION_EARNED', message: 'Nova’s commission for this payment is already in the books. Reverse that entry first' });
       await this.log(tx, a, p.dealId, 'PAYMENT_REMOVED', { amount: gone.amount, date: gone.paidOn, reason });
     });
   }

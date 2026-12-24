@@ -25,7 +25,7 @@ const NEWEST: Key[] = [
 const REMIND_MAX_MS = 366 * 86_400_000;
 const from = alias(financeAccounts, 'from_account');
 const bank = alias(financeAccounts, 'bank_account');
-const CLASHES = { finance_cheques_in_uq: 'CHEQUE_TAKEN', finance_cheques_out_uq: 'CHEQUE_TAKEN', finance_entries_reverses_uq: 'REVERSED' } as const;
+export const CHEQUE_CLASHES = { finance_cheques_in_uq: 'CHEQUE_TAKEN', finance_cheques_out_uq: 'CHEQUE_TAKEN', finance_entries_reverses_uq: 'REVERSED' } as const;
 
 /**
  * Cheques received and given, from the day they change hands until they clear or bounce. Every step is an entry that names
@@ -113,42 +113,40 @@ export class ChequesService {
   /** A cheque someone gave Nova, or one already waiting when the books started, which the opening balances count. */
   async add(a: CompanyActor, b: ChequeInput): Promise<{ id: string }> {
     if (b.direction === 'OUT' && !b.opening) refuse('NEEDS_APPROVAL');
-    return asRefusal(
-      () =>
-        this.db.transaction(async (tx) => {
-          const books = await this.books.lock(tx, a.companyId);
-          const date = b.opening ? addDays(books.startDate, -1) : (b.date ?? businessDay());
-          if (date > businessDay()) refuse('PAID_FUTURE');
-          let bankName = b.bank;
-          if (b.direction === 'OUT') {
-            const [acc] = await tx.select().from(financeAccounts).where(and(eq(financeAccounts.id, b.bankAccountId ?? a.companyId), eq(financeAccounts.companyId, a.companyId)));
-            if (!acc) refuse('CHEQUE_ACCOUNT');
-            bankName = acc.nameEn;
-          }
-          const [c] = await tx
-            .insert(financeCheques)
-            .values({
-              companyId: a.companyId,
-              direction: b.direction,
-              status: b.opening ? 'WAITING' : 'NEW',
-              opening: b.opening,
-              number: b.number,
-              bank: bankName,
-              party: b.party,
-              amount: b.amount,
-              dueDate: b.dueDate,
-              holdAccountId: await this.books.chequeAccount(tx, a.companyId, b.direction),
-              fromAccountId: await this.account(tx, a, b.fromAccountId),
-              bankAccountId: b.direction === 'OUT' ? b.bankAccountId : null,
-              since: date,
-              createdBy: a.userId,
-            })
-            .returning();
-          if (!b.opening) await this.entries.bookCheque(tx, a, { id: c.id, step: 'TAKE', date, memo: label(c) });
-          return { id: c.id };
-        }),
-      CLASHES,
-    );
+    return asRefusal(() => this.db.transaction((tx) => this.addIn(tx, a, b)), CHEQUE_CLASHES);
+  }
+
+  async addIn(tx: Tx, a: CompanyActor, b: ChequeInput): Promise<{ id: string }> {
+      const books = await this.books.lock(tx, a.companyId);
+      const date = b.opening ? addDays(books.startDate, -1) : (b.date ?? businessDay());
+      if (date > businessDay()) refuse('PAID_FUTURE');
+      let bankName = b.bank;
+      if (b.direction === 'OUT') {
+        const [acc] = await tx.select().from(financeAccounts).where(and(eq(financeAccounts.id, b.bankAccountId ?? a.companyId), eq(financeAccounts.companyId, a.companyId)));
+        if (!acc) refuse('CHEQUE_ACCOUNT');
+        bankName = acc.nameEn;
+      }
+      const [c] = await tx
+        .insert(financeCheques)
+        .values({
+          companyId: a.companyId,
+          direction: b.direction,
+          status: b.opening ? 'WAITING' : 'NEW',
+          opening: b.opening,
+          number: b.number,
+          bank: bankName,
+          party: b.party,
+          amount: b.amount,
+          dueDate: b.dueDate,
+          holdAccountId: await this.books.chequeAccount(tx, a.companyId, b.direction),
+          fromAccountId: await this.account(tx, a, b.fromAccountId),
+          bankAccountId: b.direction === 'OUT' ? b.bankAccountId : null,
+          since: date,
+          createdBy: a.userId,
+        })
+        .returning();
+      if (!b.opening) await this.entries.bookCheque(tx, a, { id: c.id, step: 'TAKE', date, memo: label(c) });
+      return { id: c.id };
   }
 
   private async account(tx: Tx, a: CompanyActor, id: string): Promise<string> {
@@ -172,7 +170,7 @@ export class ChequesService {
           if (!c) throw new NotFoundException('Cheque not found');
           await work(tx, c);
         }),
-      CLASHES,
+      CHEQUE_CLASHES,
     );
     return this.get(a, id);
   }

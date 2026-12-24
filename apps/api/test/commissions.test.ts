@@ -1,0 +1,264 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { addMonths, type AccountItem, type CollectionDetail, type CommissionRow, type CommissionSummary, type DealCommission, type DeveloperOwed, type EntryItem, type TermsItem } from '@nova/shared';
+import { resetInfra } from './setup';
+import { createApp } from '../src/main';
+import { seedDemo } from '../src/seed';
+import { DB } from '../src/common/tokens';
+import { sql } from 'drizzle-orm';
+import type { Db } from '../src/database/db';
+import { CommissionFiller } from '../src/finance/commissions.service';
+
+let app: INestApplication;
+let seed: Awaited<ReturnType<typeof seedDemo>> & { skipped: false };
+const agents: Record<string, ReturnType<typeof request.agent>> = {};
+const U = (who: string) => seed.users[`${who}@nova.test`];
+
+async function as(who: string) {
+  const email = `${who}@nova.test`;
+  if (!agents[email]) {
+    const ag = request.agent(app.getHttpServer());
+    const r = await ag.post('/api/auth/login').send({ email, password: seed.password });
+    expect(r.status, `login ${email}`).toBe(200);
+    agents[email] = ag;
+  }
+  return agents[email];
+}
+
+let phoneSeq = 0;
+async function newLead() {
+  phoneSeq += 1;
+  const r = await (await as('ops'))
+    .post('/api/leads')
+    .send({ phone: `0106${String(1000000 + phoneSeq).slice(-7)}`, clientName: `Collect Client ${phoneSeq}`, source: 'FACEBOOK', propertyType: 'APARTMENT' });
+  expect(r.status, JSON.stringify(r.body)).toBe(201);
+  return r.body.id as string;
+}
+
+async function routeDown(id: string, salesman = 'youssef', sm = 'omar', tl = 'mahmoud') {
+  for (const [by, to] of [
+    ['ops', sm],
+    [sm, tl],
+    [tl, salesman],
+  ]) {
+    const r = await (await as(by)).post(`/api/leads/${id}/assign`).send({ toUserId: U(to) });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+  }
+}
+
+async function uploadPages(who: string, n = 5) {
+  const ids: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const r = await (await as(who))
+      .post('/api/attachments')
+      .attach('file', Buffer.from(`%PDF-1.4 page ${i}`), { filename: `page${i + 1}.pdf`, contentType: 'application/pdf' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    ids.push(r.body.id);
+  }
+  return ids;
+}
+
+
+const step = (percent: number, months: number | null, date: string | null = null) => ({ percent, months, date });
+async function deal(lead: string, action: string, d: object, status = 201, who = 'youssef') {
+  const r = await (await as(who)).post(`/api/leads/${lead}/actions`).send({ action, deal: d, contractAttachmentIds: await uploadPages(who) });
+  expect(r.status, JSON.stringify(r.body)).toBe(status);
+  return r.body.dealId as string;
+}
+
+const cairo = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+const plus = (n: number) => new Date(Date.parse(cairo(new Date())) + n * 86_400_000).toISOString().slice(0, 10);
+const get = async (id: string, who = 'finance'): Promise<CollectionDetail> => (await (await as(who)).get(`/api/collections/${id}`).expect(200)).body;
+const post = async (id: string, what: string, b: object, status = 201, who = 'finance') => (await (await as(who)).post(`/api/collections/${id}/${what}`).send(b).expect(status)).body;
+const pay = async (id: string, amount: number, status = 201) => post(id, 'payments', { paidOn: plus(0), amount, proofId: (await uploadPages('finance', 1))[0] }, status);
+
+let project = '';
+let dev = '';
+let db: Db;
+const pgError = (q: ReturnType<typeof sql>) => db.execute(q).then(() => 'accepted', (e) => (e.cause ?? e).message as string);
+let n = 0;
+/** A done deal of 1,000,000: 5% ten days ago, 5% in 100 days, the rest later. */
+async function sold(due = plus(-10)) {
+  const ops = await as('ops');
+  n += 1;
+  const unit = (await ops.post('/api/inventory/properties').send({ projectId: project, code: `C-${n}`, propertyType: 'APARTMENT', price: 1_000_000 }).expect(201)).body.id;
+  const plan = (await ops.post(`/api/inventory/projects/${project}/plans`).send({ name: `Plan ${n}`, steps: [step(500, null, due), step(500, null, plus(100)), step(9000, 24)] }).expect(201)).body.id;
+  const lead = await newLead();
+  await routeDown(lead);
+  return deal(lead, 'DONE_DEAL', { propertyId: unit, value: 1_000_000, plan: { planId: plan } });
+}
+
+const read = async (path: string) => (await (await as('finance')).get(`/api/finance/${path}`).expect(200)).body;
+const send = async (path: string, b: object, status = 201, method: 'post' | 'put' = 'post') => (await (await as('finance'))[method](`/api/finance/${path}`).send(b).expect(status)).body;
+const commission = async (id: string): Promise<DealCommission> => read(`commissions/deals/${id}`);
+const states = async (id: string) => (await commission(id)).parts.map((p) => [p.state, p.amount, p.left]);
+let accounts: AccountItem[] = [];
+const acc = (code: string) => accounts.find((x) => x.code === code)!.id;
+/** The deals and the tree say the same. */
+async function agree(): Promise<CommissionSummary> {
+  const s: CommissionSummary = await read('commissions/summary');
+  expect(s.owed).toBe(s.books);
+  return s;
+}
+const receive = (parts: Array<[string, number]>, extra: object = {}, status = 201) =>
+  send('commissions/receipts', { payer: 'Collect Dev', date: plus(0), accountId: acc('1102'), withheld: 0, parts: parts.map(([id, amount]) => ({ id, amount })), ...extra }, status);
+const earn = (part: string, status = 201, b: object = { date: plus(0) }) => send(`commissions/parts/${part}/earn`, b, status);
+const half = [{ clientPercent: 500, share: 5000, days: 30 }, { clientPercent: 1000, share: 5000, days: 30 }];
+const setTerms = (b: object, status = 200) => send('commissions/terms', { developerId: dev, projectId: null, rate: 250, parts: half, ...b }, status, 'put');
+/** A deal of 1,000,000 whose client paid 5%, so half of the 25,000 commission is in the books. */
+async function earned() {
+  const id = await sold();
+  await app.get(CommissionFiller).sweep();
+  await pay(id, 50_000_00);
+  const [p1, p2] = (await commission(id)).parts;
+  await earn(p1.id);
+  return { id, p1: p1.id, p2: p2.id };
+}
+
+beforeAll(async () => {
+  await resetInfra();
+  app = await createApp();
+  await app.init();
+  db = app.get(DB);
+  seed = (await seedDemo(db, 'collect-password-123')) as typeof seed;
+  const ops = await as('ops');
+  dev = (await ops.post('/api/inventory/developers').send({ name: 'Collect Dev' }).expect(201)).body.id;
+  project = (await ops.post('/api/inventory/projects').send({ developerId: dev, name: 'Collect Project' }).expect(201)).body.id;
+  await (await as('finance')).put('/api/finance/books').send({ startMonth: addMonths(plus(0).slice(0, 7), -2) }).expect(200);
+  accounts = await read('accounts');
+});
+afterAll(async () => {
+  await app?.close();
+});
+
+describe('commissions', () => {
+  it('are missing until the developer’s terms are set, and then keep them', async () => {
+    const before = (await read('commissions/summary')).missing;
+    const id = await sold();
+    expect((await commission(id)).amount).toBeNull();
+    expect((await read('commissions/summary')).missing).toBe(before + 1);
+    expect((await read('commissions?view=MISSING&q=Collect Project')).items.map((x: CommissionRow) => x.dealId)).toContain(id);
+    expect((await setTerms({ parts: [{ ...half[0], share: 4000 }, half[1]] }, 409)).code).toBe('COMMISSION_PARTS');
+    await setTerms({});
+    expect(await states(id)).toEqual([['WAITING', 12_500_00, 12_500_00], ['WAITING', 12_500_00, 12_500_00]]);
+
+    // A project's own terms come first, for new deals only.
+    await setTerms({ projectId: project, rate: 300, parts: [{ clientPercent: 1000, share: 10_000, days: 15 }] });
+    const next = await sold();
+    await app.get(CommissionFiller).sweep();
+    expect(await states(next)).toEqual([['WAITING', 30_000_00, 30_000_00]]);
+    expect((await commission(id)).amount).toBe(25_000_00);
+    const own = ((await read('commissions/terms')) as TermsItem[]).find((t) => t.project)!;
+    await (await as('finance')).delete(`/api/finance/commissions/terms/${own.id}`).expect(200);
+  });
+
+  it('are earned part by part, only when the client has paid enough', async () => {
+    const id = await sold();
+    await app.get(CommissionFiller).sweep();
+    const [p1, p2] = (await commission(id)).parts;
+    expect((await earn(p1.id, 409)).code).toBe('COMMISSION_NOT_REACHED');
+    await pay(id, 49_999_00);
+    expect((await states(id))[0][0]).toBe('WAITING');
+    await pay(id, 1_00);
+    expect((await states(id)).map((s) => s[0])).toEqual(['READY', 'WAITING']);
+    const both = await Promise.all([1, 2].map(async () => (await as('finance')).post(`/api/finance/commissions/parts/${p1.id}/earn`).send({ date: plus(0) })));
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    const d = await commission(id);
+    expect(d.parts[0]).toMatchObject({ state: 'EARNED', left: 12_500_00, earnedOn: plus(0), dueDate: plus(30) });
+    expect((await earn(p2.id, 409)).code).toBe('COMMISSION_NOT_REACHED');
+    // The payment that earned it can't be taken away underneath.
+    const paid = (await get(id)).payments[0].id;
+    expect((await (await as('finance')).post(`/api/collections/payments/${paid}/remove`).send({ reason: 'Wrong one' }).expect(409)).body.code).toBe('COMMISSION_EARNED');
+    await agree();
+  });
+
+  it('are owed until paid, in parts and with tax held back, never more than is left', async () => {
+    const x = await earned();
+    const y = await earned();
+    expect((await receive([[x.p1, 12_500_01]], {}, 409)).code).toBe('COMMISSION_OVER');
+    expect((await receive([[x.p2, 1]], {}, 409)).code).toBe('COMMISSION_STATE');
+    const tax = async () => Number((await db.execute(sql`select coalesce(sum(debit - credit), 0) as n from finance_month_totals where account_id = ${acc('1204')}`)).rows[0].n);
+    const was = await tax();
+    await receive([[x.p1, 12_500_00], [y.p1, 5_000_00]], { withheld: 875_00 });
+    expect((await tax()) - was).toBe(875_00);
+    expect((await states(x.id))[0]).toEqual(['RECEIVED', 12_500_00, 0]);
+    expect((await states(y.id))[0]).toEqual(['EARNED', 12_500_00, 7_500_00]);
+    const all = await Promise.all([1, 2].map(async () => (await as('finance')).post('/api/finance/commissions/receipts').send({ payer: 'Collect Dev', date: plus(0), accountId: acc('1102'), withheld: 0, parts: [{ id: y.p1, amount: 7_500_00 }] })));
+    expect(all.map((r) => r.status).sort()).toEqual([201, 409]);
+    await agree();
+  });
+
+  it('are owed again when a cheque bounces', async () => {
+    const x = await earned();
+    await receive([[x.p1, 12_500_00]], { accountId: null, withheld: 500_00, cheque: { number: '77', bank: 'CIB', dueDate: plus(10) } });
+    let d = await commission(x.id);
+    expect(d.parts[0].left).toBe(0);
+    expect(d.receipts.map((r) => [r.amount, r.undone, r.cheque?.number ?? null]).sort()).toEqual([[12_000_00, false, '77'], [500_00, false, null]]);
+    const cheque = d.receipts.find((r) => r.cheque)!.cheque!.id;
+    await send(`cheques/${cheque}/bounce`, { date: plus(0), reason: 'No funds' });
+    expect((await commission(x.id)).parts[0].left).toBe(12_000_00);
+    await agree();
+    // Paid another way, so the old cheque can't count again.
+    await receive([[x.p1, 12_000_00]]);
+    expect((await send(`cheques/${cheque}/undo`, { reason: 'Try again' }, 409)).code).toBe('COMMISSION_OVER');
+    d = await commission(x.id);
+    expect(d.receipts.find((r) => r.cheque)!.undone).toBe(true);
+    await agree();
+  });
+
+  it('can be corrected by undoing the entry, before anything is paid', async () => {
+    const x = await earned();
+    const entry = ((await read('entries?limit=5')).items as EntryItem[]).find((e) => e.commissionDealId === x.id)!;
+    await receive([[x.p1, 100]], { accountId: null, withheld: 100 });
+    expect((await send(`entries/${entry.id}/reverse`, { date: plus(0), reason: 'Mistake' }, 409)).code).toBe('COMMISSION_PAID');
+    const y = await earned();
+    const other = ((await read('entries?limit=5')).items as EntryItem[]).find((e) => e.commissionDealId === y.id)!;
+    await send(`entries/${other.id}/reverse`, { date: plus(0), reason: 'Mistake' });
+    expect((await states(y.id))[0][0]).toBe('READY');
+    await send(`commissions/deals/${y.id}`, { parts: [{ clientPercent: 500, amount: 9_000_00, days: 10 }] }, 200, 'put');
+    expect(await states(y.id)).toEqual([['READY', 9_000_00, 9_000_00]]);
+    await agree();
+  });
+
+  it('keep what was earned when the rest is changed or the deal is cancelled', async () => {
+    const x = await earned();
+    const d: DealCommission = await send(`commissions/deals/${x.id}`, { parts: [{ clientPercent: 1000, amount: 20_000_00, days: 5 }] }, 200, 'put');
+    expect(d.parts.map((p) => [p.state, p.amount])).toEqual([['EARNED', 12_500_00], ['WAITING', 20_000_00]]);
+    await db.execute(sql`update deals set finance_status = 'CANCELLED' where id = ${x.id}`);
+    expect((await states(x.id)).map((s) => s[0])).toEqual(['EARNED', 'CLOSED']);
+    expect((await earn(d.parts[1].id, 409)).code).toBe('COMMISSION_STATE');
+    await receive([[x.p1, 12_500_00]]);
+    await agree();
+    expect(await pgError(sql`update commission_parts set amount = 1 where id = ${x.p1}`)).toContain('FIN_COMMISSION_STATE');
+    expect(await pgError(sql`delete from commission_receipt_parts where part_id = ${x.p1}`)).toContain('FIN_COMMISSION_STATE');
+  });
+
+  it('from before the books count with the opening balances', async () => {
+    const id = await sold();
+    await app.get(CommissionFiller).sweep();
+    const [p1] = (await commission(id)).parts;
+    const s = await agree();
+    expect((await earn(p1.id, 409, { opening: true, date: plus(0), left: 1 })).code).toBe('OPENING_DATE');
+    await earn(p1.id, 201, { opening: true, date: plus(-120), left: 4_000_00 });
+    expect((await commission(id)).parts[0]).toMatchObject({ state: 'EARNED', opening: true, left: 4_000_00, received: 8_500_00 });
+    expect(await read('commissions/summary')).toMatchObject({ owed: s.owed + 4_000_00, late: s.late + 4_000_00, books: s.books });
+    await send(`commissions/parts/${p1.id}/unearn`, {});
+    expect((await commission(id)).parts[0]).toMatchObject({ state: 'WAITING', opening: false, received: 0 });
+    await earn(p1.id, 201, { opening: true, date: plus(-120), left: 4_000_00 });
+    await receive([[p1.id, 4_000_00]]);
+    expect((await send(`commissions/parts/${p1.id}/unearn`, {}, 409)).code).toBe('COMMISSION_PAID');
+    const owed: DeveloperOwed[] = await read('commissions/developers');
+    const mine = owed.find((o) => o.developer === 'Collect Dev');
+    const rows: CommissionRow[] = (await read('commissions?view=OWED&developer=collect dev&limit=100')).items;
+    expect(rows.reduce((n, r) => n + r.part!.left, 0)).toBe(mine?.owed ?? 0);
+  });
+
+  it('are seen by the CEO and the GM, and never by sales', async () => {
+    for (const who of ['ceo', 'gm']) {
+      await (await as(who)).get('/api/finance/commissions/summary').expect(200);
+      await (await as(who)).put('/api/finance/commissions/terms').send({ developerId: dev, projectId: null, rate: 1, parts: [{ clientPercent: 0, share: 10_000, days: 0 }] }).expect(403);
+    }
+    for (const who of ['youssef', 'ops']) await (await as(who)).get('/api/finance/commissions/summary').expect(403);
+  });
+});

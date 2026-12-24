@@ -12,7 +12,7 @@ export const MONEY_KINDS = ['CASH', 'CHEQUES_IN', 'CHEQUES_OUT'] as const;
 export type MoneyKind = (typeof MONEY_KINDS)[number];
 
 /** Accounts Nova books to by itself. They stay open, with nothing under them. */
-export const ACCOUNT_PURPOSES = ['SUPPLIERS', 'STAFF_CASH'] as const;
+export const ACCOUNT_PURPOSES = ['SUPPLIERS', 'STAFF_CASH', 'DEVELOPERS', 'COMMISSION', 'TAX_WITHHELD'] as const;
 export type AccountPurpose = (typeof ACCOUNT_PURPOSES)[number];
 
 /** NEW lasts only until its entry is posted. */
@@ -22,7 +22,7 @@ export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export const ENTRY_STATUSES = ['DRAFT', 'POSTED'] as const;
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
 
-export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE', 'INVOICE', 'SETTLEMENT'] as const;
+export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE', 'INVOICE', 'SETTLEMENT', 'COMMISSION', 'RECEIPT'] as const;
 export type EntrySource = (typeof ENTRY_SOURCES)[number];
 
 /** PAYMENT pays someone; REVERSAL undoes an entry that brought money in, so money goes back out. */
@@ -70,6 +70,9 @@ export const FINANCE_EVENT_TYPES = [
   'REGULAR_CHANGED',
   'REGULAR_SKIPPED',
   'REGULAR_STOPPED',
+  'TERMS_SET',
+  'TERMS_REMOVED',
+  'COMMISSION_SET',
 ] as const;
 export type FinanceEventType = (typeof FINANCE_EVENT_TYPES)[number];
 
@@ -143,6 +146,11 @@ export const FINANCE_ERRORS = [
   'STAFF_CASH_SETTLED',
   'STAFF_CASH_DATE',
   'REGULAR_DONE',
+  'COMMISSION_STATE',
+  'COMMISSION_NOT_REACHED',
+  'COMMISSION_PAID',
+  'COMMISSION_OVER',
+  'COMMISSION_PARTS',
 ] as const;
 export type FinanceError = (typeof FINANCE_ERRORS)[number];
 
@@ -223,6 +231,8 @@ export interface EntryItem {
   chequeId: string | null;
   /** The supplier invoice this entry books. Undoing the entry voids it. */
   invoiceId: string | null;
+  /** The deal whose commission this entry records. */
+  commissionDealId: string | null;
   /** The staff cash this entry settles, by its payment. */
   settlesId: string | null;
 }
@@ -882,10 +892,10 @@ export const STARTER_TREE: StarterAccount[] = [
   g('1101', 'Cash box', 'الخزينة', 'CASH', true),
   g('1102', 'Main bank account', 'البنك - الحساب الرئيسي', 'CASH'),
   g('12', 'Owed to the company', 'مستحقات للشركة'),
-  g('1201', 'Owed by developers', 'المطورون - عمولات مستحقة'),
+  { ...g('1201', 'Owed by developers', 'المطورون - عمولات مستحقة'), purpose: 'DEVELOPERS' },
   g('1202', 'Staff advances', 'سلف العاملين'),
   g('1203', 'VAT to recover', 'ضريبة القيمة المضافة على المشتريات'),
-  g('1204', 'Tax withheld from the company', 'ضريبة خصم وتحصيل لصالح الشركة'),
+  { ...g('1204', 'Tax withheld from the company', 'ضريبة خصم وتحصيل لصالح الشركة'), purpose: 'TAX_WITHHELD' },
   g('1205', 'Cheques received', 'شيكات تحت التحصيل', 'CHEQUES_IN'),
   { ...g('1206', 'Staff cash to settle', 'عهد العاملين'), purpose: 'STAFF_CASH' },
   g('13', 'Paid ahead', 'مدفوعات مقدمة'),
@@ -915,7 +925,7 @@ export const STARTER_TREE: StarterAccount[] = [
   g('3103', 'Retained earnings', 'أرباح مرحلة'),
   g('4', 'Revenue', 'الإيرادات'),
   g('41', 'Commission', 'العمولات'),
-  g('4101', 'Commission from developers', 'عمولات من المطورين'),
+  { ...g('4101', 'Commission from developers', 'عمولات من المطورين'), purpose: 'COMMISSION' },
   g('4102', 'Resale commission', 'عمولات إعادة البيع'),
   g('49', 'Other income', 'إيرادات أخرى'),
   g('4901', 'Other income', 'إيرادات متنوعة'),

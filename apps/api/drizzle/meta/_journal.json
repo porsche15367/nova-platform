@@ -211,6 +211,20 @@
       "when": 1798080198004,
       "tag": "0029_regular_payment_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798082088012,
+      "tag": "0030_commissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798082088720,
+      "tag": "0031_commission_rules",
+      "breakpoints": true
     }
   ]
 }

@@ -53,6 +53,7 @@ import {
   type FinanceEventType,
   type PlanStep,
   type RegularEvery,
+  type TermPart,
 } from '@nova/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -773,6 +774,8 @@ export const financeEntries = pgTable(
     invoiceId: uuid('invoice_id').references((): AnyPgColumn => financeInvoices.id),
     /** The staff cash it settles, by the payment that handed it over. */
     settlesId: uuid('settles_id').references((): AnyPgColumn => financePayments.id),
+    /** The part of a deal's commission it records as earned. */
+    commissionPartId: uuid('commission_part_id').references((): AnyPgColumn => commissionParts.id),
     /** Whose account it moves. Set by the database from the invoice, payment or cheque behind it. */
     supplierId: uuid('supplier_id').references((): AnyPgColumn => financeSuppliers.id),
     createdBy: uuid('created_by')
@@ -789,6 +792,7 @@ export const financeEntries = pgTable(
     unique('finance_entries_payment_uq').on(t.paymentId),
     index('finance_entries_cheque_idx').on(t.chequeId).where(sql`${t.chequeId} is not null`),
     unique('finance_entries_invoice_uq').on(t.invoiceId),
+    index('finance_entries_commission_idx').on(t.commissionPartId).where(sql`${t.commissionPartId} is not null`),
     index('finance_entries_settles_idx').on(t.settlesId).where(sql`${t.settlesId} is not null`),
     index('finance_entries_supplier_idx').on(t.supplierId, t.entryDate, t.number).where(sql`${t.supplierId} is not null`),
     index('finance_entries_page_idx').on(t.companyId, t.entryDate.desc().nullsLast(), t.createdAt.desc().nullsLast(), t.id.desc().nullsLast()),
@@ -1267,4 +1271,95 @@ export const financeHandovers = pgTable(
     endedAt: timestamp('ended_at', { withTimezone: true }),
   },
   (t) => [index('finance_handovers_company_idx').on(t.companyId, t.endDate), check('finance_handovers_dates', sql`${t.startDate} <= ${t.endDate}`)],
+);
+
+// ---------- Commissions ----------
+
+/** What a developer agreed to pay Nova, for all their projects or for one. A change affects new deals only. */
+export const commissionTerms = pgTable(
+  'commission_terms',
+  {
+    id: id(),
+    companyId: companyId(),
+    developerId: uuid('developer_id')
+      .notNull()
+      .references(() => developers.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+    /** Hundredths of a percent of the price. */
+    rate: integer('rate').notNull(),
+    parts: jsonb('parts').$type<TermPart[]>().notNull(),
+    updatedBy: uuid('updated_by')
+      .notNull()
+      .references(() => users.id),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('commission_terms_uq').on(t.developerId, t.projectId).nullsNotDistinct(),
+    index('commission_terms_company_idx').on(t.companyId),
+    check('commission_terms_rate', sql`${t.rate} between 1 and 10000`),
+  ],
+);
+
+/** The parts of a done deal's commission, copied from the terms or set by the accountant. The rules are in 0031_commission_rules.sql. */
+export const commissionParts = pgTable(
+  'commission_parts',
+  {
+    id: id(),
+    companyId: companyId(),
+    dealId: uuid('deal_id')
+      .notNull()
+      .references(() => deals.id),
+    position: integer('position').notNull(),
+    clientPercent: integer('client_percent').notNull(),
+    /** Piasters. */
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    days: integer('days').notNull(),
+    /** Set by its entry, or by hand for one from before the books started. */
+    earnedOn: date('earned_on', { mode: 'string' }),
+    dueDate: date('due_date', { mode: 'string' }),
+    opening: boolean('opening').notNull().default(false),
+    /** What the developer had paid of it before the books started. */
+    paidBefore: bigint('paid_before', { mode: 'number' }).notNull().default(0),
+    /** Replaced by other parts. It stays because an undone entry may still point at it. */
+    dropped: boolean('dropped').notNull().default(false),
+  },
+  (t) => [
+    uniqueIndex('commission_parts_position_uq').on(t.dealId, t.position).where(sql`not ${t.dropped}`),
+    index('commission_parts_company_idx').on(t.companyId, t.dueDate),
+    check('commission_parts_percent', sql`${t.clientPercent} between 0 and 10000`),
+    check('commission_parts_amount', sql`${t.amount} > 0 and ${t.paidBefore} between 0 and ${t.amount}`),
+    check('commission_parts_days', sql`${t.days} between 0 and 730`),
+    check('commission_parts_earned', sql`(${t.earnedOn} is null) = (${t.dueDate} is null) and (not ${t.opening} or ${t.earnedOn} is not null) and (${t.opening} or ${t.paidBefore} = 0) and not (${t.dropped} and ${t.earnedOn} is not null)`),
+  ],
+);
+
+/** Money, a cheque or tax held back that a developer paid commission with. It counts while its entry stands and its cheque has not bounced. */
+export const commissionReceipts = pgTable(
+  'commission_receipts',
+  {
+    id: id(),
+    companyId: companyId(),
+    entryId: uuid('entry_id').references(() => financeEntries.id),
+    chequeId: uuid('cheque_id').references(() => financeCheques.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('commission_receipts_entry_uq').on(t.entryId),
+    uniqueIndex('commission_receipts_cheque_uq').on(t.chequeId),
+    check('commission_receipts_one', sql`num_nonnulls(${t.entryId}, ${t.chequeId}) = 1`),
+  ],
+);
+
+export const commissionReceiptParts = pgTable(
+  'commission_receipt_parts',
+  {
+    receiptId: uuid('receipt_id')
+      .notNull()
+      .references(() => commissionReceipts.id),
+    partId: uuid('part_id')
+      .notNull()
+      .references(() => commissionParts.id),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.receiptId, t.partId] }), index('commission_receipt_parts_part_idx').on(t.partId), check('commission_receipt_parts_amount', sql`${t.amount} > 0`)],
 );
