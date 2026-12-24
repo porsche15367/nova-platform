@@ -27,6 +27,7 @@ import { Empty, Notice } from '../../ui/ui';
           <h1 class="m-0 text-2xl font-semibold"><bdi>{{ d.clientName }}</bdi></h1>
           <div class="text-ink-muted"><bdi>{{ d.unit }}</bdi>@if (d.project) { · <bdi>{{ d.project }}</bdi> }@if (d.developer) { · <bdi>{{ d.developer }}</bdi> } · <bdi>{{ d.salesmanName }}</bdi></div>
         </div>
+        <a class="link ms-auto" [routerLink]="['/accounting/commissions/deals', d.dealId]">{{ i.t('fin.com.total') }}</a>
       </div>
       @if (error()) {
         <nv-notice tone="error">{{ error() }}</nv-notice>
