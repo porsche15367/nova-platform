@@ -710,6 +710,8 @@ export const financeBooks = pgTable('finance_books', {
   /** The one person who approves money going out. Never someone with the Finance role. */
   approverId: uuid('approver_id').references(() => users.id),
   nextPaymentNumber: integer('next_payment_number').notNull().default(1),
+  /** The last month whose summary went out, its 1st day. */
+  summarySent: date('summary_sent', { mode: 'string' }),
   createdAt: createdAt(),
 });
 
@@ -727,6 +729,8 @@ export const financeAccounts = pgTable(
     type: accountTypeEnum('type').notNull(),
     isLeaf: boolean('is_leaf').notNull(),
     moneyKind: moneyKindEnum('money_kind'),
+    /** Cash that is counted by hand, so there is no bank statement to match. */
+    cashBox: boolean('cash_box').notNull().default(false),
     active: boolean('active').notNull().default(true),
     createdAt: createdAt(),
   },
@@ -929,6 +933,77 @@ export const financeCheques = pgTable(
     check('finance_cheques_amount', sql`${t.amount} > 0`),
     check('finance_cheques_sides', sql`(${t.direction} = 'IN' and ${t.fromAccountId} is not null) or (${t.direction} = 'OUT' and ${t.bankAccountId} is not null and (${t.fromAccountId} is not null) = ${t.opening})`),
   ],
+);
+
+/** The bank's balance at the end of a month, or the cash counted in a box, and whether checking it is finished. */
+export const financeStatements = pgTable(
+  'finance_statements',
+  {
+    companyId: companyId(),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => financeAccounts.id),
+    /** The 1st of the month. */
+    month: date('month', { mode: 'string' }).notNull(),
+    closing: bigint('closing', { mode: 'number' }).notNull(),
+    doneBy: uuid('done_by').references(() => users.id),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.month] }), index('finance_statements_company_idx').on(t.companyId, t.month)],
+);
+
+/** Bank lines and book lines that are the same money. Both sides add up to the same amount. */
+export const financeMatches = pgTable(
+  'finance_matches',
+  {
+    id: id(),
+    companyId: companyId(),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => financeAccounts.id),
+    /** The latest date in it. Until then the two sides still differ. */
+    settledOn: date('settled_on', { mode: 'string' }).notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('finance_matches_account_idx').on(t.accountId, t.settledOn)],
+);
+
+/** One line of a bank statement: money in is positive. */
+export const financeBankLines = pgTable(
+  'finance_bank_lines',
+  {
+    id: id(),
+    companyId: companyId(),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => financeAccounts.id),
+    date: date('date', { mode: 'string' }).notNull(),
+    description: text('description').notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    matchId: uuid('match_id').references(() => financeMatches.id, { onDelete: 'set null' }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('finance_bank_lines_account_idx').on(t.accountId, t.date), index('finance_bank_lines_match_idx').on(t.matchId), check('finance_bank_lines_amount', sql`${t.amount} <> 0`)],
+);
+
+/** The book lines in a match. A line can be in one only. */
+export const financeMatchedLines = pgTable(
+  'finance_matched_lines',
+  {
+    lineId: uuid('line_id')
+      .primaryKey()
+      .references(() => financeLines.id),
+    matchId: uuid('match_id')
+      .notNull()
+      .references(() => financeMatches.id, { onDelete: 'cascade' }),
+  },
+  (t) => [index('finance_matched_lines_match_idx').on(t.matchId)],
 );
 
 /** What a payment is for. A reversal has none: its lines are its entry's. */

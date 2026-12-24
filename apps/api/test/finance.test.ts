@@ -163,7 +163,7 @@ describe('entries', () => {
     expect(await pgError(sql`update finance_lines set amount = amount * 2 where entry_id = ${e.id}`)).toBe('FIN_POSTED');
     expect(await pgError(sql`delete from finance_lines where entry_id = ${e.id}`)).toBe('FIN_POSTED');
     expect(await pgError(sql`insert into finance_lines (company_id, entry_id, account_id, position, amount) select company_id, entry_id, account_id, 9, 5 from finance_lines where entry_id = ${e.id} limit 1`)).toBe('FIN_POSTED');
-    expect(await pgError(sql`truncate finance_lines`)).toContain('append-only');
+    expect(await pgError(sql`truncate finance_lines cascade`)).toContain('append-only');
     expect(await pgError(sql`delete from finance_events`)).toContain('append-only');
   });
 

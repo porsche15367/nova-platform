@@ -100,6 +100,7 @@ export class BooksService {
           type: ROOT_TYPE[s.code[0]],
           isLeaf: !groups.has(s.code),
           moneyKind: s.money ?? null,
+          cashBox: s.cashBox ?? false,
         };
       }),
     );

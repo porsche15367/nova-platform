@@ -9,8 +9,10 @@ import { AccountsService } from './accounts.service';
 import { BooksService } from './books.service';
 import { EntriesService } from './entries.service';
 import { ApproverService } from './approver.service';
+import { BankService } from './bank.service';
 import { ChequesService } from './cheques.service';
 import { FinanceGuard } from './finance.guard';
+import { SummaryService } from './summary.service';
 import { PaymentsService } from './payments.service';
 
 const month = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/);
@@ -65,6 +67,9 @@ const chequeSchema = z.object({
   fromAccountId: z.uuid(),
   bankAccountId: z.uuid().nullish(),
 });
+const monthQuery = z.object({ month });
+const ids = z.array(z.uuid()).max(200);
+const bankRows = z.object({ rows: z.array(z.object({ date: day, description: z.string().trim().max(300), amount })).min(1).max(3000) });
 const chequesQuery = z.object({ direction: z.enum(CHEQUE_DIRECTIONS).optional(), status: z.enum(CHEQUE_STATUSES).optional(), q: z.string().max(80).optional(), ...pageQuery });
 const handoverSchema = z.object({ toUserId: z.uuid(), from: day, until: day });
 
@@ -85,6 +90,8 @@ export class FinanceController {
     private readonly payments: PaymentsService,
     private readonly approver: ApproverService,
     private readonly cheques: ChequesService,
+    private readonly bank: BankService,
+    private readonly summary: SummaryService,
   ) {}
 
   @Get('books')
@@ -286,6 +293,73 @@ export class FinanceController {
   @Post('cheques/:id/remind')
   remindCheque(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ at: z.iso.datetime(), reason }))) b: { at: string; reason: string }) {
     return this.cheques.remind(writer(a), id, b);
+  }
+
+  // ---------- bank and summary ----------
+
+  @Get('summary')
+  monthSummary(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(monthQuery)) q: { month: string }) {
+    return this.summary.get(a, q.month);
+  }
+
+  @Get('bank')
+  bankChecks(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(monthQuery)) q: { month: string }) {
+    return this.bank.checks(a, q.month);
+  }
+
+  @Get('bank/:account')
+  bankCheck(@CurrentActor() a: CompanyActor, @Param('account', ParseUUIDPipe) id: string, @Query(new ZodPipe(monthQuery)) q: { month: string }) {
+    return this.bank.get(a, id, q.month);
+  }
+
+  @Put('bank/:account/closing')
+  bankClosing(@CurrentActor() a: CompanyActor, @Param('account', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ month, closing: z.number().int().min(-MAX_PIASTERS).max(MAX_PIASTERS) }))) b: { month: string; closing: number }) {
+    return this.bank.setClosing(writer(a), id, b.month, b.closing);
+  }
+
+  @Put('bank/:account/cash-box')
+  cashBox(@CurrentActor() a: CompanyActor, @Param('account', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ cashBox: z.boolean() }))) b: { cashBox: boolean }) {
+    return this.bank.setCashBox(writer(a), id, b.cashBox);
+  }
+
+  @Post('bank/:account/lines')
+  bankLines(@CurrentActor() a: CompanyActor, @Param('account', ParseUUIDPipe) id: string, @Body(new ZodPipe(bankRows)) b: z.infer<typeof bankRows>) {
+    return this.bank.addLines(writer(a), id, b.rows);
+  }
+
+  @Delete('bank/lines/:id')
+  removeBankLine(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.bank.removeLine(writer(a), id);
+  }
+
+  @Post('bank/:account/match')
+  matchBank(@CurrentActor() a: CompanyActor, @Param('account', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ bankIds: ids, lineIds: ids }))) b: { bankIds: string[]; lineIds: string[] }) {
+    return this.bank.match(writer(a), id, b);
+  }
+
+  @Post('bank/:account/seen')
+  seenAtBank(@CurrentActor() a: CompanyActor, @Param('account', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ lineIds: ids.min(1) }))) b: { lineIds: string[] }) {
+    return this.bank.seen(writer(a), id, b.lineIds);
+  }
+
+  @Post('bank/:account/rematch')
+  rematchBank(@CurrentActor() a: CompanyActor, @Param('account', ParseUUIDPipe) id: string) {
+    return this.bank.rematch(writer(a), id);
+  }
+
+  @Post('bank/matches/:id/undo')
+  unmatchBank(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.bank.unmatch(writer(a), id);
+  }
+
+  @Post('bank/:account/finish')
+  finishBank(@CurrentActor() a: CompanyActor, @Param('account', ParseUUIDPipe) id: string, @Body(new ZodPipe(monthQuery)) b: { month: string }) {
+    return this.bank.finish(writer(a), id, b.month);
+  }
+
+  @Post('bank/:account/reopen')
+  reopenBank(@CurrentActor() a: CompanyActor, @Param('account', ParseUUIDPipe) id: string, @Body(new ZodPipe(monthQuery)) b: { month: string }) {
+    return this.bank.reopen(writer(a), id, b.month);
   }
 
   @Get('history')

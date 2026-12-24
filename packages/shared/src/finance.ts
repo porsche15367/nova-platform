@@ -52,6 +52,8 @@ export const FINANCE_EVENT_TYPES = [
   'APPROVER_SET',
   'APPROVAL_HANDED',
   'APPROVAL_TAKEN_BACK',
+  'BANK_CHECKED',
+  'BANK_REOPENED',
 ] as const;
 export type FinanceEventType = (typeof FINANCE_EVENT_TYPES)[number];
 
@@ -103,6 +105,11 @@ export const FINANCE_ERRORS = [
   'CHEQUE_ACCOUNT',
   'CHEQUE_DETAILS',
   'CHEQUE_OPENING',
+  'BANK_DONE',
+  'BANK_SUM',
+  'BANK_CHANGED',
+  'BANK_CLOSING',
+  'BANK_GAP',
 ] as const;
 export type FinanceError = (typeof FINANCE_ERRORS)[number];
 
@@ -380,6 +387,75 @@ export interface ChequeInput {
 /** Waiting cheques: how many and how much, and how many are due. */
 export type ChequeSummary = Record<ChequeDirection, { waiting: number; amount: number; due: number }>;
 
+/** One cash or bank account at the end of a month: the books against the bank statement, or the cash counted. */
+export interface BankCheck {
+  account: AccountName;
+  cashBox: boolean;
+  /** Nova's balance at the end of the month. */
+  books: number;
+  /** The balance on the statement, or the cash counted. */
+  closing: number | null;
+  /** In the books, not on the statement yet. */
+  booksOnly: { count: number; total: number };
+  /** On the statement, not in the books. */
+  bankOnly: { count: number; total: number };
+  /** What the lines above don't explain. Null until there is a closing balance. */
+  gap: number | null;
+  done: { byName: string; at: string } | null;
+}
+
+export interface BankLineItem {
+  /** Of the bank line, or of the line in the books. */
+  id: string;
+  date: string;
+  description: string;
+  /** Money in positive, money out negative. */
+  amount: number;
+  /** The entry behind a line in the books. */
+  entry: { id: string; number: number } | null;
+  /** Matched only after this month ended, on this date. */
+  settledOn: string | null;
+}
+
+export interface BankMatchItem {
+  id: string;
+  bank: BankLineItem[];
+  books: BankLineItem[];
+}
+
+export interface BankDetail extends BankCheck {
+  month: string;
+  /** Up to 500 of each. The counts in BankCheck are complete. */
+  booksOnlyLines: BankLineItem[];
+  bankOnlyLines: BankLineItem[];
+  /** Matches settled in this month, newest first. */
+  matches: BankMatchItem[];
+}
+
+export interface BankRow {
+  date: string;
+  description: string;
+  amount: number;
+}
+
+/** What the CEO sees about a month. */
+export interface MonthSummary {
+  month: string;
+  /** Money in and out of cash and banks. Transfers between them, and entries undone in the same month, are left out. */
+  moneyIn: number;
+  moneyOut: number;
+  balance: number;
+  banks: Array<BankCheck & { bankOnlyLines: BankLineItem[]; booksOnlyLines: BankLineItem[] }>;
+  /** Payments a stand-in approved. */
+  standIns: Array<{ paymentId: string; number: number; payee: string; amount: number; byName: string; forName: string; at: string }>;
+  reversals: Array<{ entryId: string; number: number; undoes: number; memo: string; amount: number; byName: string }>;
+  reopened: Array<{ month: string; reason: string; byName: string; at: string }>;
+  newAccounts: Array<{ code: string; nameEn: string; nameAr: string; byName: string; at: string }>;
+  bounced: Array<{ id: string; number: string; party: string; direction: ChequeDirection; amount: number; date: string }>;
+  /** Cheques waiting now. */
+  cheques: ChequeSummary;
+}
+
 export interface ApproverPerson {
   id: string;
   name: string;
@@ -439,8 +515,8 @@ export function monthEnd(month: string): string {
   return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 }
 
-type StarterAccount = { code: string; en: string; ar: string; money?: MoneyKind };
-const g = (code: string, en: string, ar: string, money?: MoneyKind): StarterAccount => ({ code, en, ar, money });
+type StarterAccount = { code: string; en: string; ar: string; money?: MoneyKind; cashBox?: boolean };
+const g = (code: string, en: string, ar: string, money?: MoneyKind, cashBox?: boolean): StarterAccount => ({ code, en, ar, money, cashBox });
 
 /**
  * The tree a brokerage starts with. A code's parent is the longest other code it starts with; the first digit is the type.
@@ -449,7 +525,7 @@ const g = (code: string, en: string, ar: string, money?: MoneyKind): StarterAcco
 export const STARTER_TREE: StarterAccount[] = [
   g('1', 'Assets', 'الأصول'),
   g('11', 'Cash and banks', 'النقدية والبنوك', 'CASH'),
-  g('1101', 'Cash box', 'الخزينة', 'CASH'),
+  g('1101', 'Cash box', 'الخزينة', 'CASH', true),
   g('1102', 'Main bank account', 'البنك - الحساب الرئيسي', 'CASH'),
   g('12', 'Owed to the company', 'مستحقات للشركة'),
   g('1201', 'Owed by developers', 'المطورون - عمولات مستحقة'),

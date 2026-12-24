@@ -220,7 +220,8 @@ export class PaymentPage {
   protected readonly egp = fmtEgp;
   protected readonly tone = PAY_TONE;
   protected readonly day0 = today();
-  protected readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id')!)), { requireSync: true });
+  private readonly route = inject(ActivatedRoute);
+  protected readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id')!)), { requireSync: true });
   protected readonly isNew = computed(() => this.id() === 'new');
   protected readonly accounts = query(() => ['fin-accounts'], () => api.finance.accounts());
   protected readonly q = query(() => (this.isNew() ? null : ['fin-payment', this.id()]), (k) => api.finance.payment(String(k[1])));
@@ -271,6 +272,14 @@ export class PaymentPage {
         this.paying.set(false);
         this.error.set('');
         this.setHow('cash');
+        const from = this.route.snapshot.queryParamMap;
+        if (isNew && from.get('amount')) {
+          // A line on the bank statement that the books don't have: the money already left.
+          this.from.set(from.get('from') ?? '');
+          this.memo.set(from.get('memo') ?? '');
+          this.already.set(true);
+          this.rows.set([{ ...blank(), amount: fmtEgp(Number(from.get('amount'))) }]);
+        }
         if (isNew && !this.b.canWrite()) void this.router.navigate(['/accounting/payments']);
       });
     });

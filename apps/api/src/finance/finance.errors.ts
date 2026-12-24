@@ -48,6 +48,11 @@ const MESSAGES: Record<FinanceError, string> = {
   CHEQUE_AMOUNT: 'The payment must be for exactly the amount of the cheque',
   CHEQUE_ACCOUNT: 'Choose a bank account, and an account that doesn’t hold money for what the cheque settles',
   CHEQUE_DETAILS: 'A cheque needs its number and its date',
+  BANK_DONE: 'This month is already checked for this account. Open it again first',
+  BANK_SUM: 'The two sides must add up to the same amount',
+  BANK_CHANGED: 'Some of these lines were matched or removed meanwhile. Look again',
+  BANK_CLOSING: 'Enter the closing balance first',
+  BANK_GAP: 'The lines and the closing balance do not add up yet',
   CHEQUE_OPENING: 'These cheques add up to more than the opening balance of their account',
 };
 

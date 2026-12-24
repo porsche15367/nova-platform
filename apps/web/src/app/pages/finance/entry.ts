@@ -167,7 +167,8 @@ export class EntryPage {
   private readonly confirm = inject(Confirm);
   private readonly flash = inject(Flash);
   protected readonly egp = fmtEgp;
-  protected readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id')!)), { requireSync: true });
+  private readonly route = inject(ActivatedRoute);
+  protected readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id')!)), { requireSync: true });
   private readonly isNew = computed(() => this.id() === 'new' || this.id() === 'opening');
 
   private readonly accounts = query(() => ['fin-accounts'], () => api.finance.accounts());
@@ -215,7 +216,7 @@ export class EntryPage {
       const id = this.id();
       const e = this.entry();
       const books = this.b.books();
-      if (this.filled === id || !books || (!this.isNew() && !e)) return;
+      if (this.filled === id || !books || !this.accounts.data() || (!this.isNew() && !e)) return;
       this.filled = id;
       untracked(() => this.fill(e, id === 'opening' ? books.openingDate : today()));
     });
@@ -232,6 +233,14 @@ export class EntryPage {
         ? e.lines.map((l) => ({ key: nextKey++, account: `${l.accountCode} ${this.i.locale === 'ar' ? l.accountNameAr : l.accountNameEn}`, debit: text(l.amount), credit: text(-l.amount), memo: l.memo ?? '' }))
         : [blank(), blank()],
     );
+    // Money the bank received that the books don't have yet.
+    const from = this.route.snapshot.queryParamMap;
+    const acc = this.options().find((o) => o.id === from.get('account'));
+    if (!e && acc && from.get('amount')) {
+      this.date.set(from.get('date') ?? date);
+      this.memo.set(from.get('memo') ?? '');
+      this.rows.set([{ ...blank(), account: acc.label, debit: text(Number(from.get('amount'))) }, { ...blank(), credit: text(Number(from.get('amount'))) }]);
+    }
   }
 
   protected val = (e: Event) => (e.target as HTMLInputElement).value;

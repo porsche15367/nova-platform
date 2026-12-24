@@ -26,6 +26,13 @@ export class Books {
     return code && FINANCE_ERRORS.includes(code) ? this.i.t(`fin.err.${code}`) : errorMessage(e);
   };
 
+  /** The month to look back on: the last one that ended, or the first of the books. */
+  readonly lastMonth = computed(() => {
+    const last = addMonths(today().slice(0, 7), -1);
+    const first = this.books()?.startMonth ?? last;
+    return last < first ? first : last;
+  });
+
   /** Months to pick from: the start of the books to now, newest first. */
   readonly months = computed<SelectOption[]>(() => {
     const first = this.books()?.startMonth;

@@ -1,7 +1,7 @@
 import { ar, en, type Dict } from './dict';
 import type { NotificationItem } from './api-types';
 import { fmtEgp } from './finance';
-import { fmtDay, type Locale } from './format';
+import { fmtDay, fmtMonth, type Locale } from './format';
 
 /** What alertText needs from a translator: the I18n of the web and mobile apps fits. */
 export interface Words {
@@ -41,12 +41,13 @@ export function alertText(
   const mine = !!meId && d.holderUserId === meId && n.type === 'CLOCK_EXPIRED';
   const pair = i.raw<string[]>(mine ? 'alerts.text.CLOCK_EXPIRED_MINE' : `alerts.text.${n.type}`);
   // Older alerts, and an approval handed over for good, read as they were written.
-  const about = n.type === 'APPROVAL_HANDED' ? d.until : n.type === 'COLLECT_MANY' || n.type === 'CHEQUE_MANY' ? d.n : (d.client ?? d.payee);
+  const about = n.type === 'APPROVAL_HANDED' ? d.until : n.type === 'COLLECT_MANY' || n.type === 'CHEQUE_MANY' ? d.n : (d.client ?? d.payee ?? d.month);
   if (!pair || !about) return { title: n.title, body: n.body };
   const vars: Record<string, string | number> = {
     client: String(d.client),
     request: d.propertyType ? i.t(`types.${d.propertyType}`) : i.t('common.request'),
     n: Number(d.n ?? d.minutes ?? 15),
+    month: d.month ? fmtMonth(String(d.month), i.locale) : '',
     day: d.day ? fmtDay(String(d.day), i.locale) : '',
     holder: String(d.holder ?? ''),
     team: d.team ? `, ${d.team}` : '',

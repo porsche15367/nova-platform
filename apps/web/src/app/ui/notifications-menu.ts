@@ -26,6 +26,8 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   CHEQUE_IN_DUE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   CHEQUE_OUT_DUE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   CHEQUE_MANY: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
+  MONTH_SUMMARY: { icon: 'wallet', tint: 'bg-action-soft text-action' },
+  BANK_CHECK: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   CLIENT_LATE: { icon: 'clock', tint: 'bg-urgent-soft text-urgent' },
   PLAN_NEEDED: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
   PLAN_RETURNED: { icon: 'calendar', tint: 'bg-urgent-soft text-urgent' },
@@ -46,6 +48,10 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | nu
   if (n.type.startsWith('CHEQUE_')) {
     if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;
     return n.data['chequeId'] ? ['/accounting/cheques', String(n.data['chequeId'])] : ['/accounting/cheques'];
+  }
+  if (n.type === 'MONTH_SUMMARY' || n.type === 'BANK_CHECK') {
+    if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;
+    return ['/accounting', n.type === 'BANK_CHECK' ? 'bank' : 'summary'];
   }
   if (n.type.startsWith('PLAN_')) return s.modules().has('brokerage') && n.data['dealId'] ? ['/payment-plans', String(n.data['dealId'])] : null;
   if (n.type.startsWith('PAYMENT_') || n.type === 'APPROVAL_HANDED') {
