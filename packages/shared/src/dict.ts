@@ -235,7 +235,7 @@ export const en = {
   kinds: { COMPANY: 'Company', DEPARTMENT: 'Department', SALES_UNIT: 'Sales unit', TEAM: 'Team' },
   modules: { brokerage: 'Brokerage', finance: 'Accounting' },
   fin: {
-    title: 'Accounting', tabs: { entries: 'Entries', payments: 'Payments', suppliers: 'Suppliers', 'staff-cash': 'Staff cash', cheques: 'Cheques', bank: 'Bank', tree: 'Tree', balance: 'Trial balance', months: 'Months', summary: 'Summary', history: 'History' },
+    title: 'Accounting', tabs: { entries: 'Entries', payments: 'Payments', suppliers: 'Suppliers', 'staff-cash': 'Staff cash', cheques: 'Cheques', bank: 'Bank', reports: 'Reports', tree: 'Tree', balance: 'Trial balance', months: 'Months', summary: 'Summary', history: 'History' },
     readOnly: 'You can see everything here. Only the accountant can change the books.',
     setupTitle: 'Set up the books', setupBody: 'Pick the first month the books cover. Nova then builds a ready tree of accounts for a brokerage, which you can change.',
     setupHint: 'Books usually start with the financial year, such as January. You can change this month until the first entry is posted.',
@@ -293,6 +293,10 @@ export const en = {
       statement: 'Statement', invoiced: 'Invoiced', paid: 'Paid', noMoves: 'Nothing moved in these months.', edit: 'Edit supplier', close: 'Close supplier', reopen: 'Open again', closeBody: 'They no longer appear when you add an invoice. You can open them again.', aheadTitle: 'Paid ahead, not used on an invoice yet',
       paying: 'What this pays', payAhead: 'Paid ahead, with no invoice yet', payAheadHint: 'For a deposit. You use it on the invoice when it arrives.', payNone: 'Tick an invoice, or enter an amount paid ahead.', payTooMuch: 'Invoice {n}: there is {left} left to pay.', payInvoice: 'Pay invoice {n}', payHint: 'Paying a supplier’s invoice? Start from the supplier, so the invoice is marked as paid.', noUnpaid: 'No unpaid invoices.', ofTotal: 'of {total}', openInvoice: 'Open the invoice', memoOf: 'Invoice {n}',
       need: { supplier: 'Enter the supplier.', tax: 'The tax number has 9 digits.', number: 'Enter the number on the invoice.', date: 'Enter both dates.', memo: 'Say what the invoice is for.', amount: 'Enter the amount, such as 1250.50.' },
+    },
+    rep: {
+      which: 'Report', pl: 'Profit and loss', bs: 'Balance sheet', revenue: 'Revenue', sales: 'Cost of sales', gross: 'Left after cost of sales', costs: 'Other costs', totalCosts: 'Total other costs', profit: 'Profit', loss: 'Loss', now: 'This period', before: 'Period before', compared: 'Compared with {from} to {to}', noBefore: 'The books start here, so there is no earlier period to compare with.', none: 'Nothing earned or spent in this period.',
+      asOf: 'At the end of', assets: 'What the company owns', liabilities: 'What it owes others', equity: 'What belongs to the owners', kept: 'Profit so far', lostSoFar: 'Loss so far', keptHint: 'Added up from the profit and loss, so nobody needs to close the year by hand.', totalAssets: 'Total owned', claims: 'Total owed and owners', match: 'The two sides match.', noMatch: 'The two sides do not match. Tell the Nova team.', start: 'Start of month', end: 'End of month', profitOf: 'Profit of the month', lossOf: 'Loss of the month',
     },
     reg: {
       title: 'Regular payments', hint: 'Rent, internet, software and anything else you pay again and again. Nova reminds the accountant 5 days before, with the payment filled in. The CEO still approves each one.', add: 'Add regular payment', edit: 'Edit regular payment', none: 'No regular payments yet.', every: 'How often', everyN: { 1: 'Every month', 2: 'Every 2 months', 3: 'Every 3 months', 6: 'Every 6 months', 12: 'Every year' }, next: 'Next payment date', nextOn: 'Next: {day}', late: 'Late: {day}',
@@ -651,7 +655,7 @@ export const ar: Dict = {
   kinds: { COMPANY: 'الشركة', DEPARTMENT: 'إدارة', SALES_UNIT: 'وحدة مبيعات', TEAM: 'فريق' },
   modules: { brokerage: 'الوساطة', finance: 'الحسابات' },
   fin: {
-    title: 'الحسابات', tabs: { entries: 'القيود', payments: 'المدفوعات', suppliers: 'الموردون', 'staff-cash': 'العهد', cheques: 'الشيكات', bank: 'البنك', tree: 'شجرة الحسابات', balance: 'ميزان المراجعة', months: 'الشهور', summary: 'الملخص', history: 'السجل' },
+    title: 'الحسابات', tabs: { entries: 'القيود', payments: 'المدفوعات', suppliers: 'الموردون', 'staff-cash': 'العهد', cheques: 'الشيكات', bank: 'البنك', reports: 'التقارير', tree: 'شجرة الحسابات', balance: 'ميزان المراجعة', months: 'الشهور', summary: 'الملخص', history: 'السجل' },
     readOnly: 'يمكنك الاطلاع على كل شيء هنا، وتعديل الدفاتر للمحاسب فقط.',
     setupTitle: 'تجهيز الدفاتر', setupBody: 'اختر أول شهر تغطيه الدفاتر، وستُنشئ نوفا شجرة حسابات جاهزة لشركة تسويق عقاري يمكنك تعديلها.',
     setupHint: 'تبدأ الدفاتر عادةً مع السنة المالية، مثل يناير. يمكنك تغيير هذا الشهر حتى ترحيل أول قيد.',
@@ -709,6 +713,10 @@ export const ar: Dict = {
       statement: 'كشف الحساب', invoiced: 'فواتير', paid: 'مدفوع', noMoves: 'لا توجد حركة في هذه الشهور.', edit: 'تعديل المورد', close: 'إغلاق المورد', reopen: 'فتح مرة أخرى', closeBody: 'لن يظهر عند إضافة فاتورة. يمكنك فتحه مرة أخرى.', aheadTitle: 'مدفوع مقدمًا ولم يُستخدم على فاتورة بعد',
       paying: 'ماذا تغطي هذه الدفعة', payAhead: 'مدفوع مقدمًا بلا فاتورة بعد', payAheadHint: 'للعربون. تستخدمه على الفاتورة عند وصولها.', payNone: 'اختر فاتورة أو أدخل مبلغًا مدفوعًا مقدمًا.', payTooMuch: 'الفاتورة {n}: المتبقي منها {left}.', payInvoice: 'دفع الفاتورة {n}', payHint: 'هل تدفع فاتورة مورد؟ ابدأ من المورد حتى تُسجَّل الفاتورة كمدفوعة.', noUnpaid: 'لا توجد فواتير غير مدفوعة.', ofTotal: 'من {total}', openInvoice: 'فتح الفاتورة', memoOf: 'فاتورة {n}',
       need: { supplier: 'أدخل المورد.', tax: 'الرقم الضريبي 9 أرقام.', number: 'أدخل الرقم الموجود على الفاتورة.', date: 'أدخل التاريخين.', memo: 'اكتب البيان.', amount: 'أدخل المبلغ مثل 1250.50.' },
+    },
+    rep: {
+      which: 'التقرير', pl: 'الأرباح والخسائر', bs: 'المركز المالي', revenue: 'الإيرادات', sales: 'تكلفة المبيعات', gross: 'المتبقي بعد تكلفة المبيعات', costs: 'مصروفات أخرى', totalCosts: 'إجمالي المصروفات الأخرى', profit: 'الربح', loss: 'الخسارة', now: 'هذه الفترة', before: 'الفترة السابقة', compared: 'بالمقارنة مع {from} إلى {to}', noBefore: 'تبدأ الدفاتر من هنا، فلا توجد فترة سابقة للمقارنة.', none: 'لا توجد إيرادات أو مصروفات في هذه الفترة.',
+      asOf: 'في نهاية', assets: 'ما تملكه الشركة (الأصول)', liabilities: 'ما عليها للغير (الالتزامات)', equity: 'حقوق الملاك', kept: 'الأرباح حتى الآن', lostSoFar: 'الخسائر حتى الآن', keptHint: 'تُحسب من الأرباح والخسائر، فلا حاجة لإقفال السنة يدويًا.', totalAssets: 'إجمالي الأصول', claims: 'إجمالي الالتزامات وحقوق الملاك', match: 'الطرفان متساويان.', noMatch: 'الطرفان غير متساويين. أبلغ فريق نوفا.', start: 'أول الشهر', end: 'آخر الشهر', profitOf: 'ربح الشهر', lossOf: 'خسارة الشهر',
     },
     reg: {
       title: 'المدفوعات الدورية', hint: 'الإيجار والإنترنت والبرامج وكل ما تدفعه بانتظام. يذكّر نوفا المحاسب قبل الموعد بخمسة أيام والدفعة جاهزة. ويوافق الرئيس التنفيذي على كل دفعة.', add: 'إضافة دفعة دورية', edit: 'تعديل الدفعة الدورية', none: 'لا توجد مدفوعات دورية بعد.', every: 'التكرار', everyN: { 1: 'كل شهر', 2: 'كل شهرين', 3: 'كل 3 أشهر', 6: 'كل 6 أشهر', 12: 'كل سنة' }, next: 'موعد الدفعة القادمة', nextOn: 'القادمة: {day}', late: 'متأخرة: {day}',
