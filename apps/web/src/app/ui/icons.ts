@@ -100,10 +100,10 @@ export type IconName = 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | '
         <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3M4 18.5A2.5 2.5 0 0 1 6.5 16H19M9 8h6" /></svg>
       }
       @case ('money-in') {
-        <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></svg>
+        <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15 9l-6 6M9 10.5V15h4.5" /></svg>
       }
       @case ('money-out') {
-        <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></svg>
+        <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9 15l6-6M10.5 9H15v4.5" /></svg>
       }
       @case ('bank') {
         <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6zM5 10v8M10 10v8M14 10v8M19 10v8M3 20h18" /></svg>
