@@ -3,7 +3,7 @@
 The Nova group's internal system. This first release is the **brokerage (sales) module**: leads from
 marketing, routed through Operations, sales managers, team leaders and salesmen, with a response clock
 on every hand-off, alerts up the chain, automatic switching, a full history, deals sent to Finance, and
-dashboards for every level up to the CEO. Finance has started with the accounting books; HR and Back Office come later as their own modules.
+dashboards for every level up to the CEO. Finance has started with the accounting books and payments that the CEO approves before any money goes out; HR and Back Office come later as their own modules.
 
 ## What's in the repo
 

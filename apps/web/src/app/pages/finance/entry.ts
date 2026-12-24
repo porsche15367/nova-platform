@@ -69,6 +69,9 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
           @if (e.postedByName) {
             <span>{{ i.t('fin.postedBy', { name: e.postedByName, at: i.dt(e.postedAt) }) }}</span>
           }
+          @if (e.payment; as p) {
+            <a class="link" [routerLink]="['/accounting/payments', p.id]">{{ i.t('fin.paymentN', { n: p.number }) }}</a>
+          }
           @if (e.reverses; as r) {
             <a class="link" [routerLink]="['/accounting/entries', r.id]">{{ i.t('fin.reversesN', { n: r.number }) }}</a>
           }
@@ -82,9 +85,9 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
         @if (reversing()) {
           <form class="flex flex-col gap-3 border-t border-line px-5 py-4" (submit)="$event.preventDefault(); reverse(e)">
             <h3 class="m-0 text-base font-semibold">{{ i.t('fin.reverseTitle', { n: e.number! }) }}</h3>
-            <p class="m-0 text-ink-muted">{{ i.t('fin.reverseBody') }}</p>
+            <p class="m-0 text-ink-muted">{{ i.t(asksCeo() ? 'fin.reverseAsk' : 'fin.reverseBody') }}</p>
             <div class="flex flex-wrap gap-3">
-              @if (e.source !== 'OPENING') {
+              @if (e.source !== 'OPENING' && !asksCeo()) {
                 <label class="field w-44">{{ i.t('fin.reverseDate') }}<input class="input" type="date" [min]="e.date" [value]="date()" (input)="date.set(val($event))" /></label>
               }
               <label class="field flex-[1_1_260px]">{{ i.t('fin.reverseReason') }}<input class="input" maxlength="300" [value]="reason()" (input)="reason.set(val($event))" /></label>
@@ -93,7 +96,7 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
               <nv-notice tone="error">{{ error() }}</nv-notice>
             }
             <div class="flex gap-2">
-              <button type="submit" class="btn btn-danger" [disabled]="busy() || reason().trim().length < 3 || !date()">{{ i.t('fin.reverse') }}</button>
+              <button type="submit" class="btn btn-danger" [disabled]="busy() || reason().trim().length < 3 || !date()">{{ i.t(asksCeo() ? 'fin.sendToCeo' : 'fin.reverse') }}</button>
               <button type="button" class="btn btn-ghost" (click)="reversing.set(false)">{{ i.t('common.cancel') }}</button>
             </div>
           </form>
@@ -193,6 +196,14 @@ export class EntryPage {
     return { debit: add('debit'), credit: add('credit') };
   });
   protected readonly gap = computed(() => Math.abs(this.sums().debit - this.sums().credit));
+
+  /** Undoing this entry would take money back out, which the CEO approves first. */
+  protected readonly asksCeo = computed(() => {
+    const e = this.posted();
+    if (!e || e.source === 'OPENING') return false;
+    const kind = new Map((this.accounts.data() ?? []).map((a) => [a.id, a.moneyKind]));
+    return e.lines.some((l) => l.amount > 0 && kind.get(l.accountId)) && !e.lines.every((l) => kind.get(l.accountId) === 'CASH');
+  });
 
   private filled = '';
   constructor() {
@@ -331,6 +342,12 @@ export class EntryPage {
   }
   protected reverse(e: EntryDetail) {
     void this.run(async () => {
+      if (this.asksCeo()) {
+        const p = await api.finance.askReversal(e.id, this.reason().trim());
+        this.flash.show(this.i.t('fin.sent', { n: p.number }));
+        await this.router.navigate(['/accounting/payments', p.id]);
+        return;
+      }
       const r = await api.finance.reverseEntry(e.id, { date: this.date(), reason: this.reason().trim() });
       this.reversing.set(false);
       await Promise.all([this.q.reload(), this.b.q.reload()]);

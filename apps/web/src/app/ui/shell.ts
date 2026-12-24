@@ -10,7 +10,7 @@ import { api, query } from '../core/api';
 import { I18n } from '../core/i18n';
 import { AlertSound, Live, notificationText } from '../core/live';
 import { UrgentAlerts } from './urgent';
-import { NotificationsMenu } from './notifications-menu';
+import { notificationLink, NotificationsMenu } from './notifications-menu';
 import { FlashHost } from './flash';
 import { NotificationsStore } from '../core/notifications';
 import { switchLocale, switchTheme } from '../core/prefs';
@@ -64,6 +64,8 @@ const NAV: NavItem[] = [
             <div class="mt-2 flex gap-3 text-[13px] font-semibold">
               @if (n.leadId && s.leadLink(n.leadId); as link) {
                 <a [routerLink]="link" class="text-action">{{ manager() ? i.t('common.seeHistory') : i.t('common.open') }}</a>
+              } @else if (!n.leadId && linkOf(s, n); as link) {
+                <a [routerLink]="link" class="text-action" (click)="live.dismiss(n.id)">{{ i.t('common.open') }}</a>
               }
               <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-semibold text-ink-muted" (click)="live.dismiss(n.id)">{{ i.t('common.close') }}</button>
             </div>
@@ -78,6 +80,7 @@ export class Toasts {
   protected readonly live = inject(Live);
   protected readonly s = inject(Session);
   protected readonly manager = computed(() => this.s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'));
+  protected readonly linkOf = notificationLink;
   protected words = (n: Parameters<typeof notificationText>[1]) => notificationText(this.i, n, this.s.me()?.id);
 }
 

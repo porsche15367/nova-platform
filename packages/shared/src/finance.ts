@@ -14,8 +14,16 @@ export type MoneyKind = (typeof MONEY_KINDS)[number];
 export const ENTRY_STATUSES = ['DRAFT', 'POSTED'] as const;
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
 
-export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL'] as const;
+export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT'] as const;
 export type EntrySource = (typeof ENTRY_SOURCES)[number];
+
+/** PAYMENT pays someone; REVERSAL undoes an entry that brought money in, so money goes back out. */
+export const PAYMENT_KINDS = ['PAYMENT', 'REVERSAL'] as const;
+export type PaymentKind = (typeof PAYMENT_KINDS)[number];
+
+/** PENDING waits for the CEO, APPROVED waits for the accountant to pay, PAID is in the books. */
+export const PAYMENT_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'PAID', 'CANCELLED'] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 export const FINANCE_EVENT_TYPES = [
   'BOOKS_STARTED',
@@ -29,6 +37,9 @@ export const FINANCE_EVENT_TYPES = [
   'ENTRY_REVERSED',
   'MONTH_LOCKED',
   'MONTH_REOPENED',
+  'APPROVER_SET',
+  'APPROVAL_HANDED',
+  'APPROVAL_TAKEN_BACK',
 ] as const;
 export type FinanceEventType = (typeof FINANCE_EVENT_TYPES)[number];
 
@@ -59,6 +70,18 @@ export const FINANCE_ERRORS = [
   'MONTH_ORDER',
   'MONTH_OPEN',
   'MONTH_DRAFTS',
+  'NOT_APPROVER',
+  'APPROVER_PERSON',
+  'HANDOVER_DATES',
+  'HANDOVER_EXISTS',
+  'PAYMENT_CHANGED',
+  'PAYMENT_STATE',
+  'PAYMENT_ACCOUNT',
+  'PAYMENT_LINES',
+  'PAID_BEFORE',
+  'PAID_FUTURE',
+  'ALREADY_ASKED',
+  'NOT_MONEY_OUT',
 ] as const;
 export type FinanceError = (typeof FINANCE_ERRORS)[number];
 
@@ -131,6 +154,8 @@ export interface EntryItem {
   reverses: { id: string; number: number } | null;
   /** That entry undoes this one. */
   reversedBy: { id: string; number: number } | null;
+  /** The approved payment behind this entry. */
+  payment: { id: string; number: number } | null;
 }
 
 export interface EntryDetail extends EntryItem {
@@ -205,6 +230,78 @@ export interface FinanceEventItem {
   actorName: string;
   at: string;
   data: Record<string, string | number | boolean | null>;
+}
+
+export interface PaymentItem {
+  id: string;
+  number: number;
+  kind: PaymentKind;
+  status: PaymentStatus;
+  /** Goes up with every change; an approval counts only for the version the approver saw. */
+  version: number;
+  payee: string;
+  memo: string;
+  /** Piasters leaving the company. */
+  amount: number;
+  /** The money left before it was approved: a bank charge, or a past payment. */
+  alreadyPaid: boolean;
+  dueDate: string | null;
+  moneyAccount: { id: string; code: string; nameEn: string; nameAr: string } | null;
+  preparedByName: string;
+  createdAt: string;
+  paidOn: string | null;
+  reference: string | null;
+  /** The last decision, if any. It may be about an earlier version. */
+  decision: PaymentDecision | null;
+}
+
+export interface PaymentDecision {
+  decision: 'APPROVED' | 'REJECTED';
+  byName: string;
+  /** Set when a stand-in decided: who they stood in for. */
+  forName: string | null;
+  reason: string | null;
+  at: string;
+  version: number;
+}
+
+export interface PaymentDetail extends PaymentItem {
+  lines: Array<{ accountId: string; accountCode: string; accountNameEn: string; accountNameAr: string; amount: number; memo: string | null }>;
+  decisions: PaymentDecision[];
+  entry: { id: string; number: number } | null;
+  /** The entry a REVERSAL undoes. */
+  reverses: { id: string; number: number } | null;
+}
+
+export interface PaymentInput {
+  payee: string;
+  memo: string;
+  moneyAccountId: string;
+  alreadyPaid: boolean;
+  dueDate?: string | null;
+  lines: Array<{ accountId: string; amount: number; memo?: string | null }>;
+}
+
+export interface ApproverPerson {
+  id: string;
+  name: string;
+}
+
+/** Who approves money going out. It is one named person, not a role. */
+export interface ApproverState {
+  approver: ApproverPerson | null;
+  /** Someone standing in for set dates: now, or still to come. */
+  handover: { id: string; to: ApproverPerson; from: string; until: string; active: boolean } | null;
+  /** The reader may approve payments today. */
+  canApprove: boolean;
+  /** The reader is the approver, so may hand it over. */
+  canHandOver: boolean;
+  /** Nobody valid is set, and the reader is a CEO who may choose. */
+  canChoose: boolean;
+  /** Who it can go to. Empty for readers who can't choose or hand over. */
+  candidates: ApproverPerson[];
+  /** Payments waiting for a decision. */
+  pending: number;
 }
 
 /** Largest amount on one line: 100 billion pounds, well inside what a JavaScript number holds exactly. */

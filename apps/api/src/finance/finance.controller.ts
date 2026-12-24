@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { ENTRY_STATUSES, MAX_PIASTERS } from '@nova/shared';
+import { ENTRY_STATUSES, MAX_PIASTERS, PAYMENT_STATUSES } from '@nova/shared';
 import { hasRole } from '../auth/actor';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { pageQuery } from '../common/page';
@@ -8,7 +8,9 @@ import { ZodPipe } from '../common/zod.pipe';
 import { AccountsService } from './accounts.service';
 import { BooksService } from './books.service';
 import { EntriesService } from './entries.service';
+import { ApproverService } from './approver.service';
 import { FinanceGuard } from './finance.guard';
+import { PaymentsService } from './payments.service';
 
 const month = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/);
 const day = z.iso.date().refine((d) => d >= '2000-01-01' && d <= '2099-12-31');
@@ -29,6 +31,25 @@ const range = z.object({ from: month, to: month }).refine((r) => r.from <= r.to,
 const statementSchema = z.object({ from: month, to: month, page: z.coerce.number().int().min(1).max(10_000).optional() }).refine((r) => r.from <= r.to, { message: 'The first month is after the last' });
 const entriesQuery = z.object({ status: z.enum(ENTRY_STATUSES).optional(), q: z.string().max(80).optional(), accountId: z.uuid().optional(), ...pageQuery });
 
+const paymentSchema = z.object({
+  payee: z.string().trim().min(2).max(160),
+  memo: z.string().trim().min(2).max(300),
+  moneyAccountId: z.uuid(),
+  alreadyPaid: z.boolean(),
+  dueDate: day.nullish(),
+  lines: z.array(z.object({ accountId: z.uuid(), amount: z.number().int().min(1).max(MAX_PIASTERS), memo: z.string().trim().max(300).nullish() })).min(1).max(100),
+});
+const paymentsQuery = z.object({ status: z.enum(PAYMENT_STATUSES).optional(), q: z.string().max(80).optional(), ...pageQuery });
+const decideSchema = z
+  .object({
+    items: z.array(z.object({ id: z.uuid(), version: z.number().int().min(1) })).min(1).max(100),
+    decision: z.enum(['APPROVED', 'REJECTED']),
+    reason: reason.nullish(),
+  })
+  .refine((d) => d.decision === 'APPROVED' || !!d.reason, { message: 'Say why it is rejected' });
+const paidSchema = z.object({ date: day, reference: z.string().trim().max(120).nullish() });
+const handoverSchema = z.object({ toUserId: z.uuid(), from: day, until: day });
+
 /** The CEO and the GM read everything here. Only the accountant writes, so the person who approves money isn't the one who books it. */
 function writer(a: CompanyActor): CompanyActor {
   if (!hasRole(a, 'FINANCE')) throw new ForbiddenException('Only the accountant can change the books');
@@ -43,6 +64,8 @@ export class FinanceController {
     private readonly books: BooksService,
     private readonly accounts: AccountsService,
     private readonly entries: EntriesService,
+    private readonly payments: PaymentsService,
+    private readonly approver: ApproverService,
   ) {}
 
   @Get('books')
@@ -137,6 +160,70 @@ export class FinanceController {
   @Post('months/:month/reopen')
   reopenMonth(@CurrentActor() a: CompanyActor, @Param('month', new ZodPipe(month)) m: string, @Body(new ZodPipe(z.object({ reason }))) b: { reason: string }) {
     return this.books.reopenMonth(writer(a), m, b.reason);
+  }
+
+  // ---------- payments ----------
+  // Deciding and handing over are checked by person inside the services, not by role.
+
+  @Get('approver')
+  getApprover(@CurrentActor() a: CompanyActor) {
+    return this.approver.state(a);
+  }
+
+  @Put('approver')
+  setApprover(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(z.object({ userId: z.uuid() }))) b: { userId: string }) {
+    return this.approver.set(a, b.userId);
+  }
+
+  @Post('approver/handover')
+  handOver(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(handoverSchema)) b: z.infer<typeof handoverSchema>) {
+    return this.approver.handOver(a, b);
+  }
+
+  @Delete('approver/handover')
+  takeBack(@CurrentActor() a: CompanyActor) {
+    return this.approver.takeBack(a);
+  }
+
+  @Get('payments')
+  listPayments(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(paymentsQuery)) q: z.infer<typeof paymentsQuery>) {
+    return this.payments.list(a, q);
+  }
+
+  @Get('payments/:id')
+  payment(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.payments.get(a, id);
+  }
+
+  @Post('payments')
+  createPayment(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(paymentSchema)) b: z.infer<typeof paymentSchema>) {
+    return this.payments.create(writer(a), b);
+  }
+
+  @Post('payments/decide')
+  decide(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(decideSchema)) b: z.infer<typeof decideSchema>) {
+    return this.payments.decide(a, b);
+  }
+
+  @Put('payments/:id')
+  updatePayment(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(paymentSchema)) b: z.infer<typeof paymentSchema>) {
+    return this.payments.update(writer(a), id, b);
+  }
+
+  @Post('payments/:id/cancel')
+  cancelPayment(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.payments.cancel(writer(a), id);
+  }
+
+  @Post('payments/:id/paid')
+  markPaid(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(paidSchema)) b: z.infer<typeof paidSchema>) {
+    return this.payments.markPaid(writer(a), id, b);
+  }
+
+  /** Undoing an entry that brought money in takes it back out, so it goes through the approver. */
+  @Post('entries/:id/ask-reversal')
+  askReversal(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ reason }))) b: { reason: string }) {
+    return this.payments.askReversal(writer(a), id, b.reason);
   }
 
   @Get('history')

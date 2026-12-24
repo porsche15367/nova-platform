@@ -8,7 +8,7 @@ import { notificationText } from '../core/live';
 import { NotificationsStore } from '../core/notifications';
 import { Icon } from '../ui/icons';
 import { BidiText } from '../ui/ltr';
-import { notificationLook } from '../ui/notifications-menu';
+import { notificationLink, notificationLook } from '../ui/notifications-menu';
 import { Session } from '../core/session';
 import { LeadMoveAccess, MoveLeadDialog, movable } from '../ui/move-lead-dialog';
 import { Empty, PageHeader } from '../ui/ui';
@@ -81,6 +81,9 @@ const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALL
                     }
                   </div>
                 }
+                @if (!n.leadId && linkOf(s, n); as link) {
+                  <a [routerLink]="link" (click)="markRead(n)" class="text-[13px] font-semibold text-action">{{ i.t('common.open') }}</a>
+                }
                 @if (!n.readAt) {
                   <span aria-hidden="true" class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-action"></span>
                 }
@@ -111,6 +114,7 @@ export class AlertsPage implements OnInit {
   );
   protected readonly items = computed(() => this.q.data() ?? []);
   protected lookOf = notificationLook;
+  protected linkOf = notificationLink;
 
   /** Opening the page counts as seeing, like opening the bell. */
   ngOnInit() {
