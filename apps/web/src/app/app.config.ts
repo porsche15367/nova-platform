@@ -14,6 +14,8 @@ export const appConfig: ApplicationConfig = {
     { provide: OVERLAY_DEFAULT_CONFIG, useValue: { usePopover: false } },
     // Pages cross-fade when the route changes (browsers without view transitions just switch).
     provideRouter(appRoutes, withComponentInputBinding(), withViewTransitions({ skipInitialTransition: true }), withNavigationErrorHandler((e) => void inject(NewVersion).pageFailed(e))),
+    // Listens from the start for parts of a page that can't be loaded.
+    provideAppInitializer(() => void inject(NewVersion)),
     // Know who is signed in before the first route is decided.
     provideAppInitializer(() => inject(Session).load()),
   ],

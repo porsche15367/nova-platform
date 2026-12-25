@@ -57,7 +57,7 @@ export class NewVersion {
     this.say(await this.check());
   }
   private say(state: 'new' | 'same' | 'offline') {
-    this.flash.error(this.i.t(state === 'offline' ? 'common.pageOffline' : 'common.refreshPage'), 15_000);
+    this.flash.error(this.i.t(state === 'new' ? 'common.refreshPage' : 'common.pageOffline'), 15_000);
   }
 
   /** Whether the server has another version than this tab. */
