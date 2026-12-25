@@ -6,7 +6,7 @@ import { resetInfra } from './setup';
 import { createDb } from '../src/database/db';
 import { seedDemo } from '../src/seed';
 import { BackupService } from '../src/backup/backup.service';
-import { StorageService } from '../src/attachments/storage.service';
+import { BackupStorage } from '../src/attachments/storage.service';
 
 const TARGET = 'nova_test_restored';
 const DAY = 86_400_000;
@@ -24,7 +24,7 @@ async function sql(url: string, q: string) {
 }
 
 beforeAll(async () => {
-  await rm('/tmp/nova-test-storage/backups', { recursive: true, force: true });
+  await rm('/tmp/nova-test-storage-backup/backups', { recursive: true, force: true });
   await resetInfra();
   const { db, pool } = createDb(process.env.DATABASE_URL!);
   await seedDemo(db, 'backup-password-123');
@@ -76,7 +76,7 @@ describe('database backups', () => {
   });
 
   it('fails the check when the restored copy differs from what was backed up', async () => {
-    const storage = new StorageService();
+    const storage = new BackupStorage();
     const [key] = await backups.list();
     const info = await backups.info(key);
     const bad = { ...info, rows: { ...info.rows, 'public.users': 9999 } };
@@ -87,7 +87,7 @@ describe('database backups', () => {
   });
 
   it('deletes old backups but always keeps the newest seven, and ignores a dump that never finished', async () => {
-    const storage = new StorageService();
+    const storage = new BackupStorage();
     for (const k of await storage.list('backups')) await storage.remove(k);
     const now = new Date('2027-06-01T00:00:00Z');
     const put = async (daysAgo: number) => {
