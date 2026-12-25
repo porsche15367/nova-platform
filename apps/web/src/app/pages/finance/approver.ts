@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import type { ApproverState } from '@nova/shared';
 import { api } from '../../core/api';
+import { Session } from '../../core/session';
 import { Confirm } from '../../ui/confirm';
 import { Flash } from '../../ui/flash';
 import { Select, type SelectOption } from '../../ui/select';
@@ -18,7 +19,12 @@ import { Books, today } from './books';
       @if (s.canChoose) {
         <section class="panel flex max-w-xl flex-col gap-3 p-5">
           <h2 class="m-0 text-lg font-semibold">{{ i.t('fin.chooseTitle') }}</h2>
-          <p class="m-0 text-ink-muted">{{ i.t('fin.chooseBody') }}</p>
+          <p class="m-0 text-ink-muted">
+            @if (s.pending) {
+              <strong class="font-semibold text-ink">{{ i.t('fin.choosePending', { n: s.pending }) }}</strong>
+            }
+            {{ i.t('fin.chooseBody') }}
+          </p>
           <div class="flex flex-wrap items-end gap-2">
             <nv-select class="w-72 max-w-full" [ariaLabel]="i.t('fin.chooseTitle')" [placeholder]="i.t('admin.choose')" [options]="people()" [value]="to()" (valueChange)="to.set($event)" />
             <button type="button" class="btn btn-primary" [disabled]="!to() || busy()" (click)="choose()">{{ i.t('fin.choose') }}</button>
@@ -81,6 +87,8 @@ export class Approver {
   protected readonly i = this.b.i;
   private readonly confirm = inject(Confirm);
   private readonly flash = inject(Flash);
+  /** Two people can hold the CEO login, so the reader's own name is marked. */
+  private readonly me = inject(Session).me()?.id;
   protected readonly day0 = today();
   protected readonly open = signal(false);
   protected readonly to = signal('');
@@ -91,13 +99,13 @@ export class Approver {
   protected readonly error = signal('');
   protected val = (e: Event) => (e.target as HTMLInputElement).value;
 
-  protected readonly people = computed<SelectOption[]>(() => (this.b.approver.data()?.candidates ?? []).map((c) => ({ value: c.id, label: c.name })));
+  protected readonly people = computed<SelectOption[]>(() => (this.b.approver.data()?.candidates ?? []).map((c) => ({ value: c.id, label: c.id === this.me ? this.i.t('fin.youName', { name: c.name }) : c.name })));
   protected readonly others = computed(() => this.people().filter((p) => p.value !== this.b.approver.data()?.approver?.id));
   protected readonly lengths: SelectOption[] = [
     { value: 'dates', label: this.i.t('fin.handDates') },
     { value: 'forever', label: this.i.t('fin.handForever') },
   ];
-  private readonly name = () => this.people().find((p) => p.value === this.to())?.label ?? '';
+  private readonly name = () => this.b.approver.data()?.candidates.find((c) => c.id === this.to())?.name ?? '';
 
   private async run(work: () => Promise<ApproverState>, done: string) {
     this.busy.set(true);

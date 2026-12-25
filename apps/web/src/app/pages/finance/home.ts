@@ -4,6 +4,7 @@ import { fmtEgp, profitLoss, type PaymentStatus } from '@nova/shared';
 import { api, query } from '../../core/api';
 import { Session } from '../../core/session';
 import { Empty, Notice, Stat } from '../../ui/ui';
+import { Approver } from './approver';
 import { Books } from './books';
 
 /** As many payments as are counted here. More than that shows as "50+". */
@@ -22,7 +23,7 @@ interface Task {
 /** Where Finance opens: what the accountant should do today, or what the CEO should decide and how last month went. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, Notice, Stat],
+  imports: [Approver, RouterLink, Empty, Notice, Stat],
   host: { class: 'contents' },
   template: `
     @if (failed(); as e) {
@@ -57,6 +58,9 @@ interface Task {
         <a class="btn btn-secondary" routerLink="/accounting/payments/new" [queryParams]="{ staff: 1 }">{{ i.t('fin.staff.give') }}</a>
       </section>
     } @else {
+      @if (b.approver.data() && !b.approver.data()!.approver) {
+        <nv-approver />
+      }
       <section class="panel overflow-hidden">
         <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-5 py-3">
           <h2 class="m-0 text-base font-semibold">{{ i.t(approves() ? 'fin.home.approve' : 'fin.home.waiting') }}</h2>

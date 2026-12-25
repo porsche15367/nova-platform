@@ -1,5 +1,6 @@
 import { parseEgp, westernDigits, type BankRow } from '@nova/shared';
 import { key, splitCsv } from './csv';
+import { part } from './new-version';
 
 /** Heading words banks use, in English and Arabic. The first list that fits a heading wins. */
 const HEADS = {
@@ -92,7 +93,7 @@ export function readBankText(text: string): BankFile | null {
 
 export async function readBankFile(file: File): Promise<BankFile | null> {
   if (!/\.xlsx$/i.test(file.name)) return readBankText(await file.text());
-  const { readSheet } = await import('read-excel-file/browser');
+  const { readSheet } = await part(() => import('read-excel-file/browser'));
   const sheet = await readSheet(file);
   return readBankTable(sheet.map((r) => r.map((c) => (c === null || c === undefined ? '' : c instanceof Date ? c.toISOString() : typeof c === 'number' ? String(Math.round(c * 100) / 100) : String(c)))));
 }
