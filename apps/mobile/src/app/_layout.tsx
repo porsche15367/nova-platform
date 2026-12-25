@@ -113,6 +113,11 @@ function Navigation({ signedIn }: { signedIn: boolean }) {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="lead/[id]" options={{ title: t('mobile.lead') }} />
           <Stack.Screen name="deals" options={{ title: t('nav.myDeals') }} />
+          <Stack.Screen name="deal/[id]" options={{ title: t('mobile.deal') }} />
+          <Stack.Screen name="meetings" options={{ title: t('meetings.title') }} />
+          <Stack.Screen name="campaigns/index" options={{ title: t('campaigns.insights.title') }} />
+          <Stack.Screen name="campaigns/[id]" options={{ title: t('campaigns.campaign') }} />
+          <Stack.Screen name="campaigns/leads" options={{ title: t('manage.leads') }} />
           <Stack.Screen name="performance" options={{ title: t('nav.myPerformance') }} />
           <Stack.Screen name="profile" options={{ title: t('mobile.profile') }} />
         </Stack.Protected>

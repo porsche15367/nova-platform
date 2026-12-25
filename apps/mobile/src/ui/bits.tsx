@@ -181,7 +181,7 @@ export function InfoList({ rows }: { rows: Array<[string, ReactNode]> }) {
     <View style={[s.panel, { backgroundColor: c.surface, borderColor: c.line }]}>
       {rows.map(([k, v], idx) => (
         <View
-          key={k}
+          key={`${idx} ${k}`}
           style={[s.infoRow, idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
         >
           <Text variant="small" tone="muted" style={s.infoKey}>

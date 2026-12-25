@@ -66,7 +66,7 @@ const DealRow = memo(function DealRow({ d }: { d: DealItem }) {
           : [c.actionSoft, c.action];
   return (
     <Pressable
-      onPress={() => router.push({ pathname: '/lead/[id]', params: { id: d.leadId } })}
+      onPress={() => router.push({ pathname: '/deal/[id]', params: { id: d.id } })}
       android_ripple={{ color: c.sunken }}
       style={({ pressed }) => [
         s.row,
@@ -79,6 +79,14 @@ const DealRow = memo(function DealRow({ d }: { d: DealItem }) {
         <Text variant="small">{`${i.t(`actions.${d.kind}`)} · ${ltr(d.unit)}${d.project ? ` · ${d.project}` : ''}`}</Text>
         <Text variant="small" tone="muted">
           {i.dt(d.createdAt)}
+        </Text>
+        {d.reservations.map((r) => (
+          <Text key={r.id} variant="small" tone="muted">
+            {i.t('deals.reservedOn', { at: i.dt(r.createdAt), value: i.money(r.value) })}
+          </Text>
+        ))}
+        <Text variant="small" tone={d.planStatus === 'RETURNED' ? 'urgent' : 'muted'}>
+          {`${i.t('plans.pick')}: ${i.t(`plans.status.${d.planStatus}`)}`}
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>

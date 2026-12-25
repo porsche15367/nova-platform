@@ -126,14 +126,17 @@ export function PickList<K extends string>({
   value,
   onChange,
   label,
+  titled,
 }: {
   options: Option<K>[];
   value: K | null;
   onChange: (k: K) => void;
   label: string;
+  /** Writes the label above the list, for a form with more than one question. */
+  titled?: boolean;
 }) {
   const c = useColors();
-  return (
+  const list = (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.pick, { borderColor: c.line }]}>
       {options.map((o, i) => {
         const on = o.key === value;
@@ -162,6 +165,13 @@ export function PickList<K extends string>({
           </Pressable>
         );
       })}
+    </View>
+  );
+  if (!titled) return list;
+  return (
+    <View style={{ gap: space.sm }}>
+      <Text variant="label">{label}</Text>
+      {list}
     </View>
   );
 }

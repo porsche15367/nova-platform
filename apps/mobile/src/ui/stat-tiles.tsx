@@ -55,18 +55,23 @@ export function StatTiles({ tiles }: { tiles: Tile[] }) {
   );
 }
 
-/** Horizontal bars for counts by status or source, longest first. */
-export function Bars({ rows }: { rows: Array<{ label: string; value: number }> }) {
+/** Horizontal bars for counts by status or source, longest first. A hint stands after the number, such as "40% of leads". */
+export function Bars({ rows }: { rows: Array<{ label: string; value: number; hint?: string }> }) {
   const c = useColors();
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <View style={[s.bars, { backgroundColor: c.surface, borderColor: c.line }]}>
       {rows.map((r) => (
-        <View key={r.label} style={s.barRow} accessible accessibilityLabel={`${r.label}: ${r.value}`}>
+        <View
+          key={r.label}
+          style={s.barRow}
+          accessible
+          accessibilityLabel={`${r.label}: ${r.value}${r.hint ? `, ${r.hint}` : ''}`}
+        >
           <View style={s.barHead}>
             <Text variant="small">{r.label}</Text>
             <Text variant="small" tabular tone="muted">
-              {String(r.value)}
+              {r.hint ? `${r.value} · ${r.hint}` : String(r.value)}
             </Text>
           </View>
           <View style={[s.track, { backgroundColor: c.sunken, marginTop: 0 }]}>

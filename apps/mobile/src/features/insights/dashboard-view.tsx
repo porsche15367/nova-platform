@@ -11,6 +11,7 @@ import { SectionTitle, StateView } from '@/ui/bits';
 import { Icon } from '@/ui/icon';
 import { Bars, StatTiles, type Tile } from '@/ui/stat-tiles';
 import { Text } from '@/ui/text';
+import { ListGroup, ListRow } from '@/ui/list-row';
 import { LeadRow } from '@/features/leads/lead-row';
 
 export type Scope = 'TEAM' | 'SALES_UNIT' | 'COMPANY';
@@ -38,7 +39,8 @@ export function DashboardView({ scope, id }: { scope: Scope; id?: string }) {
     label: i.t(`actions.${st}`),
     value: d.funnel[st] ?? 0,
   })).filter((r) => r.value > 0);
-  const sources = [...d.bySource]
+  // For the company, the campaigns screen shows the channels with far more than a count.
+  const sources = (scope === 'COMPANY' ? [] : [...d.bySource])
     .sort((a, b) => b.leads - a.leads)
     .map((r) => ({ label: i.t(`sources.${r.source}`), value: r.leads }));
   const drill = d.rows.some((r) => r.kind === 'TEAM' || r.kind === 'SALES_UNIT');
@@ -49,6 +51,16 @@ export function DashboardView({ scope, id }: { scope: Scope; id?: string }) {
       refreshControl={<RefreshControl {...pull} tintColor={c.action} colors={[c.action]} />}
     >
       <StatTiles tiles={totalsTiles(i, d.totals, d.deals)} />
+      {scope === 'COMPANY' ? (
+        <ListGroup>
+          <ListRow
+            first
+            icon="megaphone"
+            label={i.t('campaigns.insights.title')}
+            onPress={() => router.push('/campaigns')}
+          />
+        </ListGroup>
+      ) : null}
       {d.rows.length ? (
         <>
           <SectionTitle>
