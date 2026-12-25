@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { Worker, type Job } from 'bullmq';
 import { createRedis } from '../redis/redis.module';
+import { reportError } from '../errors/error-tracking';
 import { CLOCK_QUEUE } from '../clock/clock.queue';
 import { EscalationService } from '../leads/escalation.service';
 
@@ -25,7 +26,10 @@ export class ClockWorker implements OnApplicationBootstrap, OnApplicationShutdow
 
   async onApplicationBootstrap() {
     this.worker = new Worker(CLOCK_QUEUE, (job) => this.handle(job), { connection: this.connection, concurrency: 10 });
-    this.worker.on('failed', (job, err) => this.log.error(`${job?.name} ${job?.id} failed: ${err.message}`));
+    this.worker.on('failed', (job, err) => {
+      this.log.error(`${job?.name} ${job?.id} failed: ${err.message}`);
+      reportError(err, { job: job?.name, leadId: job?.data?.leadId });
+    });
     await this.escalation.recover();
     // Safety net for jobs lost between a commit and Redis: every minute, do whatever is overdue.
     this.sweeper = setInterval(() => void this.sweep(), SWEEP_EVERY_MS);
@@ -43,6 +47,7 @@ export class ClockWorker implements OnApplicationBootstrap, OnApplicationShutdow
       await this.escalation.sweep();
     } catch (e) {
       this.log.error(`Sweep failed: ${(e as Error).message}`);
+      reportError(e, { job: 'clock-sweep' });
     } finally {
       // Release only our own lock.
       await this.redis

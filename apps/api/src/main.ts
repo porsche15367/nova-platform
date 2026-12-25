@@ -1,11 +1,13 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
+import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { json, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env';
 import { AppModule } from './app.module';
+import { startErrorTracking } from './errors/error-tracking';
+import { ErrorsFilter } from './errors/errors.filter';
 import { RedisIoAdapter } from './socket.adapter';
 import { ClockWorker } from './worker/clock.worker';
 import { CollectionWorker } from './worker/collection.worker';
@@ -25,6 +27,7 @@ export async function createApp() {
   });
   app.set('trust proxy', 1);
   app.setGlobalPrefix('api');
+  app.useGlobalFilters(new ErrorsFilter(app.get(HttpAdapterHost).httpAdapter));
   app.use(helmet());
   app.use(cookieParser());
   // A sheet of units or leads is bigger than the 100 KB other requests get.
@@ -40,6 +43,7 @@ export async function createApp() {
 }
 
 async function bootstrap() {
+  startErrorTracking('api');
   const app = await createApp();
   if (env().RUN_WORKER) {
     // Local development: run the timer worker in the same process.

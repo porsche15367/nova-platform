@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import { reportError } from '../errors/error-tracking';
 import { CollectionReminders } from '../collections/reminders.service';
 import { ChequeReminders } from '../finance/cheque-reminders.service';
 import { RegularReminders } from '../finance/regulars.service';
@@ -39,6 +40,7 @@ export class CollectionWorker implements OnApplicationBootstrap, OnApplicationSh
         await list.sweep();
       } catch (e) {
         this.log.error(`${name} reminders failed: ${(e as Error).message}`);
+        reportError(e, { job: `reminders: ${name}` });
       }
     }
     this.busy = false;
