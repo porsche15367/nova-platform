@@ -12,11 +12,19 @@ const schema = z.object({
     .transform((v) => v === 'true' || v === '1'),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_DIR: z.string().default('./storage'),
+  /** Where backups go with local storage. */
+  BACKUP_DIR: z.string().default('./storage-backup'),
   S3_ENDPOINT: z.string().optional(),
   S3_REGION: z.string().default('auto'),
   S3_BUCKET: z.string().optional(),
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
+  /** A second bucket for backups, so losing the first doesn't lose both. Without it, contract pages get no second copy. */
+  BACKUP_S3_ENDPOINT: z.string().optional(),
+  BACKUP_S3_REGION: z.string().default('auto'),
+  BACKUP_S3_BUCKET: z.string().optional(),
+  BACKUP_S3_ACCESS_KEY_ID: z.string().optional(),
+  BACKUP_S3_SECRET_ACCESS_KEY: z.string().optional(),
   APP_SECRET: z.string().min(16).default('dev-only-secret-change-me'),
   /** A sign-in lasts this long after it was last used. */
   SESSION_DAYS: z.coerce.number().default(7),
@@ -54,6 +62,9 @@ export function env(): Env {
     }
     if (parsed.data.NODE_ENV === 'production' && parsed.data.APP_SECRET === 'dev-only-secret-change-me') {
       throw new Error('APP_SECRET must be set in production');
+    }
+    if (parsed.data.BACKUP_S3_BUCKET && parsed.data.BACKUP_S3_BUCKET === parsed.data.S3_BUCKET) {
+      throw new Error('BACKUP_S3_BUCKET must be a different bucket from S3_BUCKET');
     }
     cached = parsed.data;
   }

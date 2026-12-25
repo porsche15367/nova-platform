@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Client } from 'pg';
 import { env } from '../config/env';
-import { StorageService } from '../attachments/storage.service';
+import { BackupStorage } from '../attachments/storage.service';
 
 const FOLDER = 'backups';
 /** However old they are, the newest few always stay, so a long outage never ends with no backup at all. */
@@ -32,7 +32,7 @@ export interface BackupInfo {
 @Injectable()
 export class BackupService {
   private readonly log = new Logger('Backup');
-  private readonly storage = new StorageService();
+  private readonly storage = new BackupStorage();
 
   /** Takes a backup, then proves it by restoring it into a scratch database. */
   async run(now = new Date()): Promise<BackupInfo> {
@@ -196,7 +196,7 @@ async function databaseId(c: Client): Promise<string> {
   return rows[0].id as string;
 }
 
-async function withClient<T>(url: string, run: (c: Client) => Promise<T>): Promise<T> {
+export async function withClient<T>(url: string, run: (c: Client) => Promise<T>): Promise<T> {
   const c = new Client({ connectionString: url });
   await c.connect();
   try {
@@ -206,7 +206,7 @@ async function withClient<T>(url: string, run: (c: Client) => Promise<T>): Promi
   }
 }
 
-async function inTempDir<T>(run: (dir: string) => Promise<T>): Promise<T> {
+export async function inTempDir<T>(run: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(path.join(tmpdir(), 'nova-backup-'));
   try {
     return await run(dir);
