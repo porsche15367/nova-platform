@@ -4,6 +4,7 @@
 #
 # Env:
 #   PORT     set by Railway
+#   SENTRY_DSN  error tracking for the web app; off while empty
 #   API_URL  e.g. http://${{api.RAILWAY_PRIVATE_DOMAIN}}:4000 (Railway reference variable)
 
 {
@@ -19,6 +20,13 @@
 
 	handle /api/* {
 		reverse_proxy {$API_URL:http://localhost:4000}
+	}
+
+	# Settings the web app reads when it opens. The DSN is a public address for sending errors, not a secret.
+	handle /config.json {
+		header Content-Type application/json
+		header Cache-Control no-cache
+		respond `{"sentryDsn":"{$SENTRY_DSN:}","environment":"{$RAILWAY_ENVIRONMENT_NAME:}","release":"{$RAILWAY_GIT_COMMIT_SHA:}"}`
 	}
 
 	handle {

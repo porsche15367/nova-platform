@@ -1,12 +1,13 @@
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, eq, gt, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Me } from '@nova/shared';
 import { DB, REDIS } from '../common/tokens';
 import type { Db } from '../database/db';
 import { companies, memberships, orgUnits, sessions, users } from '../database/schema';
 import { env } from '../config/env';
+import { LiveSockets } from '../redis/live-sockets';
 import { hashPassword, verifyPassword } from './password';
 import type { Actor } from './actor';
 
@@ -17,11 +18,18 @@ export function hashToken(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
 
+/** Not expired, and not older than the hard limit however often it is used. */
+function stillValid() {
+  const oldest = new Date(Date.now() - env().SESSION_MAX_DAYS * 86_400_000);
+  return and(gt(sessions.expiresAt, new Date()), gt(sessions.createdAt, oldest));
+}
+
 @Injectable()
 export class AuthService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly live: LiveSockets,
   ) {}
 
   /** Per-IP limit on login attempts, on top of the per-account lock. */
@@ -104,10 +112,23 @@ export class AuthService {
       await tx.update(users).set({ passwordHash: await hashPassword(next) }).where(eq(users.id, u.id));
       await tx.delete(sessions).where(and(eq(sessions.userId, u.id), ne(sessions.id, actor.sessionId)));
     });
+    this.live.dropUser(u.id, actor.sessionId);
   }
 
   async logout(sessionId: string) {
     await this.db.delete(sessions).where(eq(sessions.id, sessionId));
+    this.live.dropSession(sessionId);
+  }
+
+  /** Which of these sign-ins still count, by the same rules as resolve(). */
+  async liveSessionIds(ids: string[]): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const rows = await this.db
+      .select({ id: sessions.id })
+      .from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
+      .where(and(inArray(sessions.id, ids), stillValid(), eq(users.isActive, true)));
+    return new Set(rows.map((r) => r.id));
   }
 
   /** Resolve a session token into an Actor. Returns null if the session is missing or expired. */
@@ -116,7 +137,7 @@ export class AuthService {
       .select({ session: sessions, user: users })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
-      .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date())));
+      .where(and(eq(sessions.tokenHash, hashToken(token)), stillValid()));
     if (!row || !row.user.isActive) return null;
 
     // Sliding expiry, written at most once an hour.

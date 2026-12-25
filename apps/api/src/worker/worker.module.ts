@@ -11,9 +11,11 @@ import { FinanceCoreModule } from '../finance/finance.module';
 import { ClockWorker } from './clock.worker';
 import { CollectionWorker } from './collection.worker';
 import { RetentionWorker } from './retention.worker';
+import { BackupService } from '../backup/backup.service';
+import { BackupWorker } from './backup.worker';
 
 @Module({
   imports: [DatabaseModule, RedisModule, OrgModule, SettingsModule, NotificationsSenderModule, ClockModule, BrokerageCoreModule, CollectionsCoreModule, FinanceCoreModule],
-  providers: [ClockWorker, CollectionWorker, RetentionWorker],
+  providers: [ClockWorker, CollectionWorker, RetentionWorker, BackupService, BackupWorker],
 })
 export class WorkerModule {}
