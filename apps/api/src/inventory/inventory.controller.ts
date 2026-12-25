@@ -1,10 +1,11 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { FINISHINGS, PROPERTY_STATUSES, PROPERTY_TYPES } from '@nova/shared';
 import { ZodPipe } from '../common/zod.pipe';
 import { pageQuery } from '../common/page';
 import { CurrentActor, type CompanyActor } from '../auth/decorators';
 import { InventoryService } from './inventory.service';
+import { UnitImportService, unitImportSchema } from './unit-import.service';
 
 const text = (max: number) => z.string().trim().max(max).nullish();
 /** A name or code: trimmed, inner runs of spaces collapsed, so "QA  Developer" and "QA Developer" are the same. */
@@ -50,11 +51,21 @@ type PropertyQuery = z.infer<typeof propertyFilterSchema>;
 
 @Controller('inventory')
 export class InventoryController {
-  constructor(private readonly inv: InventoryService) {}
+  constructor(
+    private readonly inv: InventoryService,
+    private readonly units: UnitImportService,
+  ) {}
 
   @Get('summary')
   summary(@CurrentActor() a: CompanyActor) {
     return this.inv.summary(a);
+  }
+
+  /** A price list from Excel. apply: false only says what it would do. */
+  @Post('import')
+  @HttpCode(200)
+  import(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(unitImportSchema)) b: z.infer<typeof unitImportSchema>) {
+    return this.units.run(a, b.rows, b.apply);
   }
 
   @Get('developers')

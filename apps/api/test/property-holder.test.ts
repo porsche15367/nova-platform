@@ -232,10 +232,14 @@ describe('inventory: who holds a unit', () => {
       .post(`/api/leads/${l}/actions`)
       .send({ action: 'DONE_DEAL', deal: { propertyId: u, value: 2_000_000 }, contractAttachmentIds: await uploadPages('youssef') });
     expect(done.status, JSON.stringify(done.body)).toBe(201);
-    // Finance cancels both of the first client's deals: now the other client can reserve it.
+    // Finance cancels the sale, and then the reservation that comes back: now the other client can reserve it.
     const fin = await as('finance');
-    for (const d of (await fin.get('/api/deals').expect(200)).body.items.filter((x: { unit: string; financeStatus: string }) => x.unit === 'H-3')) {
-      await fin.put(`/api/deals/${d.id}/status`).send({ status: 'CANCELLED' }).expect(200);
+    for (const kind of ['DONE_DEAL', 'RESERVATION']) {
+      const live = (await fin.get('/api/deals').expect(200)).body.items.filter(
+        (x: { unit: string; financeStatus: string }) => x.unit === 'H-3' && x.financeStatus !== 'CANCELLED',
+      );
+      expect(live.map((x: { kind: string }) => x.kind)).toEqual([kind]);
+      await fin.put(`/api/deals/${live[0].id}/status`).send({ status: 'CANCELLED' }).expect(200);
     }
     expect((await y.get(`/api/inventory/properties?forLead=${l2}&projectId=${proj}&q=H-3`).expect(200)).body.items).toHaveLength(1);
     await y

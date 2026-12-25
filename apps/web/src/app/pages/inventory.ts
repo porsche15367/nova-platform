@@ -21,12 +21,14 @@ import { Confirm } from '../ui/confirm';
 import { ProjectPlans } from '../ui/project-plans';
 import { PropertyDetails, STATUS_TONE } from '../ui/property-details';
 import { Select, type SelectOption } from '../ui/select';
+import { UnitImport } from '../ui/unit-import';
 import { Empty, Notice, PageHeader, PanelTitle, Stat, type Msg } from '../ui/ui';
 
 type Panel =
   | { kind: 'developer'; item: DeveloperItem | null }
   | { kind: 'project'; item: ProjectItem | null }
   | { kind: 'property'; item: PropertyItem | null }
+  | { kind: 'import'; item: null }
   | null;
 
 
@@ -36,12 +38,13 @@ type Panel =
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgTemplateOutlet, Empty, LoadMore, Notice, PageHeader, PanelTitle, ProjectPlans, Select, Stat],
+  imports: [FormsModule, NgTemplateOutlet, Empty, LoadMore, Notice, PageHeader, PanelTitle, ProjectPlans, Select, Stat, UnitImport],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('inv.title')" [subtitle]="i.t('inv.subtitle')">
       @if (canEdit()) {
         <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-secondary" (click)="open({ kind: 'import', item: null })">{{ i.t('unitImport.button') }}</button>
           <button type="button" class="btn btn-secondary" (click)="open({ kind: 'developer', item: null })">{{ i.t('inv.addDeveloper') }}</button>
           <button type="button" class="btn btn-secondary" [disabled]="!summary.data()?.developers" (click)="open({ kind: 'project', item: null })">{{ i.t('inv.addProject') }}</button>
           <button type="button" class="btn btn-primary" [disabled]="!summary.data()?.projects" (click)="open({ kind: 'property', item: null })">{{ i.t('inv.addProperty') }}</button>
@@ -197,6 +200,9 @@ type Panel =
             <button aside type="button" class="btn btn-ghost btn-sm" (click)="close()">{{ i.t('common.close') }}</button>
           </nv-panel-title>
           @switch (p.kind) {
+            @case ('import') {
+              <nv-unit-import [here]="importInto()" (imported)="reloadAll()" />
+            }
             @case ('developer') {
               <form #f="ngForm" class="flex flex-col gap-3 px-5 py-4" (ngSubmit)="saveDeveloper(f)">
                 <label class="field">{{ i.t('inv.developerName') }}<input class="input" name="name" required minlength="2" maxlength="120" [ngModel]="p.item?.name ?? ''" /></label>
@@ -308,6 +314,10 @@ export class InventoryPage {
   });
 
   protected readonly project = computed(() => (this.devProjects.data() ?? []).find((p) => p.id === this.projId()) ?? null);
+  protected readonly importInto = computed(() => {
+    const p = this.project();
+    return p && { project: p.name, developer: p.developerName };
+  });
   protected readonly heading = computed(() => {
     if (this.project()) return `${this.project()!.name} · ${this.project()!.developerName}`;
     const d = (this.devs.data() ?? []).find((x) => x.id === this.devId());
@@ -320,6 +330,7 @@ export class InventoryPage {
   protected readonly panelTitle = computed(() => {
     const p = this.panel();
     if (!p) return '';
+    if (p.kind === 'import') return this.i.t('unitImport.title');
     const key = { developer: 'Developer', project: 'Project', property: 'Property' }[p.kind];
     return this.i.t(p.item ? `inv.edit${key}` : `inv.add${key}`);
   });
@@ -363,7 +374,7 @@ export class InventoryPage {
     this.msg.set(null);
   }
 
-  private async reloadAll() {
+  protected async reloadAll() {
     await Promise.all([this.summary.reload(), this.devs.reload(), this.devProjects.reload(), this.formProjects.reload(), this.list.reload()]);
   }
 

@@ -74,6 +74,21 @@ import { Empty, Notice, OutcomeBadge } from './ui';
                       </button>
                     }
                   </div>
+                  @for (r of d.reservations; track r.id) {
+                    <div class="mt-2 text-xs text-ink-muted">{{ i.t('deals.reservedOn', { at: i.dt(r.createdAt), value: num(r.value) }) }}</div>
+                    <div class="mt-1 flex gap-1">
+                      @for (p of r.contractPages; track p.id) {
+                        <button
+                          type="button"
+                          (click)="openPage(p.id)"
+                          class="h-7 w-7 cursor-pointer rounded border border-line bg-surface text-xs text-ink-muted hover:bg-sunken"
+                          [attr.aria-label]="i.t('deals.reservationPage', { n: p.pageNo })"
+                        >
+                          {{ p.pageNo }}
+                        </button>
+                      }
+                    </div>
+                  }
                   <a class="chip mt-1.5 whitespace-nowrap no-underline hover:underline" [class]="planTone[d.planStatus]" [routerLink]="['/payment-plans', d.id]">{{ i.t('plans.pick') }}: {{ i.t('plans.status.' + d.planStatus) }}</a>
                 </td>
                 <td>
@@ -123,7 +138,7 @@ export class DealsTable {
     if (status === 'CANCELLED') {
       const ok = await this.confirm.ask({
         title: this.i.t('confirm.cancelDealTitle'),
-        body: this.i.t('confirm.cancelDealBody'),
+        body: this.i.t(d.reservations.length ? 'confirm.cancelDealReserved' : 'confirm.cancelDealBody'),
         confirm: this.i.t('confirm.cancelDeal'),
         cancel: this.i.t('confirm.keepDeal'),
         danger: true,

@@ -76,7 +76,7 @@ export function key(s: string): string {
     .replace(/[\s_\-.,/()]+/g, '');
 }
 
-function lookup<T extends string>(codes: readonly T[], labels: (c: T) => string[], extra: Record<string, T> = {}) {
+export function lookup<T extends string>(codes: readonly T[], labels: (c: T) => string[], extra: Record<string, T> = {}) {
   const map = new Map<string, T>();
   for (const c of codes) for (const l of [c, ...labels(c)]) map.set(key(l), c);
   for (const [l, c] of Object.entries(extra)) map.set(key(l), c);

@@ -32,8 +32,10 @@ Every business table carries `company_id`; a company bought by an outside client
    salesman in their unit. Only the GM, director and CEO move a lead to anyone. A turned-off login can't
    be handed a lead. Each hand-off restarts the **response clock** (15 minutes by default) for the new holder.
 3. The salesman records one of 7 outcomes: Call back (needs a date and time), Interested, Meeting
-   (needs a date, time and place), Not interested (needs a reason), Not reachable, Reservation/EOI, Done deal. Reservation and Done deal need the
-   **first 5 pages of the developer contract** and go to **Finance**. Targets count clients, not clicks:
+   (needs a date, time and place), Not interested (needs a reason), Not reachable, Reservation/EOI, Done deal.
+   Reservation and Done deal need the **first 5 pages of the developer contract** and go to **Finance**. A
+   reservation that becomes a done deal is one sale: lists and dashboards show the done deal, with its reservation
+   on it. If Finance cancels the done deal, the reservation stands again. Targets count clients, not clicks:
    one lead counts once per outcome per day (a meeting once per week). A callback with no new action
    within the clock minutes after its time counts as missed: the salesman, team leader, sales manager
    and GM are told.
@@ -76,6 +78,13 @@ Access follows the org chart and is applied on the server in every query (`Acces
 CEO, GM, director, operations and admin see the whole company; a sales manager sees their unit; a team
 leader their team; a salesman only the leads they hold right now. Finance sees deals. The CEO can give
 one person memberships in two companies; nobody else can.
+
+### Importing units
+
+Operations and management import a developer's price list (Excel or CSV) from **Inventory**, up to 5,000 units at a
+time. The page first shows what would change. Units are matched by developer, project and code: new ones are added,
+known ones are updated, empty cells change nothing, and a unit held by a live deal keeps its status. Rows that can't
+be read are listed by their Excel row number, and the rest still go in.
 
 ### Performance
 
