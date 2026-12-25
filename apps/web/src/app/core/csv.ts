@@ -1,5 +1,6 @@
 import { LEAD_KINDS, LEAD_SOURCES, PROPERTY_TYPES, type CreateLeadInput, type LeadKind, type LeadSource, type PropertyType } from '@nova/shared';
 import { ar, en } from './dict';
+import { part } from './new-version';
 
 /** Split CSV text into rows, honouring quoted fields. Blank lines stay as empty rows, so row numbers match the sheet. */
 export function splitCsv(text: string, comma = ','): string[][] {
@@ -186,7 +187,7 @@ export function parseCsv(text: string): ImportRow[] {
 /** A CSV or Excel (.xlsx) file of leads. The Excel reader loads only when an Excel file is picked. */
 export async function readLeadFile(file: File): Promise<ImportRow[]> {
   if (/\.xlsx$/i.test(file.name)) {
-    const { readSheet } = await import('read-excel-file/browser');
+    const { readSheet } = await part(() => import('read-excel-file/browser'));
     const sheet = await readSheet(file);
     return parseRows(sheet.map((row) => row.map((c) => (c === null || c === undefined ? '' : c instanceof Date ? c.toISOString() : String(c)))));
   }
