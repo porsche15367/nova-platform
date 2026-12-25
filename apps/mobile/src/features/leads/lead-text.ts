@@ -1,4 +1,4 @@
-import { normalizePhone, type LeadSummary } from '@nova/shared';
+import { fmtDay, normalizePhone, type LeadDetail, type LeadSummary, type MeetingPlace } from '@nova/shared';
 import type { I18n } from '@/lib/i18n';
 
 /** "Apartment, 3 rooms, Mountain View": the same wording as the web. */
@@ -63,4 +63,43 @@ export function nextLine(
     return i.t('lost.attempts', { n: l.notReachableCount });
   if (l.status === 'NOT_INTERESTED' && l.lostReason) return i.t(`lost.reasons.${l.lostReason}`);
   return null;
+}
+
+/** One line of a lead's history, for managers. */
+export function historyLine(i: I18n, e: NonNullable<LeadDetail['history']>[number]) {
+  const d = e.data as Record<string, string | number | undefined>;
+  // Extending says the new last day, ending says the one that passed.
+  const day = e.type.startsWith('RESERVATION_') ? (d.to ?? d.day) : undefined;
+  const cleared = e.type === 'REFERRAL_CHANGED' && !d.to;
+  const text = i.t(cleared ? 'events.REFERRAL_CLEARED' : `events.${e.type}`, {
+    name: String(d.to ?? ''),
+    unit: String(d.unit ?? ''),
+    day: day ? fmtDay(String(day), i.locale) : '',
+    to: String(d.toName ?? ''),
+    action: d.action ? i.t(`actions.${d.action}`) : '',
+    n: Number(d.minutes ?? 15),
+    code: String(d.code ?? ''),
+    status: String(d.status ?? ''),
+    campaign: String(d.to ?? i.t('campaigns.none')),
+  });
+  return [
+    text,
+    e.type === 'REFERRAL_CHANGED' && d.from ? i.t('history.was', { name: String(d.from) }) : null,
+    e.type === 'DEAL_CREATED' && d.percent
+      ? i.t(Number(d.percent) < 0 ? 'gap.below' : 'gap.above', { n: Math.abs(Number(d.percent)) })
+      : null,
+    e.type === 'RESERVATION_EXTENDED' && d.reason ? String(d.reason) : null,
+    d.meetingResult ? i.t(`meetings.result.${d.meetingResult}`) : null,
+    e.type === 'ACTION' && d.meetingAt
+      ? meetingLine(i, {
+          meetingAt: String(d.meetingAt),
+          meetingPlace: (d.meetingPlace ?? null) as MeetingPlace | null,
+        })
+      : null,
+    d.lostReason ? i.t(`lost.reasons.${d.lostReason}`) : null,
+    d.attempt ? i.t('history.attempt', { n: d.attempt }) : null,
+    e.actor?.name,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

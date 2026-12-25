@@ -1,5 +1,7 @@
 import {
+  dayAfter,
   DEAL_ACTIONS,
+  fmtDay,
   LEAD_ACTIONS,
   LOST_REASONS,
   MEETING_PLACES,
@@ -7,6 +9,8 @@ import {
   meetingResultNeeded,
   NOT_REACHABLE_LIMIT,
   planSummary,
+  VALUE_FAR,
+  valueGap,
   type LeadAction,
   type LeadSummary,
   type LostReason,
@@ -18,7 +22,9 @@ import { useQuery } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { forwardRef, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { api, errorText } from '@/lib/api';
+import { ApiError } from '@nova/api-client';
+import { localDay } from '@/features/deals/reservation';
+import { api, errorText, refusal } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
 import { useI18n } from '@/lib/i18n';
 import { refreshLeads } from '@/lib/query';
@@ -70,6 +76,21 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isDeal = !!action && DEAL_ACTIONS.includes(action);
+
+  // How far the value is from the unit's list price, when that is far enough to ask about.
+  const gap = isDeal && unit ? valueGap(digits(value), unit.price) : null;
+  const gapText =
+    gap !== null && unit
+      ? i.t(gap < 0 ? 'gap.warnBelow' : 'gap.warnAbove', { n: Math.abs(gap), price: grouped(unit.price) })
+      : null;
+  const rules = useQuery({
+    queryKey: ['rules'],
+    queryFn: () => api.settings.rules(),
+    staleTime: 10 * 60_000,
+    enabled: action === 'RESERVATION',
+  });
+  const days = action === 'RESERVATION' ? rules.data?.reservationDays : null;
+  const until = days ? fmtDay(dayAfter(localDay(), days), i.locale) : null;
 
   const choices = useQuery({
     queryKey: ['plan-choices', lead.id, unit?.id],
@@ -133,15 +154,30 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
     if (!action || missing) return;
     const client = lead.client.name;
     if (isDeal) {
-      const ok = await confirm({
-        title: i.t('confirm.dealTitle', { kind: i.t(`actions.${action}`), client }),
-        body: i.t('confirm.dealBody', {
-          unit: unit?.code ?? '',
-          status: i.t(`propStatus.${action === 'DONE_DEAL' ? 'SOLD' : 'RESERVED'}`),
-        }),
-        confirm: i.t('leads.saveAction'),
-        cancel: i.t('common.cancel'),
+      const body = i.t('confirm.dealBody', {
+        unit: unit?.code ?? '',
+        status: i.t(`propStatus.${action === 'DONE_DEAL' ? 'SOLD' : 'RESERVED'}`),
       });
+      const ok = await confirm(
+        gap !== null && unit
+          ? {
+              title: i.t('gap.confirmTitle', { value }),
+              body: `${i.t(gap < 0 ? 'gap.confirmBelow' : 'gap.confirmAbove', {
+                n: Math.abs(gap),
+                price: grouped(unit.price),
+                unit: unit.code,
+              })} ${body}`,
+              confirm: i.t('gap.yes'),
+              cancel: i.t('gap.fix'),
+              destructive: true,
+            }
+          : {
+              title: i.t('confirm.dealTitle', { kind: i.t(`actions.${action}`), client }),
+              body,
+              confirm: i.t('leads.saveAction'),
+              cancel: i.t('common.cancel'),
+            },
+      );
       if (!ok) return;
     } else if (action === 'NOT_INTERESTED') {
       const ok = await confirm({
@@ -165,7 +201,12 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
         lostReason: action === 'NOT_INTERESTED' ? reason : null,
         deal:
           isDeal && unit
-            ? { propertyId: unit.id, value: digits(value), plan: planChoice(plan, contractDate) }
+            ? {
+                propertyId: unit.id,
+                value: digits(value),
+                confirmValue: gap !== null,
+                plan: planChoice(plan, contractDate),
+              }
             : null,
         contractAttachmentIds: isDeal
           ? pages.filter((p): p is NonNullable<Page> => !!p).map((p) => p.id)
@@ -181,7 +222,16 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
       onSaved(msg);
     } catch (e) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setError(errorText(e, i.t('common.error')));
+      const now =
+        refusal(e) === VALUE_FAR && e instanceof ApiError
+          ? (e.body as { listPrice?: number }).listPrice
+          : undefined;
+      const far = now ? valueGap(digits(value), now) : null;
+      if (now && far !== null && unit) {
+        // The price changed after the unit was picked: take the new one, and Save asks again.
+        setUnit({ ...unit, price: now });
+        setError(i.t(far < 0 ? 'gap.warnBelow' : 'gap.warnAbove', { n: Math.abs(far), price: grouped(now) }));
+      } else setError(errorText(e, i.t('common.error')));
     } finally {
       setBusy(false);
     }
@@ -280,6 +330,7 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
             onChangeText={(v) => setValue(grouped(digits(v)))}
             keyboardType="number-pad"
             hint={unit ? i.t('leads.listed', { p: grouped(unit.price) }) : undefined}
+            error={gapText}
           />
           {unit && offered ? (
             hasPlans ? (
@@ -324,7 +375,12 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
             )
           ) : null}
           <ContractPages pages={pages} onChange={setPages} onError={setError} />
-          <Notice tone="info" text={i.t('leads.toFinance')} />
+          <Notice
+            tone="info"
+            text={[i.t('leads.toFinance'), until ? i.t('reserve.newUntil', { day: until }) : null]
+              .filter(Boolean)
+              .join(' ')}
+          />
         </>
       ) : null}
       <Field

@@ -1,5 +1,6 @@
-import type { LeadDetail, MeetingPlace } from '@nova/shared';
+import { REFERRAL_EDITORS, type LeadDetail, type LeadReservation } from '@nova/shared';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,13 +14,16 @@ import { useColors } from '@/lib/use-theme';
 import {
   budget,
   fmtPhone,
+  historyLine,
   isolate,
-  meetingLine,
   nextLine,
   telLink,
   waLink,
   want,
 } from '@/features/leads/lead-text';
+import { ExtendReservation, ReservationCard } from '@/features/deals/reservation';
+import { MatchingUnits } from '@/features/leads/matching-units';
+import { EditReferrer } from '@/features/leads/referrer';
 import { RecordOutcome } from '@/features/leads/record-outcome';
 import { InfoList, ltr, Panel, ResponseClock, SectionTitle, StateView, StatusBadge } from '@/ui/bits';
 import { Button } from '@/ui/button';
@@ -46,6 +50,9 @@ export default function LeadScreen() {
   });
   const mover = useSheet();
   const sheet = useSheet();
+  const extender = useSheet();
+  const referring = useSheet();
+  const [extending, setExtending] = useState<LeadReservation | null>(null);
   const lead = useQuery({ queryKey: ['lead', id], queryFn: () => api.leads.get(id) });
   const pull = usePullRefresh(() => lead.refetch());
   const l = lead.data;
@@ -86,6 +93,15 @@ export default function LeadScreen() {
   if (l.lostReason) rows.push([i.t('lost.reason'), i.t(`lost.reasons.${l.lostReason}`)]);
   if (l.note) rows.push([i.t('leads.note'), l.note]);
 
+  // The server leaves the referrer out for people who may not see it.
+  const showReferrer = l.referrer !== undefined && (!!l.referrer || l.source === 'REFERRAL');
+  const canSetReferrer =
+    showReferrer && roles.some((r) => (REFERRAL_EDITORS as readonly string[]).includes(r));
+  const saved = (close: () => void) => (msg: string) => {
+    close();
+    useToast.getState().show(msg);
+  };
+
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ title: i.t('mobile.lead') }} />
@@ -123,6 +139,29 @@ export default function LeadScreen() {
           </View>
         ) : null}
 
+        {l.reservations?.length ? (
+          <>
+            <SectionTitle>{i.t('reserve.title')}</SectionTitle>
+            <View style={[s.pad, { gap: space.sm }]}>
+              {l.reservations.map((r) => (
+                <ReservationCard
+                  key={r.dealId}
+                  r={r}
+                  onExtend={() => {
+                    setExtending(r);
+                    extender.open();
+                  }}
+                />
+              ))}
+              {mine ? (
+                <Text variant="small" tone="muted">
+                  {i.t('reserve.askMore')}
+                </Text>
+              ) : null}
+            </View>
+          </>
+        ) : null}
+
         <SectionTitle>{i.t('leads.lastAction')}</SectionTitle>
         <View style={s.pad}>
           <LastAction lead={l} />
@@ -132,6 +171,41 @@ export default function LeadScreen() {
         <View style={s.pad}>
           <InfoList rows={rows} />
         </View>
+
+        {showReferrer ? (
+          <>
+            <SectionTitle>{i.t('refer.title')}</SectionTitle>
+            <View style={s.pad}>
+              <Panel style={s.referrer}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text variant={l.referrer ? 'bodyStrong' : 'body'} tone={l.referrer ? 'ink' : 'muted'}>
+                    {l.referrer?.name ?? i.t('refer.none')}
+                  </Text>
+                  {l.referrer ? (
+                    <Text variant="small" tone="muted">
+                      {[
+                        i.t(`refer.kinds.${l.referrer.kind}`),
+                        l.referrer.phone ? ltr(fmtPhone(l.referrer.phone)) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  ) : null}
+                </View>
+                {canSetReferrer ? (
+                  <Button
+                    kind="secondary"
+                    label={i.t(l.referrer ? 'refer.change' : 'refer.add')}
+                    onPress={referring.open}
+                    accessibilityHint={i.t('refer.changeTitle')}
+                  />
+                ) : null}
+              </Panel>
+            </View>
+          </>
+        ) : null}
+
+        <MatchingUnits lead={l} share={holds} />
 
         {l.otherRequests.length ? (
           <>
@@ -204,6 +278,23 @@ export default function LeadScreen() {
           />
         </View>
       ) : null}
+      {l.reservations?.some((r) => r.canExtend) ? (
+        <ExtendReservation
+          ref={extender.ref}
+          reservation={extending}
+          onCancel={extender.close}
+          onSaved={saved(extender.close)}
+        />
+      ) : null}
+      {canSetReferrer ? (
+        <EditReferrer
+          ref={referring.ref}
+          leadId={l.id}
+          referrer={l.referrer}
+          onCancel={referring.close}
+          onSaved={saved(referring.close)}
+        />
+      ) : null}
       {canMove ? (
         <MoveLead
           ref={mover.ref}
@@ -255,36 +346,10 @@ function LastAction({ lead }: { lead: LeadDetail }) {
   );
 }
 
-function historyLine(i: ReturnType<typeof useI18n>, e: NonNullable<LeadDetail['history']>[number]) {
-  const d = e.data as Record<string, string | number | undefined>;
-  const text = i.t(`events.${e.type}`, {
-    to: String(d.toName ?? ''),
-    action: d.action ? i.t(`actions.${d.action}`) : '',
-    n: Number(d.minutes ?? 15),
-    code: String(d.code ?? ''),
-    status: String(d.status ?? ''),
-    campaign: String(d.to ?? i.t('campaigns.none')),
-  });
-  return [
-    text,
-    d.meetingResult ? i.t(`meetings.result.${d.meetingResult}`) : null,
-    e.type === 'ACTION' && d.meetingAt
-      ? meetingLine(i, {
-          meetingAt: String(d.meetingAt),
-          meetingPlace: (d.meetingPlace ?? null) as MeetingPlace | null,
-        })
-      : null,
-    d.lostReason ? i.t(`lost.reasons.${d.lostReason}`) : null,
-    d.attempt ? i.t('history.attempt', { n: d.attempt }) : null,
-    e.actor?.name,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
-
 const s = StyleSheet.create({
   top: { flexDirection: 'row', gap: space.md, padding: space.lg, alignItems: 'flex-start' },
   pad: { paddingHorizontal: space.lg },
+  referrer: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md },
   bar: {
     position: 'absolute',
     start: 0,

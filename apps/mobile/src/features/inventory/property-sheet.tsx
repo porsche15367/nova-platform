@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { forwardRef } from 'react';
 import { Linking, View } from 'react-native';
+import { ReservationEnd } from '@/features/deals/reservation';
 import { api } from '@/lib/api';
 import { useI18n, type I18n } from '@/lib/i18n';
 import { space } from '@/lib/theme';
@@ -13,7 +14,11 @@ import { Sheet, type SheetRef } from '@/ui/sheet';
 import { Text } from '@/ui/text';
 
 /** A short message a salesman can send a client: only what a client may know. Same lines as the web. */
-function shareText(i: I18n, u: PropertyItem, p?: { location: string | null; deliveryYear: number | null }) {
+export function shareText(
+  i: I18n,
+  u: PropertyItem,
+  p?: { location: string | null; deliveryYear: number | null },
+) {
   const lines = [
     i.t('inv.waIntro'),
     `${u.projectName} · ${u.developerName}`,
@@ -112,6 +117,7 @@ export const PropertySheet = forwardRef<SheetRef, { unit: PropertyItem | null; o
                   variant="small"
                   tone="muted"
                 >{`${h.salesmanName} · ${i.t(`actions.${h.kind}`)} · ${i.num(h.value)} ${i.t('common.egp')} · ${i.t(`finance.${h.financeStatus}`)}`}</Text>
+                {h.expiresOn ? <ReservationEnd expiresOn={h.expiresOn} /> : null}
                 {h.canOpenLead ? (
                   <Button
                     kind="secondary"

@@ -22,7 +22,15 @@ export function wireQueryToApp() {
 }
 
 /** Every key that changes when a lead changes, refreshed together after an action or a live alert. */
-export const LEAD_KEYS = [['leads'], ['counts'], ['lead'], ['perf'], ['deals'], ['notifications']] as const;
+export const LEAD_KEYS = [
+  ['leads'],
+  ['counts'],
+  ['lead'],
+  ['perf'],
+  ['deals'],
+  ['matches'],
+  ['notifications'],
+] as const;
 export function refreshLeads() {
   for (const k of LEAD_KEYS) void queryClient.invalidateQueries({ queryKey: [...k] });
 }

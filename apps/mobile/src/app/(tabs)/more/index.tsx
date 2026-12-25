@@ -50,8 +50,9 @@ export default function More() {
 
       <SectionTitle>{i.t('mobile.work')}</SectionTitle>
       <ListGroup>
+        <ListRow first icon="calendar" label={i.t('nav.agenda')} onPress={() => router.push('/agenda')} />
         {salesman ? (
-          <ListRow first icon="building" label={i.t('nav.myDeals')} onPress={() => router.push('/deals')} />
+          <ListRow icon="building" label={i.t('nav.myDeals')} onPress={() => router.push('/deals')} />
         ) : null}
         {salesman ? (
           <ListRow
@@ -60,12 +61,7 @@ export default function More() {
             onPress={() => router.push('/performance')}
           />
         ) : null}
-        <ListRow
-          first={!salesman}
-          icon="user"
-          label={i.t('mobile.profile')}
-          onPress={() => router.push('/profile')}
-        />
+        <ListRow icon="user" label={i.t('mobile.profile')} onPress={() => router.push('/profile')} />
       </ListGroup>
 
       <SectionTitle>{i.t('mobile.appearance')}</SectionTitle>

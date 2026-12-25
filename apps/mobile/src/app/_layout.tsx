@@ -112,6 +112,7 @@ function Navigation({ signedIn }: { signedIn: boolean }) {
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="lead/[id]" options={{ title: t('mobile.lead') }} />
+          <Stack.Screen name="agenda" options={{ title: t('agenda.title') }} />
           <Stack.Screen name="deals" options={{ title: t('nav.myDeals') }} />
           <Stack.Screen name="performance" options={{ title: t('nav.myPerformance') }} />
           <Stack.Screen name="profile" options={{ title: t('mobile.profile') }} />
