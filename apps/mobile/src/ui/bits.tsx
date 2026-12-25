@@ -1,6 +1,6 @@
 import type { LeadStatus } from '@nova/shared';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useI18n } from '@/lib/i18n';
 import { radius, space, type Colors } from '@/lib/theme';
 import { useColors } from '@/lib/use-theme';
@@ -200,7 +200,7 @@ export function InfoList({ rows }: { rows: Array<[string, ReactNode]> }) {
   );
 }
 
-export function Panel({ children, style }: { children: ReactNode; style?: object }) {
+export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
   return (
     <View style={[s.panel, { backgroundColor: c.surface, borderColor: c.line }, style]}>{children}</View>

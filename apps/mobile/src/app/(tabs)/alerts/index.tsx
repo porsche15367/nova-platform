@@ -15,10 +15,11 @@ import { StateView } from '@/ui/bits';
 import { Segmented } from '@/ui/choice';
 import { Icon } from '@/ui/icon';
 import { Text } from '@/ui/text';
+import { notificationHref } from '@/features/alerts/link';
 import { alertLook, alertText } from '@/features/alerts/text';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
 
-/** Every alert, newest first, with Unread only and Mark all as read. Opening one marks it read and opens its lead. */
+/** Every alert, newest first, with Unread only and Mark all as read. Opening one marks it read and opens its lead or deal. */
 export default function Alerts() {
   const c = useColors();
   const i = useI18n();
@@ -60,7 +61,8 @@ export default function Alerts() {
           void queryClient.invalidateQueries({ queryKey: ['notifications', 'list'] });
         })
         .catch(() => undefined);
-    if (n.leadId) router.push({ pathname: '/lead/[id]', params: { id: n.leadId } });
+    const href = notificationHref(n);
+    if (href) router.push(href);
   }, []);
   return (
     <>

@@ -3,8 +3,9 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { I18nManager, Platform } from 'react-native';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
+import { useCollectSummary } from '@/features/collect/use-collect';
 import { useNotifState } from '@/lib/live';
-import { isSalesman, rolesOf, seesInsights, useMe, useServerPrefs } from '@/lib/me';
+import { collectsFirst, isSalesman, rolesOf, seesInsights, useMe, useServerPrefs } from '@/lib/me';
 import { useColors } from '@/lib/use-theme';
 import { UrgentBanner } from '@/features/alerts/urgent-banner';
 import { useIconBadge } from '@/lib/push';
@@ -31,6 +32,8 @@ export default function TabsLayout() {
   const roles = rolesOf(me.data);
   const salesman = isSalesman(roles);
   const insights = seesInsights(roles);
+  const collects = collectsFirst(me.data);
+  const toCollect = useCollectSummary(collects);
   const counts = useQuery({
     queryKey: ['counts', 'badges'],
     queryFn: () => api.leads.counts(),
@@ -38,14 +41,22 @@ export default function TabsLayout() {
     refetchInterval: 60_000,
   });
   const notif = useNotifState();
-  const needs = counts.data?.needsAction ?? 0;
+  const needs = (collects ? toCollect.data?.now : counts.data?.needsAction) ?? 0;
   const unread = notif.data?.unread ?? 0;
   useIconBadge(unread);
   const triggers = [
     <NativeTabs.Trigger key="leads" name="(leads)">
-      <NativeTabs.Trigger.Label>{salesman ? t('nav.myLeads') : t('mobile.tabLeads')}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger.Label>
+        {collects ? t('nav.collect') : salesman ? t('nav.myLeads') : t('mobile.tabLeads')}
+      </NativeTabs.Trigger.Label>
       <NativeTabs.Trigger.Icon
-        src={salesman ? require('../../../assets/tabs/users.png') : require('../../../assets/tabs/list.png')}
+        src={
+          collects
+            ? require('../../../assets/tabs/calendar.png')
+            : salesman
+              ? require('../../../assets/tabs/users.png')
+              : require('../../../assets/tabs/list.png')
+        }
         renderingMode="template"
       />
       {/* Rendered only above 0: expo-router ignores `hidden` on a badge that has text. */}

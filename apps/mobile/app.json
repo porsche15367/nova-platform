@@ -15,8 +15,8 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "Take photos of the developer contract pages for a deal.",
-        "NSPhotoLibraryUsageDescription": "Pick photos of the developer contract pages for a deal.",
+        "NSCameraUsageDescription": "Take photos of contract pages and payment receipts for a deal.",
+        "NSPhotoLibraryUsageDescription": "Pick photos of contract pages and payment receipts for a deal.",
         "LSApplicationQueriesSchemes": [
           "whatsapp",
           "tel"
@@ -104,8 +104,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Pick photos of the developer contract pages for a deal.",
-          "cameraPermission": "Take photos of the developer contract pages for a deal."
+          "photosPermission": "Pick photos of contract pages and payment receipts for a deal.",
+          "cameraPermission": "Take photos of contract pages and payment receipts for a deal."
         }
       ],
       [
