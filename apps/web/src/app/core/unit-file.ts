@@ -1,6 +1,7 @@
 import { FINISHINGS, PROPERTY_STATUSES, PROPERTY_TYPES, type Finishing, type PropertyStatus, type PropertyType, type UnitImportProblem, type UnitImportRow } from '@nova/shared';
 import { key, lookup, parseAmount, splitCsv } from './csv';
 import { ar, en } from './dict';
+import { part } from './new-version';
 
 /** The headings we accept for each column, in English and Arabic. The first is what the template uses. */
 const HEADS = {
@@ -142,7 +143,7 @@ export async function readUnitFile(file: File, here?: { project: string; develop
     const first = t.slice(0, t.search(/[\r\n]|$/));
     return readUnitTable(splitCsv(t, first.includes('\t') ? '\t' : first.split(';').length > first.split(',').length ? ';' : ','), here);
   }
-  const { default: readExcel } = await import('read-excel-file/browser');
+  const { default: readExcel } = await part(() => import('read-excel-file/browser'));
   const sheets = await readExcel(file);
   for (const s of sheets) {
     const found = readUnitTable(s.data.map((r) => r.map(text)), here);

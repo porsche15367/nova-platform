@@ -1,6 +1,7 @@
 import { ErrorHandler, Injectable } from '@angular/core';
 import { scrubText, scrubUrl } from '@nova/shared';
 import { ApiError } from './api';
+import { partFailed } from './new-version';
 
 /** Served by Caddy from the web service's variables. Empty or missing means error tracking is off. */
 interface ErrorConfig {
@@ -61,6 +62,8 @@ export class AppErrorHandler implements ErrorHandler {
     console.error(error);
     // The API reports its own failures, and a refusal or a lost connection is not a fault in the app.
     if (cause(error) instanceof ApiError) return;
+    // An open tab after an update. NewVersion deals with it, and reports a file that is really missing.
+    if (partFailed(cause(error))) return;
     void this.report.then((send) => send(cause(error)));
   }
 }

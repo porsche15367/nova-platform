@@ -10,6 +10,7 @@ import { Icon } from '../../ui/icons';
 import { Select, type SelectOption } from '../../ui/select';
 import { Empty, Notice } from '../../ui/ui';
 import { AccountLines, accountRow, costOptions, readRows, rowsTotal, toRows, type AccountRow } from './account-lines';
+import { Approver } from './approver';
 import { Books, today } from './books';
 import { Decide, PAY_TONE } from './decide';
 import { coversTotal, PayInvoices, type Covers } from './pay-invoices';
@@ -18,7 +19,7 @@ import { PayTeam, shareLine } from './pay-team';
 /** One payment: the accountant's form, the approver's decision, and marking it paid. The id 'new' starts one. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, AccountLines, Empty, Icon, Notice, PayInvoices, PayTeam, Select],
+  imports: [RouterLink, AccountLines, Approver, Empty, Icon, Notice, PayInvoices, PayTeam, Select],
   host: { class: 'contents' },
   template: `
     <div class="flex flex-wrap items-center gap-3">
@@ -102,6 +103,9 @@ import { PayTeam, shareLine } from './pay-team';
         </div>
       </form>
     } @else if (payment(); as p) {
+      @if (p.status === 'PENDING' && b.approver.data() && !b.approver.data()!.approver) {
+        <nv-approver />
+      }
       <section class="panel overflow-hidden">
         <div class="flex flex-wrap items-start gap-x-10 gap-y-3 px-5 py-4">
           <div class="min-w-0 flex-[1_1_260px]">

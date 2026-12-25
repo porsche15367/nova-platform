@@ -29,15 +29,22 @@
 		respond `{"sentryDsn":"{$SENTRY_DSN:}","environment":"{$RAILWAY_ENVIRONMENT_NAME:}","release":"{$RAILWAY_GIT_COMMIT_SHA:}"}`
 	}
 
+	root * {$WEB_ROOT:/srv}
+
+	# Every JS, CSS and font file is content-hashed by the Angular build: cache forever. One that is
+	# not here belongs to another version: 404, never the page, and never remembered.
+	@hashed path *.js *.css /media/*
+	handle @hashed {
+		@found file
+		header @found Cache-Control "public, max-age=31536000, immutable"
+		@missing not file
+		header @missing Cache-Control "no-store"
+		header X-Content-Type-Options nosniff
+		file_server
+	}
+
 	handle {
-		root * {$WEB_ROOT:/srv}
-
-		# Every JS, CSS and font file is content-hashed by the Angular build: cache forever.
-		@hashed path *.js *.css /media/*
-		header @hashed Cache-Control "public, max-age=31536000, immutable"
-		@other not path *.js *.css /media/*
-		header @other Cache-Control "no-cache"
-
+		header Cache-Control "no-cache"
 		header {
 			X-Content-Type-Options nosniff
 			Referrer-Policy strict-origin-when-cross-origin
