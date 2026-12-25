@@ -68,7 +68,7 @@ const DealRow = memo(function DealRow({ d }: { d: DealItem }) {
           : [c.actionSoft, c.action];
   return (
     <Pressable
-      onPress={() => router.push({ pathname: '/lead/[id]', params: { id: d.leadId } })}
+      onPress={() => router.push({ pathname: '/deal/[id]', params: { id: d.id } })}
       android_ripple={{ color: c.sunken }}
       style={({ pressed }) => [
         s.row,
@@ -84,6 +84,14 @@ const DealRow = memo(function DealRow({ d }: { d: DealItem }) {
         </Text>
         {/* Its end still matters: a reservation Finance hasn't cancelled or collected on. */}
         {d.expiresOn && reservationState(d, localDay()) ? <ReservationEnd expiresOn={d.expiresOn} /> : null}
+        {d.reservations.map((r) => (
+          <Text key={r.id} variant="small" tone="muted">
+            {i.t('deals.reservedOn', { at: i.dt(r.createdAt), value: i.money(r.value) })}
+          </Text>
+        ))}
+        <Text variant="small" tone={d.planStatus === 'RETURNED' ? 'urgent' : 'muted'}>
+          {`${i.t('plans.pick')}: ${i.t(`plans.status.${d.planStatus}`)}`}
+        </Text>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
         <Text variant="bodyStrong" tabular>{`${i.money(d.value)} ${i.t('common.egp')}`}</Text>

@@ -1,12 +1,12 @@
 import { memo } from 'react';
-import { I18nManager } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { useRtl } from '@/lib/i18n';
 import { ICONS, type IconName } from './icon-paths';
 
 export type { IconName };
 
-/** Icons that point somewhere, mirrored in Arabic. */
-const DIRECTIONAL = new Set<IconName>(['arrow-left']);
+/** Icons with a reading direction, mirrored in Arabic. Phones, ticks, clocks and the like stay as they are. */
+const DIRECTIONAL = new Set<IconName>(['arrow-left', 'logout']);
 
 interface Props {
   name: IconName;
@@ -18,7 +18,8 @@ interface Props {
 
 /** One of the app's own stroke icons. Decorative: the button or row around it carries the label. */
 export const Icon = memo(function Icon({ name, size = 20, color, rotate = 0 }: Props) {
-  const flip = I18nManager.isRTL && (DIRECTIONAL.has(name) || rotate === 90 || rotate === -90);
+  const rtl = useRtl();
+  const flip = rtl && (DIRECTIONAL.has(name) || rotate === 90 || rotate === -90);
   const turn = flip && rotate ? -rotate : rotate;
   const transform = [
     ...(turn ? [{ rotate: `${turn}deg` }] : []),

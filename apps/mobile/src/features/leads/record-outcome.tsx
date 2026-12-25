@@ -260,6 +260,7 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
       {error ? <Notice tone="error" text={error} onClose={() => setError(null)} /> : null}
       {askResult ? (
         <PickList
+          titled
           label={i.t('meetings.asked', { at: i.dt(lead.meetingAt) })}
           value={result}
           onChange={(r) => setResult(r)}
@@ -267,6 +268,7 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
         />
       ) : null}
       <PickList
+        titled={askResult}
         label={i.t(askResult ? 'leads.whatNext' : 'leads.whatHappened')}
         value={action}
         onChange={(a) => setAction(a)}
@@ -289,6 +291,7 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
             minimumDate={new Date()}
           />
           <PickList
+            titled
             label={i.t('meetings.place')}
             value={place}
             onChange={(p) => setPlace(p)}
@@ -301,6 +304,7 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
       ) : null}
       {action === 'NOT_INTERESTED' ? (
         <PickList
+          titled
           label={i.t('lost.why')}
           value={reason}
           onChange={(r) => setReason(r)}
@@ -336,6 +340,7 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
             hasPlans ? (
               <>
                 <PickList
+                  titled
                   label={i.t('plans.pick')}
                   value={plan?.key || null}
                   onChange={setPlanKey}

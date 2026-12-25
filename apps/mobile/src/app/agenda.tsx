@@ -117,7 +117,7 @@ const AgendaRow = memo(function AgendaRow({
         style={({ pressed }) => [s.open, pressed && { backgroundColor: c.sunken }]}
       >
         <View style={[s.icon, { backgroundColor: meeting ? c.actionSoft : c.sunken }]}>
-          <Icon name={meeting ? 'users' : 'phone'} size={18} color={meeting ? c.action : c.inkMuted} />
+          <Icon name={meeting ? 'handshake' : 'phone'} size={18} color={meeting ? c.action : c.inkMuted} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="smallStrong" tabular tone={late ? 'clock' : 'ink'}>

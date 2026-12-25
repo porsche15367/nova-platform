@@ -182,7 +182,7 @@ export function InfoList({ rows }: { rows: Array<[string, ReactNode]> }) {
       {rows.map(([k, v], idx) => (
         // Two history lines can carry the same time, so the label alone isn't a key.
         <View
-          key={`${idx}:${k}`}
+          key={`${idx} ${k}`}
           style={[s.infoRow, idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
         >
           <Text variant="small" tone="muted" style={s.infoKey}>
