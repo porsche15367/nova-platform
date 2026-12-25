@@ -118,8 +118,8 @@ describe('a reservation that becomes a done deal', () => {
   it('keeps a reservation of a different unit, which still holds that unit', async () => {
     const [a, b] = [await unit('S-2'), await unit('S-3')];
     const lead = await newLead();
-    const res = await sell(lead, 'RESERVATION', { propertyId: a, value: 1_000_000 });
-    const done = await sell(lead, 'DONE_DEAL', { propertyId: b, value: 2_000_000 });
+    const res = await sell(lead, 'RESERVATION', { propertyId: a, value: 1_000_000, confirmValue: true });
+    const done = await sell(lead, 'DONE_DEAL', { propertyId: b, value: 2_000_000, confirmValue: true });
     const p = await list('finance');
     expect(find(p, res)).toBeDefined();
     expect(find(p, done)!.reservations).toEqual([]);
@@ -138,9 +138,9 @@ describe('a reservation that becomes a done deal', () => {
   it('a salesman whose reservation a colleague closed still sees it, and Finance sees one sale', async () => {
     const u = await unit('S-4');
     const lead = await newLead('youssef');
-    const res = await sell(lead, 'RESERVATION', { propertyId: u, value: 3_000_000 });
+    const res = await sell(lead, 'RESERVATION', { propertyId: u, value: 3_000_000, confirmValue: true });
     await (await as('mahmoud')).post(`/api/leads/${lead}/assign`).send({ toUserId: U('mona'), reason: 'On holiday' }).expect(201);
-    const done = await sell(lead, 'DONE_DEAL', { propertyId: u, value: 3_000_000 }, 'mona');
+    const done = await sell(lead, 'DONE_DEAL', { propertyId: u, value: 3_000_000, confirmValue: true }, 'mona');
     expect(find(await list('youssef', '&mine=true'), res)).toBeDefined();
     expect(find(await list('youssef', '&mine=true'), done)).toBeUndefined();
     const mona = find(await list('mona', '&mine=true'), done)!;

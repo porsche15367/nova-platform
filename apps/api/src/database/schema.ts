@@ -271,6 +271,10 @@ export const leads = pgTable(
     source: leadSourceEnum('source').notNull(),
     /** Null for cold calls that came from no campaign, and for leads added before campaigns existed. */
     campaignId: uuid('campaign_id').references(() => campaigns.id),
+    /** Who referred the client: one of these three, or none. */
+    referredByClientId: uuid('referred_by_client_id').references(() => clients.id),
+    referredByUserId: uuid('referred_by_user_id').references(() => users.id),
+    referredByName: text('referred_by_name'),
     project: text('project'),
     developer: text('developer'),
     propertyType: propertyTypeEnum('property_type'),
@@ -335,6 +339,7 @@ export const leads = pgTable(
     index('leads_page_callbacks_idx').on(t.holderUserId, t.callbackAt.asc().nullsLast(), t.id).where(sql`${t.status} = 'CALL_BACK'`),
     index('leads_page_meetings_idx').on(t.companyId, t.meetingAt.asc().nullsLast(), t.id).where(sql`${t.status} = 'MEETING'`),
     index('leads_campaign_idx').on(t.campaignId, t.createdAt.desc(), t.id.desc()),
+    check('leads_one_referrer_ck', sql`num_nonnulls(${t.referredByClientId}, ${t.referredByUserId}, ${t.referredByName}) <= 1`),
   ],
 );
 
@@ -433,6 +438,13 @@ export const deals = pgTable(
     planStatus: planStatusEnum('plan_status').notNull().default('MISSING'),
     /** What the salesman or the accountant wrote for Operations about the plan. */
     planNote: text('plan_note'),
+    /** The unit's list price when the deal was made, to show how far the value is from it. */
+    listPrice: bigint('list_price', { mode: 'number' }),
+    /** A reservation's last day. Nothing is cancelled when it passes; people are told. */
+    expiresOn: date('expires_on'),
+    /** The last day we already warned about, and the one we said was over. Another last day makes both due again. */
+    expiryWarnedOn: date('expiry_warned_on'),
+    expiryToldOn: date('expiry_told_on'),
     createdAt: createdAt(),
   },
   (t) => [
@@ -440,6 +452,8 @@ export const deals = pgTable(
     index('deals_property_idx').on(t.propertyId),
     index('deals_page_idx').on(t.companyId, t.createdAt.desc(), t.id.desc()),
     index('deals_plan_idx').on(t.companyId, t.planStatus, t.createdAt.desc(), t.id.desc()),
+    index('deals_lead_idx').on(t.leadId),
+    index('deals_expiry_idx').on(t.expiresOn).where(sql`${t.kind} = 'RESERVATION' and ${t.expiresOn} is not null`),
   ],
 );
 

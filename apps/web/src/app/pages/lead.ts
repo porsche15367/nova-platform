@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { RECYCLABLE_STATUSES, type CampaignOption, type LeadEvent, type MeetingPlace } from '@nova/shared';
+import { fmtDay, RECYCLABLE_STATUSES, REFERRAL_EDITORS, type CampaignOption, type LeadEvent, type MeetingPlace } from '@nova/shared';
 import { api, errorMessage, query, QueryRegistry } from '../core/api';
 import { en } from '../core/dict';
 import { I18n } from '../core/i18n';
@@ -10,6 +10,9 @@ import { CampaignPicker } from '../ui/campaign-picker';
 import { Flash } from '../ui/flash';
 import { LeadText, ResponseClock } from '../ui/lead-bits';
 import { MoveLeadDialog } from '../ui/move-lead-dialog';
+import { MatchingUnits } from '../ui/matching-units';
+import { NO_REFERRER, referrerDraft, ReferrerField, referrerError, referrerInput, referrerProblem, type ReferrerDraft } from '../ui/referrer-field';
+import { ReservationEnd } from '../ui/reservation-bits';
 import { Empty, Notice, OutcomeBadge, PageHeader, PanelTitle } from '../ui/ui';
 
 const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'];
@@ -17,7 +20,7 @@ const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'
 /** One lead with its whole lifecycle. Salesmen get the details only: the API leaves history out for them. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, CampaignPicker, Empty, Notice, OutcomeBadge, PageHeader, PanelTitle, ResponseClock],
+  imports: [RouterLink, CampaignPicker, Empty, MatchingUnits, Notice, OutcomeBadge, PageHeader, PanelTitle, ReferrerField, ReservationEnd, ResponseClock],
   host: { class: 'contents' },
   template: `
     @if (q.error() && !q.data()) {
@@ -61,7 +64,45 @@ const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'
                 </dd>
               </div>
             }
+            @if (l.referrer !== undefined && (l.referrer || l.source === 'REFERRAL')) {
+              <div>
+                <dt class="text-[13px] text-ink-muted">{{ i.t('refer.title') }}</dt>
+                <dd class="m-0 font-semibold">
+                  @if (l.referrer; as r) {
+                    {{ r.name }}
+                    <span class="block text-[13px] font-normal text-ink-muted">{{ i.t('refer.kinds.' + r.kind) }}@if (r.phone) { · <bdi dir="ltr">{{ r.phone }}</bdi> }</span>
+                  } @else {
+                    {{ i.t('refer.none') }}
+                  }
+                  @if (canSetReferrer() && !referring()) {
+                    <button type="button" class="link min-h-8 text-[13px]" (click)="startReferrer()">{{ i.t(l.referrer ? 'refer.change' : 'refer.add') }}</button>
+                  }
+                </dd>
+              </div>
+            }
           </dl>
+          @if (referring()) {
+            <form class="flex flex-col gap-3 rounded-lg border border-line p-4" (submit)="$event.preventDefault(); saveReferrer()">
+              <nv-referrer-field [legend]="i.t('refer.changeTitle')" [(value)]="referrer" />
+              <p class="m-0 text-[13px] text-ink-muted">{{ i.t('refer.note') }}</p>
+              @if (referrerMsg()) {
+                <nv-notice tone="error">{{ referrerMsg() }}</nv-notice>
+              }
+              <div class="flex gap-2">
+                <button type="submit" class="btn btn-primary" [disabled]="saving()">{{ i.t('common.save') }}</button>
+                <button type="button" class="btn btn-ghost" (click)="referring.set(false)">{{ i.t('common.cancel') }}</button>
+              </div>
+            </form>
+          }
+          @for (r of l.reservations; track r.dealId) {
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-line px-4 py-3">
+              <span class="font-semibold">{{ i.t('reserve.title') }} · <bdi>{{ r.unit }}</bdi></span>
+              @if (r.project) {
+                <span class="text-ink-muted">{{ r.project }}</span>
+              }
+              <nv-reservation-end class="ms-auto" [dealId]="r.dealId" [unit]="r.unit" [expiresOn]="r.expiresOn" [canExtend]="r.canExtend" />
+            </div>
+          }
           @if (changing()) {
             <form class="flex flex-col gap-3 rounded-lg border border-line p-4" (submit)="$event.preventDefault(); saveCampaign()">
               <h3 class="m-0 text-sm font-semibold">{{ i.t('campaigns.changeTitle') }}</h3>
@@ -79,6 +120,7 @@ const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'
           @if (l.note) {
             <p class="m-0 text-ink-muted">{{ l.note }}</p>
           }
+          <nv-matching-units [lead]="l" [share]="l.holder?.id === me()" />
           @if (l.otherRequests.length) {
             <div>
               <h3 class="m-0 mb-2 text-[13px] font-medium text-ink-muted">{{ i.t('leads.otherRequests') }}</h3>
@@ -203,6 +245,33 @@ export class LeadPage {
       this.saving.set(false);
     }
   }
+  protected readonly me = computed(() => this.s.me()?.id);
+  protected readonly canSetReferrer = computed(() => this.s.has(...REFERRAL_EDITORS));
+  protected readonly referring = signal(false);
+  protected readonly referrer = signal<ReferrerDraft>(NO_REFERRER);
+  protected readonly referrerMsg = signal('');
+  protected startReferrer() {
+    this.referrer.set(referrerDraft(this.q.data()?.referrer));
+    this.referrerMsg.set('');
+    this.referring.set(true);
+  }
+  protected async saveReferrer() {
+    const problem = referrerProblem(this.i, this.referrer());
+    if (problem) return this.referrerMsg.set(problem);
+    this.saving.set(true);
+    this.referrerMsg.set('');
+    try {
+      const next = referrerInput(this.referrer());
+      await api.leads.setReferrer(this.id(), next);
+      this.referring.set(false);
+      this.registry.invalidate('lead');
+      this.flash.show(this.i.t(next ? 'refer.saved' : 'refer.removed'));
+    } catch (e) {
+      this.referrerMsg.set(referrerError(this.i, e));
+    } finally {
+      this.saving.set(false);
+    }
+  }
   /** The lead carries its newest 50 events; "Show older" adds earlier pages on top, oldest first. */
   private readonly older = signal<LeadEvent[]>([]);
   private readonly moreCursor = signal<string | null | undefined>(undefined);
@@ -222,6 +291,7 @@ export class LeadPage {
       this.moreCursor.set(undefined);
       this.olderError.set(null);
       this.changing.set(false);
+      this.referring.set(false);
     });
   }
   protected async showOlder() {
@@ -276,13 +346,18 @@ export class LeadPage {
   protected describe(e: LeadEvent) {
     const t = this.i.t;
     const d = e.data as Record<string, string | number | null | string[] | undefined>;
-    const title = t(`events.${e.type}`, {
+    // Extending says the new last day, ending says the one that passed.
+    const day = (d['to'] ?? d['day']) as string | undefined;
+    const title = t(e.type === 'REFERRAL_CHANGED' && !d['to'] ? 'events.REFERRAL_CLEARED' : `events.${e.type}`, {
       to: String(d['toName'] ?? ''),
       n: Number(d['minutes'] ?? 15),
       action: d['action'] ? t(`actions.${d['action']}`) : '',
       code: String(d['code'] ?? ''),
       status: e.type === 'UNIT_RELEASED' && d['to'] ? t(`propStatus.${d['to']}`) : '',
       campaign: String(d['to'] ?? t('campaigns.none')),
+      name: String(d['to'] ?? ''),
+      unit: String(d['unit'] ?? ''),
+      day: e.type.startsWith('RESERVATION_') && day ? fmtDay(day, this.i.locale) : '',
     });
     const detail = [
       // What came of the meeting booked before, then what was planned or decided now.
@@ -291,6 +366,8 @@ export class LeadPage {
       d['lostReason'] ? t(`lost.reasons.${d['lostReason']}`) : undefined,
       d['attempt'] ? t('history.attempt', { n: Number(d['attempt']) }) : undefined,
       e.type === 'CAMPAIGN_CHANGED' ? t('history.was', { name: String(d['from'] ?? t('campaigns.none')) }) : undefined,
+      e.type === 'REFERRAL_CHANGED' && d['from'] ? t('history.was', { name: String(d['from']) }) : undefined,
+      e.type === 'DEAL_CREATED' && d['percent'] ? t(Number(d['percent']) < 0 ? 'gap.below' : 'gap.above', { n: Math.abs(Number(d['percent'])) }) : undefined,
       this.reason(d['reason'] as string | undefined),
       d['note'] as string | undefined,
       d['callbackAt'] ? `${t('leads.callbackDate')}: ${this.i.dt(String(d['callbackAt']))}` : undefined,

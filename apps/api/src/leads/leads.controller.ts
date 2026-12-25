@@ -1,11 +1,18 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { ASSIGNED_WINDOWS, LEAD_ACTIONS, LEAD_KINDS, LEAD_SOURCES, LEAD_STAGES, LEAD_STATUSES, LOST_REASONS, MEETING_PLACES, MEETING_RESULTS, MEETING_WINDOWS, PROPERTY_TYPES } from '@nova/shared';
+import { ASSIGNED_WINDOWS, LEAD_ACTIONS, LEAD_KINDS, LEAD_SOURCES, LEAD_STAGES, LEAD_STATUSES, LOST_REASONS, MEETING_PLACES, MEETING_RESULTS, MEETING_WINDOWS, PROPERTY_TYPES, REFERRAL_EDITORS, type ReferrerInput } from '@nova/shared';
 import { ZodPipe } from '../common/zod.pipe';
 import { pageQuery } from '../common/page';
 import { planDay } from '../deals/plan.schema';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { LeadsService } from './leads.service';
+
+/** Who referred a client: one of the company's clients by phone, an employee, or somebody else by name. */
+const referrerSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('CLIENT'), phone: z.string().min(6).max(30) }),
+  z.object({ kind: z.literal('EMPLOYEE'), userId: z.string().uuid() }),
+  z.object({ kind: z.literal('OTHER'), name: z.string().trim().min(2).max(120) }),
+]);
 
 const createSchema = z.object({
   phone: z.string().min(6).max(30),
@@ -22,6 +29,8 @@ const createSchema = z.object({
   budgetMin: z.number().int().min(0).nullish(),
   budgetMax: z.number().int().min(0).nullish(),
   note: z.string().max(2000).nullish(),
+  referrer: referrerSchema.nullish(),
+  referredBy: z.string().max(120).nullish(),
   sendToSalesmanId: z.string().uuid().nullish(),
 });
 /** Query flags: only "true" turns one on. */
@@ -69,6 +78,7 @@ const actionSchema = z.object({
       propertyId: z.string().uuid().nullish(),
       unit: z.string().trim().max(120).nullish(),
       value: z.number().positive(),
+      confirmValue: z.boolean().optional(),
       project: z.string().max(120).nullish(),
       developer: z.string().max(120).nullish(),
       plan: z.object({ planId: z.string().uuid().nullish(), contractDate: planDay.nullish(), note: z.string().trim().max(500).nullish() }).nullish(),
@@ -114,6 +124,19 @@ export class LeadsController {
   @Get('meeting-counts')
   meetingCounts(@CurrentActor() a: CompanyActor) {
     return this.leads.meetingCounts(a);
+  }
+
+  /** Callbacks and meetings of one day, today when no day is given. */
+  @Get('agenda')
+  agenda(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(z.object({ day: planDay.optional() }))) q: { day?: string }) {
+    return this.leads.agenda(a, q.day);
+  }
+
+  /** Employees who may have referred a client, by name. */
+  @Roles(...REFERRAL_EDITORS)
+  @Get('referrers')
+  referrers(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(z.object({ q: z.string().max(60).optional() }))) q: { q?: string }) {
+    return this.leads.referrers(a, q.q ?? '');
   }
 
   @Get('counts')
@@ -173,6 +196,17 @@ export class LeadsController {
     @Body(new ZodPipe(z.object({ campaignId: z.string().uuid().nullable() }))) b: { campaignId: string | null },
   ) {
     return this.leads.setCampaign(a, id, b.campaignId);
+  }
+
+  /** Set or correct who referred the client; null clears it. The change goes into the lead's history. */
+  @Roles(...REFERRAL_EDITORS)
+  @Post(':id/referrer')
+  referrer(
+    @CurrentActor() a: CompanyActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(z.object({ referrer: referrerSchema.nullable() }))) b: { referrer: ReferrerInput | null },
+  ) {
+    return this.leads.setReferrer(a, id, b.referrer);
   }
 
   @Post(':id/recycle')

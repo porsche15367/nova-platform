@@ -1,17 +1,18 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { FINANCE_STATUSES, type DealItem, type FinanceStatus } from '@nova/shared';
+import { FINANCE_STATUSES, reservationState, valueGap, type DealItem, type FinanceStatus } from '@nova/shared';
 import { api, errorMessage } from '../core/api';
 import { fmtNumber, I18n } from '../core/i18n';
 import { Confirm } from './confirm';
-import { PLAN_TONE } from './plan-bits';
+import { localDay, PLAN_TONE } from './plan-bits';
+import { ReservationEnd } from './reservation-bits';
 import { Select, type SelectOption } from './select';
 import { Empty, Notice, OutcomeBadge } from './ui';
 
 @Component({
   selector: 'nv-deals-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, Notice, OutcomeBadge, Select],
+  imports: [RouterLink, Empty, Notice, OutcomeBadge, ReservationEnd, Select],
   template: `
     @if (!deals()) {
       <nv-empty>{{ i.t('common.loading') }}</nv-empty>
@@ -41,7 +42,12 @@ import { Empty, Notice, OutcomeBadge } from './ui';
             @for (d of deals(); track d.id) {
               <tr>
                 <td class="font-semibold">{{ d.client.name }}</td>
-                <td><nv-outcome [status]="d.kind" /></td>
+                <td>
+                  <nv-outcome [status]="d.kind" />
+                  @if (reserved(d)) {
+                    <nv-reservation-end class="mt-1" [dealId]="d.id" [unit]="d.unit" [expiresOn]="d.expiresOn!" [canExtend]="d.canExtend" />
+                  }
+                </td>
                 @if (showSalesman()) {
                   <td>
                     {{ d.salesman.name }}
@@ -60,7 +66,12 @@ import { Empty, Notice, OutcomeBadge } from './ui';
                     <span class="block max-w-56 text-xs text-ink-muted [unicode-bidi:plaintext]">{{ r.reason }}</span>
                   }
                 </td>
-                <td class="tabular">{{ num(d.value) }}</td>
+                <td class="tabular">
+                  {{ num(d.value) }}
+                  @if (gap(d); as g) {
+                    <span class="block text-xs font-medium text-clock-ink" [title]="i.t('gap.list', { price: num(d.listPrice!) })">{{ i.t(g < 0 ? 'gap.below' : 'gap.above', { n: abs(g) }) }}</span>
+                  }
+                </td>
                 <td>
                   <div class="flex gap-1">
                     @for (p of d.contractPages; track p.id) {
@@ -119,6 +130,10 @@ export class DealsTable {
   protected readonly statusOptions: SelectOption[] = FINANCE_STATUSES.map((s) => ({ value: s, label: this.i.t('finance.' + s) }));
   protected readonly err = signal<string | null>(null);
   protected readonly num = fmtNumber;
+  protected readonly abs = Math.abs;
+  protected gap = (d: DealItem) => valueGap(d.value, d.listPrice);
+  /** Its end still matters: a reservation Finance hasn't cancelled or collected on. */
+  protected reserved = (d: DealItem) => reservationState(d, localDay()) !== null;
   protected readonly planTone = PLAN_TONE;
 
   async openPage(id: string) {

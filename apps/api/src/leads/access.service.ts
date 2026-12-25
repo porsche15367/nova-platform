@@ -62,6 +62,19 @@ export class AccessService {
     return this.canSeeHistory(a);
   }
 
+  /** Who sent the client: hidden from salesmen like the campaign, as the referrer may be a client who isn't theirs. */
+  canSeeReferrer(a: Actor): boolean {
+    return this.canSeeHistory(a);
+  }
+
+  /** The salesman asks one of these for more time, so a unit isn't held back forever by the person who reserved it. */
+  canExtendReservation(a: CompanyActor, d: DealRow): boolean {
+    if (d.companyId !== a.companyId || d.kind !== 'RESERVATION' || d.financeStatus === 'CANCELLED' || d.financeStatus === 'COLLECTED') return false;
+    if (hasRole(a, 'CEO', 'GM', 'DIRECTOR', 'FINANCE')) return true;
+    if (d.salesUnitId && unitsWithRole(a, 'SALES_MANAGER').includes(d.salesUnitId)) return true;
+    return !!d.teamId && unitsWithRole(a, 'TEAM_LEADER').includes(d.teamId);
+  }
+
   canSeeDeal(a: CompanyActor, d: DealRow): boolean {
     if (d.companyId !== a.companyId) return false;
     if (isCompanyWide(a) || hasRole(a, 'FINANCE')) return true;

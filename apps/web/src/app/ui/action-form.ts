@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CONTRACT_PAGES_REQUIRED, planSummary, type DealPlanChoice, type PlanChoices, DEAL_ACTIONS, LEAD_ACTIONS, LOST_REASONS, MEETING_PLACES, MEETING_RESULTS, meetingResultNeeded, NOT_REACHABLE_LIMIT, type LeadAction, type LeadSummary, type LostReason, type MeetingPlace, type MeetingResult, type PropertyItem } from '@nova/shared';
-import { api, debounced, errorMessage, QueryRegistry } from '../core/api';
+import { CONTRACT_PAGES_REQUIRED, dayAfter, fmtDay, planSummary, VALUE_FAR, valueGap, type DealPlanChoice, type PlanChoices, DEAL_ACTIONS, LEAD_ACTIONS, LOST_REASONS, MEETING_PLACES, MEETING_RESULTS, meetingResultNeeded, NOT_REACHABLE_LIMIT, type LeadAction, type LeadSummary, type LostReason, type MeetingPlace, type MeetingResult, type PropertyItem } from '@nova/shared';
+import { api, type ApiError, debounced, errorMessage, query, QueryRegistry } from '../core/api';
 import { I18n } from '../core/i18n';
+import { refusal } from './campaign-dialog';
 import { Choice } from './choice';
 import { Icon } from './icons';
 import { nowSignal } from './lead-bits';
@@ -94,6 +95,9 @@ const UNIT_PICKER_MAX = 100;
             @if (picked(); as u) {
               <span class="text-[13px] font-normal text-ink-muted">{{ i.t('leads.listed', { p: grouped(u.price) }) }}</span>
             }
+            @if (gap(); as g) {
+              <span class="text-[13px] font-medium text-urgent" role="status">{{ i.t(g < 0 ? 'gap.warnBelow' : 'gap.warnAbove', { n: abs(g), price: grouped(picked()!.price) }) }}</span>
+            }
           </label>
         </div>
         @if (plans(); as c) {
@@ -130,7 +134,7 @@ const UNIT_PICKER_MAX = 100;
             </label>
           }
         </div>
-        <nv-notice>{{ i.t('leads.toFinance') }}</nv-notice>
+        <nv-notice>{{ i.t('leads.toFinance') }}{{ until() ? ' ' + i.t('reserve.newUntil', { day: until()! }) : '' }}</nv-notice>
       </div>
     }
 
@@ -201,6 +205,14 @@ export class ActionForm {
     }));
   });
   protected readonly value = signal('');
+  /** How far the value is from the unit's list price, when that is far enough to ask about. */
+  protected readonly gap = computed(() => (this.isDeal() && this.propertyId() ? valueGap(this.amount(), this.picked()?.price) : null));
+  protected readonly abs = Math.abs;
+  private readonly rules = query(() => (this.action() === 'RESERVATION' ? ['rules'] : null), () => api.settings.rules());
+  protected readonly until = computed(() => {
+    const days = this.action() === 'RESERVATION' ? this.rules.data()?.reservationDays : null;
+    return days ? fmtDay(dayAfter(this.today, days), this.i.locale) : null;
+  });
   /** The plans of the picked unit's project, and the reservation's plan. null while loading or if they can't be read. */
   protected readonly plans = signal<PlanChoices | null>(null);
   /** A plan's id, 'same' as the reservation, 'other' for a different one in the contract, or '' when not picked. */
@@ -362,18 +374,28 @@ export class ActionForm {
     }
   }
 
+  /** One question before a deal is sent, and a pointed one when its value is far from the list price. */
+  private askDeal(action: LeadAction, client: string) {
+    const t = this.i.t;
+    const g = this.gap();
+    const unit = this.picked()?.code ?? '';
+    const body = t('confirm.dealBody', { unit, status: t('propStatus.' + (action === 'DONE_DEAL' ? 'SOLD' : 'RESERVED')) });
+    if (g === null) return this.confirm.ask({ title: t('confirm.dealTitle', { kind: t('actions.' + action), client }), body, confirm: t('leads.saveAction') });
+    return this.confirm.ask({
+      title: t('gap.confirmTitle', { value: this.value() }),
+      body: `${t(g < 0 ? 'gap.confirmBelow' : 'gap.confirmAbove', { n: Math.abs(g), price: this.grouped(this.picked()!.price), unit })} ${body}`,
+      confirm: t('gap.yes'),
+      cancel: t('gap.fix'),
+      danger: true,
+    });
+  }
+
   async save() {
     const action = this.action();
     if (!action) return;
     const client = this.lead().client.name;
     if (this.isDeal()) {
-      const unit = this.units()?.find((u) => u.id === this.propertyId());
-      const ok = await this.confirm.ask({
-        title: this.i.t('confirm.dealTitle', { kind: this.i.t('actions.' + action), client }),
-        body: this.i.t('confirm.dealBody', { unit: unit?.code ?? '', status: this.i.t('propStatus.' + (action === 'DONE_DEAL' ? 'SOLD' : 'RESERVED')) }),
-        confirm: this.i.t('leads.saveAction'),
-      });
-      if (!ok) return;
+      if (!(await this.askDeal(action, client))) return;
     } else if (action === 'NOT_INTERESTED') {
       const ok = await this.confirm.ask({
         title: this.i.t('confirm.notInterestedTitle', { client }),
@@ -393,7 +415,7 @@ export class ActionForm {
         meetingPlace: action === 'MEETING' ? this.place() || null : null,
         meetingResult: this.askResult() ? this.result() || null : null,
         lostReason: action === 'NOT_INTERESTED' ? this.reason() || null : null,
-        deal: this.isDeal() ? { propertyId: this.propertyId(), value: this.amount(), plan: this.planChoice() } : null,
+        deal: this.isDeal() ? { propertyId: this.propertyId(), value: this.amount(), confirmValue: this.gap() !== null, plan: this.planChoice() } : null,
         contractAttachmentIds: this.isDeal() ? this.pages().filter(Boolean).map((p) => p!.id) : undefined,
       });
       const done = this.i.t(this.isDeal() ? 'leads.savedDeal' : 'leads.savedFor', {
@@ -414,10 +436,17 @@ export class ActionForm {
       this.units.set(null);
       this.plans.set(null);
       this.planNote.set('');
-      this.registry.invalidate('leads', 'counts', 'perf', 'lead', 'inv-projects');
+      this.registry.invalidate('leads', 'counts', 'perf', 'lead', 'inv-projects', 'deals', 'matches');
       this.saved.emit(done);
     } catch (e) {
-      this.msg.set({ tone: 'error', text: errorMessage(e) });
+      const now = refusal(e) === VALUE_FAR ? ((e as ApiError).body as { listPrice?: number }).listPrice : undefined;
+      const u = this.picked();
+      if (now && u) {
+        // The price changed after the unit was picked: take the new one, and the warning beside the value asks again.
+        this.picked.set({ ...u, price: now });
+        const g = this.gap();
+        if (g !== null) this.msg.set({ tone: 'error', text: this.i.t(g < 0 ? 'gap.warnBelow' : 'gap.warnAbove', { n: Math.abs(g), price: this.grouped(now) }) });
+      } else this.msg.set({ tone: 'error', text: errorMessage(e) });
     } finally {
       this.busy.set(false);
     }

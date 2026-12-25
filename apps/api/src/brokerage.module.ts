@@ -10,6 +10,8 @@ import { CampaignsService } from './campaigns/campaigns.service';
 import { DealsController } from './deals/deals.controller';
 import { DealPlansController, ProjectPlansController } from './deals/plans.controller';
 import { PlansService } from './deals/plans.service';
+import { ReservationsService } from './deals/reservations.service';
+import { ReferralsService } from './leads/referrals.service';
 import { DealsService } from './deals/deals.service';
 import { AttachmentsController } from './attachments/attachments.controller';
 import { StorageService } from './attachments/storage.service';
@@ -27,6 +29,8 @@ const providers = [
   HandoverService,
   CampaignsService,
   DealsService,
+  ReservationsService,
+  ReferralsService,
   PlansService,
   StorageService,
   PerformanceService,

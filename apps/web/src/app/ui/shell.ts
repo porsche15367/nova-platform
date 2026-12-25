@@ -39,6 +39,7 @@ const NAV: NavItem[] = [
   { href: '/intake', module: 'brokerage', label: 'nav.intake', icon: 'inbox', roles: ['CEO', 'OPERATIONS', 'GM', 'ADMIN'] },
   { href: '/campaigns', module: 'brokerage', label: 'nav.campaigns', icon: 'megaphone', roles: ['CEO', 'OPERATIONS', 'GM', 'ADMIN'] },
   { href: '/leads', module: 'brokerage', label: 'nav.myLeads', icon: 'users', roles: ['SALESMAN'], badge: 'myLeads' },
+  { href: '/agenda', module: 'brokerage', label: 'nav.agenda', icon: 'clock', roles: ['SALESMAN', 'TEAM_LEADER', 'SALES_MANAGER'] },
   { href: '/callbacks', module: 'brokerage', label: 'nav.callbacks', icon: 'calendar', roles: ['SALESMAN'], badge: 'callbacks' },
   { href: '/meetings', module: 'brokerage', label: 'nav.meetings', icon: 'handshake', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'SALESMAN'], badge: 'meetings' },
   { href: '/my-deals', module: 'brokerage', label: 'nav.myDeals', icon: 'building', roles: ['SALESMAN'] },
@@ -129,7 +130,7 @@ export class Toasts {
               ariaCurrentWhenActive="page"
               class="flex min-h-11 items-center gap-3 rounded-lg px-3 font-medium text-ink-muted no-underline transition-colors duration-150 hover:bg-sunken hover:text-ink"
             >
-              <nv-icon [name]="n.icon" />
+              <nv-icon [name]="n.icon" [size]="20" />
               {{ i.t(n.label) }}
               @if (badge(n); as b) {
                 <span class="ms-auto rounded-full px-2 text-xs font-semibold" [class]="n.badge === 'callbacks' || n.badge === 'meetings' ? 'bg-clock-soft text-clock-ink' : 'bg-urgent text-urgent-ink'">{{ b }}</span>

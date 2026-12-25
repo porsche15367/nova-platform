@@ -33,7 +33,9 @@ import { Flash } from '../ui/flash';
 import { BidiText } from '../ui/ltr';
 import { Icon } from '../ui/icons';
 import { LeadText, nowSignal, ResponseClock } from '../ui/lead-bits';
+import { MatchingUnits } from '../ui/matching-units';
 import { RecordOutcome } from '../ui/record-outcome';
+import { ReservationEnd } from '../ui/reservation-bits';
 import { Empty, Notice, OutcomeBadge, PageHeader } from '../ui/ui';
 
 type TypeKey = 'ALL' | LeadKind;
@@ -69,7 +71,7 @@ function narrowSignal() {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgTemplateOutlet, CdkTrapFocus, ActionForm, BidiText, Empty, Icon, LoadMore, Notice, OutcomeBadge, PageHeader, RecordOutcome, ResponseClock, Select],
+  imports: [FormsModule, NgTemplateOutlet, CdkTrapFocus, ActionForm, BidiText, Empty, Icon, LoadMore, MatchingUnits, Notice, OutcomeBadge, PageHeader, RecordOutcome, ReservationEnd, ResponseClock, RouterLink, Select],
   host: { class: 'contents' },
   template: `
     @if (narrow() && current(); as c) {
@@ -127,10 +129,10 @@ function narrowSignal() {
           <span class="text-xs text-ink-muted">{{ i.t('leads.meetingsWeek') }}</span>
           <span class="tabular font-semibold" [class.text-positive]="p && p.week.meeting >= p.target.meetingsPerWeek">{{ p?.week?.meeting ?? '—' }} <span class="text-xs font-normal text-ink-muted">/ {{ p?.target?.meetingsPerWeek ?? '—' }}</span></span>
         </div>
-        <div class="flex shrink-0 snap-start flex-col justify-center rounded-[10px] border border-line px-3 py-1.5">
-          <span class="text-xs text-ink-muted">{{ i.t('leads.callbacksToday') }}</span>
+        <a routerLink="/agenda" class="flex shrink-0 snap-start flex-col justify-center rounded-[10px] border border-line px-3 py-1.5 text-ink no-underline">
+          <span class="text-xs text-ink-muted">{{ i.t('leads.callbacksToday') }} · {{ i.t('nav.agenda') }}</span>
           <span class="tabular font-semibold text-clock-ink">{{ counts.data()?.callbacks ?? '—' }}</span>
-        </div>
+        </a>
       </section>
       <div class="flex flex-wrap items-start gap-6">
         <section class="panel min-w-0 flex-[1_1_420px] max-lg:-mx-4 max-lg:rounded-none max-lg:border-x-0" aria-label="Lead list">
@@ -263,14 +265,14 @@ function narrowSignal() {
           <span class="text-[13px] text-ink-muted">{{ i.t('leads.meetingsWeek') }}</span>
           <span class="tabular text-lg font-semibold" [class.text-positive]="p && p.week.meeting >= p.target.meetingsPerWeek">{{ p?.week?.meeting ?? '—' }} <span class="text-sm font-normal text-ink-muted">/ {{ p?.target?.meetingsPerWeek ?? '—' }}</span></span>
         </div>
-        <div class="flex min-w-0 flex-col justify-center rounded-[12px] border border-line bg-surface px-4 py-2.5">
-          <span class="text-[13px] text-ink-muted">{{ i.t('leads.callbacksToday') }}</span>
+        <a routerLink="/agenda" class="flex min-w-0 flex-col justify-center rounded-[12px] border border-line bg-surface px-4 py-2.5 text-ink no-underline hover:border-line-strong">
+          <span class="flex justify-between gap-2 text-[13px] text-ink-muted">{{ i.t('leads.callbacksToday') }}<span class="font-semibold text-action">{{ i.t('nav.agenda') }}</span></span>
           <span class="flex min-w-0 items-baseline gap-2"><span class="tabular text-lg font-semibold text-clock-ink">{{ counts.data()?.callbacks ?? '—' }}</span>
             @if (callbacks.data()?.[0]; as cb) {
               <span class="flex min-w-0 flex-col text-xs leading-4 text-ink-muted"><span class="truncate">{{ i.dt(cb.callbackAt) }}</span><span class="truncate">{{ cb.client.name }}</span></span>
             }
           </span>
-        </div>
+        </a>
         <div class="flex flex-col justify-center rounded-[12px] border border-line bg-surface px-4 py-2.5">
           <span class="text-[13px] text-ink-muted">{{ i.t('leads.avgFirst') }}</span>
           <span class="tabular text-lg font-semibold">{{ p?.avgResponseMinutes != null ? i.dur(p!.avgResponseMinutes) : '—' }}</span>
@@ -547,6 +549,16 @@ function narrowSignal() {
       @if (c.note) {
         <p class="m-0 text-ink-muted [unicode-bidi:plaintext]">{{ c.note }}</p>
       }
+      @if (detail.data()?.id === c.id) {
+        @for (r of detail.data()!.reservations; track r.dealId) {
+          <div class="rounded-lg border border-line p-4">
+            <div class="flex flex-wrap items-center gap-2 text-sm font-semibold">{{ i.t('reserve.title') }} · <bdi>{{ r.unit }}</bdi><nv-reservation-end [dealId]="r.dealId" [unit]="r.unit" [expiresOn]="r.expiresOn" [canExtend]="r.canExtend" /></div>
+            @if (!r.canExtend) {
+              <p class="m-0 mt-1 text-[13px] text-ink-muted">{{ i.t('reserve.askMore') }}</p>
+            }
+          </div>
+        }
+      }
       @if (detail.data()?.id === c.id && detail.data()!.lastOwnAction; as own) {
         <div class="rounded-lg border border-line p-4">
           <div class="text-sm font-semibold">{{ i.t('leads.lastAction') }} · {{ i.t('actions.' + own.action) }}{{ own.lostReason ? ' · ' + i.t('lost.reasons.' + own.lostReason) : '' }}, {{ i.dt(own.createdAt) }}</div>
@@ -555,6 +567,7 @@ function narrowSignal() {
           }
         </div>
       }
+      <nv-matching-units [lead]="c" [share]="true" />
     </ng-template>
   `,
 })

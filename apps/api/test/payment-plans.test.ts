@@ -137,7 +137,7 @@ describe('payment plans', () => {
   it('a missing plan never blocks the sale: Operations are told and add it, then the accountant checks it', async () => {
     const lead = await newLead();
     await routeDown(lead);
-    const id = await deal(lead, 'DONE_DEAL', { propertyId: units[1], value: 2_000_000, plan: { note: 'Contract says 10% down' } });
+    const id = await deal(lead, 'DONE_DEAL', { propertyId: units[1], value: 2_000_000, confirmValue: true, plan: { note: 'Contract says 10% down' } });
     expect((await plan(id)).note).toBe('Contract says 10% down');
     expect((await alerts('ops', 'PLAN_NEEDED')).some((n) => n.data['dealId'] === id)).toBe(true);
     expect((await todo())[0].dealId).toBe(id);

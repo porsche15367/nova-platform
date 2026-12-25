@@ -8,6 +8,8 @@ import type { Db } from '../database/db';
 import { attachments, clients, deals, leadEvents, orgUnits, properties, users } from '../database/schema';
 import { hasRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
+import { SettingsService } from '../settings/settings.service';
+import { addDays, businessDay } from '../common/time';
 import { AccessService } from '../leads/access.service';
 import { laterDeal, notReplaced, reservationsBehind, sameUnit } from './replaced';
 
@@ -22,6 +24,7 @@ export class DealsService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly access: AccessService,
+    private readonly settings: SettingsService,
   ) {}
 
   /**
@@ -111,6 +114,9 @@ export class DealsService {
       project: r.d.project,
       developer: r.d.developer,
       value: r.d.value,
+      listPrice: r.d.listPrice,
+      expiresOn: r.d.expiresOn,
+      canExtend: this.access.canExtendReservation(a, r.d),
       financeStatus: r.d.financeStatus,
       planStatus: r.d.planStatus,
       contractPages: pagesOf(r.d.id),
@@ -158,7 +164,11 @@ export class DealsService {
           if (!back) throw new ConflictException(`Unit ${d.unit} has been taken since this deal was cancelled`);
         }
       }
-      await tx.update(deals).set({ financeStatus: status }).where(eq(deals.id, d.id));
+      // A cancelled reservation that comes back after its last day gets a full new period, not an instant "ended".
+      const today = businessDay();
+      const renew = was && !now && d.kind === 'RESERVATION' && (!d.expiresOn || d.expiresOn < today);
+      const expiresOn = renew ? addDays(today, (await this.settings.rules(a.companyId, tx)).reservationDays) : d.expiresOn;
+      await tx.update(deals).set({ financeStatus: status, expiresOn }).where(eq(deals.id, d.id));
       return { ok: true };
     });
   }

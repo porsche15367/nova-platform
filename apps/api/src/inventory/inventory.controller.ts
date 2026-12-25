@@ -49,6 +49,8 @@ const propertyFilterSchema = z.object({
 });
 type PropertyQuery = z.infer<typeof propertyFilterSchema>;
 
+const matchSchema = z.object({ lead: z.string().uuid(), limit: z.coerce.number().int().min(1).max(50).optional() });
+
 @Controller('inventory')
 export class InventoryController {
   constructor(
@@ -129,6 +131,12 @@ export class InventoryController {
   @Get('properties/count')
   propertiesCount(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(propertyFilterSchema)) f: PropertyQuery) {
     return this.inv.propertiesCount(a, f);
+  }
+
+  /** Available units that suit what a lead's client asked for, the closest first. */
+  @Get('matches')
+  matches(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(matchSchema)) q: z.infer<typeof matchSchema>) {
+    return this.inv.matches(a, q.lead, q.limit);
   }
 
   @Get('properties/:id/holder')

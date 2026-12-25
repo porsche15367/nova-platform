@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
-import type { CompanyRules, Role } from '@nova/shared';
+import { RESERVATION_MAX_DAYS, type CompanyRules, type Role } from '@nova/shared';
 import { api, errorMessage, query } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Confirm } from '../ui/confirm';
@@ -170,6 +170,15 @@ export class PersonalTargets {
           </div>
         </section>
         <section class="panel">
+          <nv-panel-title>{{ i.t('rules.reservations') }}</nv-panel-title>
+          <div class="flex flex-col gap-2 p-5">
+            <label class="field">{{ i.t('rules.reservationDays') }}
+              <input class="input w-28" type="number" min="1" [max]="maxReservation" [ngModel]="r.reservationDays" (ngModelChange)="set({ reservationDays: +$event })" />
+            </label>
+            <p class="m-0 text-[13px] text-ink-muted">{{ i.t('rules.reservationHint') }}</p>
+          </div>
+        </section>
+        <section class="panel">
           <nv-panel-title>{{ i.t('rules.recycling') }}</nv-panel-title>
           <div class="flex flex-col gap-2 p-5">
             <span class="text-[13px] font-medium">{{ i.t('rules.recycleRoles') }}</span>
@@ -195,6 +204,7 @@ export class RulesPage {
   protected readonly r = signal<CompanyRules | null>(null);
   protected readonly msg = signal<Msg>(null);
   protected readonly canEdit = computed(() => this.s.has('GM', 'CEO'));
+  protected readonly maxReservation = RESERVATION_MAX_DAYS;
   protected readonly alertRoles = ALERT_ROLES;
   protected readonly recycleRoles = RECYCLE_ROLES;
   protected readonly steps = STEPS;

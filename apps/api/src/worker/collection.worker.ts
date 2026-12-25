@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { reportError } from '../errors/error-tracking';
+import { ReservationsService } from '../deals/reservations.service';
 import { CollectionReminders } from '../collections/reminders.service';
 import { ChequeReminders } from '../finance/cheque-reminders.service';
 import { RegularReminders } from '../finance/regulars.service';
@@ -10,7 +11,7 @@ import { MonthlyAlerts } from '../finance/summary.service';
 
 const EVERY_MS = 60_000;
 
-/** Every minute, rings the accountant's reminders that have come due. Each one is claimed in the database, so replicas don't repeat it. */
+/** Every minute, sends the reminders that have come due: the accountant's, and reservations about to end. Each one is claimed in the database, so replicas don't repeat it. */
 @Injectable()
 export class CollectionWorker implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly log = new Logger('CollectionWorker');
@@ -25,6 +26,7 @@ export class CollectionWorker implements OnApplicationBootstrap, OnApplicationSh
     private readonly commissions: CommissionFiller,
     private readonly earned: CommissionReminders,
     private readonly monthly: MonthlyAlerts,
+    private readonly reservations: ReservationsService,
   ) {}
 
   onApplicationBootstrap() {
@@ -35,7 +37,7 @@ export class CollectionWorker implements OnApplicationBootstrap, OnApplicationSh
   async run() {
     if (this.busy) return;
     this.busy = true;
-    for (const [name, list] of [['Collection', this.reminders], ['Cheque', this.cheques], ['Staff cash', this.staff], ['Regular payment', this.regulars], ['Commission', this.commissions], ['Commission due', this.earned], ['Monthly', this.monthly]] as const) {
+    for (const [name, list] of [['Collection', this.reminders], ['Cheque', this.cheques], ['Staff cash', this.staff], ['Regular payment', this.regulars], ['Commission', this.commissions], ['Commission due', this.earned], ['Monthly', this.monthly], ['Reservation', this.reservations]] as const) {
       try {
         await list.sweep();
       } catch (e) {

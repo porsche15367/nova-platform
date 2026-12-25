@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Param, ParseUUIDPipe, Put } from '@nestjs/common';
 import { z } from 'zod';
-import { ROLES, resolveRules } from '@nova/shared';
+import { RESERVATION_MAX_DAYS, ROLES, resolveRules } from '@nova/shared';
 import { ZodPipe } from '../common/zod.pipe';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { hasRole, unitsWithRole } from '../auth/actor';
@@ -20,6 +20,8 @@ const rulesSchema = z.object({
   }),
   recycleRoles: z.array(z.enum(ROLES)),
   recycleSuggestAfterDays: z.number().int().min(1).max(365),
+  /** Left out by an app from before it existed: the saved number stays. */
+  reservationDays: z.number().int().min(1).max(RESERVATION_MAX_DAYS).optional(),
 });
 const targetSchema = z.object({
   userId: z.string().uuid(),
@@ -55,8 +57,8 @@ export class SettingsController {
 
   @Roles('GM')
   @Put('rules')
-  update(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(rulesSchema)) b: z.infer<typeof rulesSchema>) {
-    return this.settings.updateRules(a.companyId, a.userId, resolveRules(b));
+  async update(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(rulesSchema)) b: z.infer<typeof rulesSchema>) {
+    return this.settings.updateRules(a.companyId, a.userId, resolveRules({ ...(await this.settings.rules(a.companyId)), ...b }));
   }
 
   @Roles('GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER')

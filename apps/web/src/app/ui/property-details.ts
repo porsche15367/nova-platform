@@ -7,6 +7,7 @@ import { api } from '../core/api';
 import { fmtAgo, fmtDateTime, fmtMoney, fmtNumber, I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { whatsappLink } from '../core/whatsapp';
+import { ReservationEnd } from './reservation-bits';
 
 export const STATUS_TONE: Record<PropertyStatus, string> = {
   AVAILABLE: 'bg-positive-soft text-positive',
@@ -21,11 +22,29 @@ interface Ctx {
   close: (result?: 'edit') => void;
 }
 
+/** A short message a salesman can send a client, in the language the app is in. Says only what a client may know. */
+export function unitMessage(i: I18n, u: PropertyItem, p: ProjectItem | null) {
+  const t = i.t;
+  const lines = [
+    t('inv.waIntro'),
+    `${u.projectName} · ${u.developerName}`,
+    `${t('inv.waUnit', { code: u.code })} · ${t('types.' + u.propertyType)}`,
+    u.areaSqm ? `${t('inv.area')}: ${fmtNumber(u.areaSqm)} ${t('inv.sqm')}` : null,
+    u.rooms != null || u.bathrooms != null ? `${t('inv.roomsBaths')}: ${u.rooms ?? '—'} / ${u.bathrooms ?? '—'}` : null,
+    u.floor != null ? `${t('inv.floor')}: ${u.floor === 0 ? t('inv.ground') : u.floor}` : null,
+    u.finishing ? `${t('inv.finishing')}: ${t('finishing.' + u.finishing)}` : null,
+    p?.location ? `${t('inv.location')}: ${p.location}` : null,
+    p?.deliveryYear ? `${t('inv.deliveryYear')}: ${p.deliveryYear}` : null,
+    u.price > 0 ? t('inv.waPrice', { p: fmtNumber(u.price) }) : t('inv.priceOnRequest'),
+  ];
+  return lines.filter(Boolean).join('\n');
+}
+
 /** Everything known about one unit and its project, for anyone browsing Inventory. Editors can jump to the edit form. */
 @Component({
   selector: 'nv-property-details',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BrnDialogTitle, BrnDialogDescription],
+  imports: [BrnDialogTitle, BrnDialogDescription, ReservationEnd],
   host: { class: 'nv-dialog flex max-h-[calc(100dvh-2rem)] w-[min(560px,calc(100vw-2rem))] flex-col rounded-[16px] border border-line bg-surface shadow-xl' },
   template: `
     @let u = c.unit;
@@ -58,6 +77,9 @@ interface Ctx {
                 <div><dt class="text-ink-muted">{{ i.t('inv.theDeal') }}</dt><dd class="m-0 font-medium">{{ i.t('actions.' + h.kind) }} · <span class="tabular">{{ num(h.value) }} {{ i.t('common.egp') }}</span></dd></div>
                 <div><dt class="text-ink-muted">{{ i.t('common.status') }}</dt><dd class="m-0 font-medium">{{ i.t('finance.' + h.financeStatus) }}</dd></div>
                 <div><dt class="text-ink-muted">{{ i.t('inv.since') }}</dt><dd class="m-0 font-medium">{{ when(h.createdAt) }}</dd></div>
+                @if (h.expiresOn) {
+                  <div><dt class="text-ink-muted">{{ i.t('reserve.title') }}</dt><dd class="m-0"><nv-reservation-end [dealId]="h.dealId" [unit]="u.code" [expiresOn]="h.expiresOn" /></dd></div>
+                }
               </dl>
               @if (h.canOpenLead && s.leadLink(h.leadId)) {
                 <button type="button" class="btn btn-secondary mt-3" (click)="openLead(h.leadId)">{{ i.t('inv.openLead') }}</button>
@@ -151,24 +173,7 @@ export class PropertyDetailsDialog {
     if (link) void this.router.navigate(link);
   }
 
-  /** A short message a salesman can send a client, in the language the app is in. Says only what a client may know. */
-  protected whatsapp() {
-    const { unit: u, project: p } = this.c;
-    const t = (k: string, v?: Record<string, string | number>) => this.i.t(k, v);
-    const lines = [
-      t('inv.waIntro'),
-      `${u.projectName} · ${u.developerName}`,
-      `${t('inv.waUnit', { code: u.code })} · ${t('types.' + u.propertyType)}`,
-      u.areaSqm ? `${t('inv.area')}: ${fmtNumber(u.areaSqm)} ${t('inv.sqm')}` : null,
-      u.rooms != null || u.bathrooms != null ? `${t('inv.roomsBaths')}: ${u.rooms ?? '—'} / ${u.bathrooms ?? '—'}` : null,
-      u.floor != null ? `${t('inv.floor')}: ${u.floor === 0 ? t('inv.ground') : u.floor}` : null,
-      u.finishing ? `${t('inv.finishing')}: ${t('finishing.' + u.finishing)}` : null,
-      p?.location ? `${t('inv.location')}: ${p.location}` : null,
-      p?.deliveryYear ? `${t('inv.deliveryYear')}: ${p.deliveryYear}` : null,
-      u.price > 0 ? t('inv.waPrice', { p: fmtNumber(u.price) }) : t('inv.priceOnRequest'),
-    ];
-    return whatsappLink({ text: lines.filter(Boolean).join('\n') });
-  }
+  protected readonly whatsapp = () => whatsappLink({ text: unitMessage(this.i, this.c.unit, this.c.project) });
   protected readonly money = fmtMoney;
   protected readonly num = fmtNumber;
   protected ago(iso: string) {

@@ -109,6 +109,12 @@ export const LEAD_EVENT_TYPES = [
   'MEETING_MISSED',
   /** Someone corrected which campaign brought the lead in. */
   'CAMPAIGN_CHANGED',
+  /** Someone with the right gave a reservation more time. */
+  'RESERVATION_EXTENDED',
+  /** The reservation's last day passed without a done deal. */
+  'RESERVATION_ENDED',
+  /** Someone set or corrected who referred the client. */
+  'REFERRAL_CHANGED',
 ] as const;
 export type LeadEventType = (typeof LEAD_EVENT_TYPES)[number];
 

@@ -10,8 +10,12 @@ import {
   meetingRemindAt,
   meetingResultNeeded,
   NOT_REACHABLE_LIMIT,
+  valueGap,
+  VALUE_FAR,
   type MeetingCounts,
   type MeetingWindow,
+  type Agenda,
+  type ReferrerInput,
   type AssignableTarget,
   type MyLeadCountBlock,
   type MyLeadCounts,
@@ -55,7 +59,9 @@ import { addDays, businessDay, minutesFromNow } from '../common/time';
 import { env } from '../config/env';
 import { PlansService } from '../deals/plans.service';
 import { CampaignsService } from '../campaigns/campaigns.service';
+import { ReservationsService } from '../deals/reservations.service';
 import { AccessService } from './access.service';
+import { ReferralsService } from './referrals.service';
 import { AssignmentService, type AssignResult } from './assignment.service';
 import { keyset, STRUCTURE_MAX, warnIfCapped, type Key } from '../common/page';
 import { selectLeadPage, selectLeadSummaries } from './lead-query';
@@ -99,6 +105,9 @@ export interface LeadListFilter {
   /** view=meetings only. */
   when?: MeetingWindow;
 }
+
+/** The most leads one part of the agenda carries. The totals say when there are more. */
+const AGENDA_MAX = 200;
 
 const CLOSED_STATUSES = ['NOT_INTERESTED', 'DONE_DEAL'] as const;
 
@@ -146,6 +155,8 @@ export class LeadsService {
     private readonly perf: PerformanceService,
     private readonly plans: PlansService,
     private readonly campaigns: CampaignsService,
+    private readonly reservations: ReservationsService,
+    private readonly referrals: ReferralsService,
   ) {}
 
   // ---------- intake ----------
@@ -213,6 +224,9 @@ export class LeadsService {
       // The campaign's channel is the source, so the two never disagree.
       const source = campaign?.channel ?? input.source;
       if (!source) throw new BadRequestException('Pick where the lead came from');
+      const referrer = input.referrer
+        ? await this.referrals.resolve(tx, a.companyId, client.id, input.referrer)
+        : await this.referrals.fromText(tx, a.companyId, client.id, input.referredBy);
       const timed = kind === 'FRESH' || rules.coldCallsUseClock;
       const now = new Date();
       // Only Operations adds leads, so every new lead starts in Operations.
@@ -225,6 +239,7 @@ export class LeadsService {
           kind,
           source,
           campaignId: campaign?.id ?? null,
+          ...referrer,
           project: input.project ?? null,
           developer: input.developer ?? null,
           propertyType: input.propertyType ?? null,
@@ -387,8 +402,70 @@ export class LeadsService {
       history: history?.items ?? null,
       historyOlder: history?.nextCursor ?? null,
       lastOwnAction: own ? { action: own.action, note: own.note, lostReason: own.lostReason, createdAt: own.createdAt.toISOString() } : null,
+      reservations: await this.reservations.onLead(a, lead.id),
+      ...(this.access.canSeeReferrer(a) ? { referrer: await this.referrals.of(this.db, lead) } : {}),
       otherRequests: others.map((o) => ({ id: o.id, propertyType: o.propertyType, status: o.status, holder: o.holder })),
     };
+  }
+
+  /**
+   * One day of callbacks and meetings together, by time, for the caller's leads or their team's. Today starts with what is
+   * late: past its time with nothing recorded since. The strip of days counts late ones with today, where they show.
+   */
+  async agenda(a: CompanyActor, asked?: string): Promise<Agenda> {
+    const today = businessDay();
+    const day = asked && asked > today ? asked : today;
+    // Only one of the two is ever set, by the lead's latest outcome.
+    const at = sql`(case when ${leads.status} = 'CALL_BACK' then ${leads.callbackAt} else ${leads.meetingAt} end)`;
+    const planned = and(
+      this.access.leadScope(a),
+      or(and(eq(leads.status, 'CALL_BACK'), isNotNull(leads.callbackAt)), and(eq(leads.status, 'MEETING'), isNotNull(leads.meetingAt))),
+    );
+    const late = and(planned, sql`${at} <= now()`);
+    const onDay = and(planned, sql`${at} > now()`, sql`${at} >= ${dayStart(day)}`, sql`${at} < ${dayStart(addDays(day, 1))}`);
+    const view = { orderBy: [sql`${at} asc`, asc(leads.id)], limit: AGENDA_MAX, campaign: this.access.canSeeCampaign(a) };
+    const bucket = sql<string>`to_char(greatest(${at}, now()) at time zone ${env().BUSINESS_TZ}, 'YYYY-MM-DD')`;
+    const n = sql<number>`count(*)::int`;
+    const [items, lateItems, counts, lateCount, dayCount] = await Promise.all([
+      selectLeadSummaries(this.db, onDay, view),
+      day === today ? selectLeadSummaries(this.db, late, view) : [],
+      this.db.select({ day: bucket, n }).from(leads).where(and(planned, sql`${at} < ${dayStart(addDays(today, 7))}`)).groupBy(sql`1`),
+      day === today ? this.db.select({ n }).from(leads).where(late) : [{ n: 0 }],
+      this.db.select({ n }).from(leads).where(onDay),
+    ]);
+    const byDay = new Map(counts.map((c) => [c.day, c.n]));
+    return {
+      day,
+      today,
+      late: lateItems,
+      items,
+      lateTotal: lateCount[0]?.n ?? 0,
+      total: dayCount[0]?.n ?? 0,
+      days: Array.from({ length: 7 }, (_, i) => addDays(today, i)).map((d) => ({ day: d, n: byDay.get(d) ?? 0 })),
+    };
+  }
+
+  /** Employees for the "who referred them" picker. */
+  referrers(a: CompanyActor, q: string) {
+    return this.referrals.employees(a.companyId, q);
+  }
+
+  /** Sets, corrects or clears who referred the client. */
+  async setReferrer(a: CompanyActor, leadId: string, input: ReferrerInput | null) {
+    await this.db.transaction(async (tx) => {
+      const [lead] = await tx
+        .select()
+        .from(leads)
+        .where(and(eq(leads.id, leadId), eq(leads.companyId, a.companyId)))
+        .for('update');
+      if (!lead || !this.access.canSeeLead(a, lead)) throw new NotFoundException('Lead not found');
+      const next = await this.referrals.resolve(tx, a.companyId, lead.clientId, input);
+      if (next.referredByClientId === lead.referredByClientId && next.referredByUserId === lead.referredByUserId && next.referredByName === lead.referredByName) return;
+      const [was, now] = [await this.referrals.of(tx, lead), await this.referrals.of(tx, next)];
+      await tx.update(leads).set({ ...next, updatedAt: new Date() }).where(eq(leads.id, leadId));
+      await logEvent(tx, { companyId: a.companyId, leadId, type: 'REFERRAL_CHANGED', actorUserId: a.userId, data: { from: was?.name ?? null, to: now?.name ?? null, kind: now?.kind ?? null } });
+    });
+    return { ok: true };
   }
 
   async meetingCounts(a: CompanyActor): Promise<MeetingCounts> {
@@ -653,7 +730,7 @@ export class LeadsService {
    */
   private async takeUnit(tx: Tx, companyId: string, leadId: string, propertyId: string, kind: 'RESERVATION' | 'DONE_DEAL') {
     const [p] = await tx
-      .select({ id: properties.id, code: properties.code, status: properties.status, project: projects.name, developer: developers.name })
+      .select({ id: properties.id, code: properties.code, status: properties.status, price: properties.price, project: projects.name, developer: developers.name })
       .from(properties)
       .innerJoin(projects, eq(projects.id, properties.projectId))
       .innerJoin(developers, eq(developers.id, projects.developerId))
@@ -817,6 +894,18 @@ export class LeadsService {
         if (files.length !== CONTRACT_PAGES_REQUIRED) throw new BadRequestException('Upload the 5 contract pages again');
         const kind = input.action as 'RESERVATION' | 'DONE_DEAL';
         const unit = input.deal!.propertyId ? await this.takeUnit(tx, a.companyId, leadId, input.deal!.propertyId, kind) : null;
+        const value = Math.round(input.deal!.value);
+        const gap = valueGap(value, unit?.price);
+        if (unit && gap !== null && !input.deal!.confirmValue) {
+          // Nothing is saved: the app asks "is this right?" and sends the same deal again with confirmValue.
+          throw new BadRequestException({
+            code: VALUE_FAR,
+            message: `The value is ${Math.abs(gap)}% ${gap < 0 ? 'below' : 'above'} this unit's list price of EGP ${unit.price.toLocaleString('en-US')}. Check for a missing or an extra zero. If it is right, update the app or use the website to confirm it`,
+            listPrice: unit.price,
+            percent: gap,
+          });
+        }
+        const rules = await this.settings.rules(a.companyId, tx);
         const [deal] = await tx
           .insert(deals)
           .values({
@@ -831,7 +920,9 @@ export class LeadsService {
             unit: unit?.code ?? input.deal!.unit!.trim(),
             project: unit?.project ?? input.deal!.project ?? lead.project,
             developer: unit?.developer ?? input.deal!.developer ?? lead.developer,
-            value: Math.round(input.deal!.value),
+            value,
+            listPrice: unit?.price ?? null,
+            expiresOn: kind === 'RESERVATION' ? addDays(businessDay(now), rules.reservationDays) : null,
           })
           .returning();
         dealId = deal.id;
@@ -844,7 +935,7 @@ export class LeadsService {
           leadId,
           type: 'DEAL_CREATED',
           actorUserId: a.userId,
-          data: { dealId: deal.id, kind: deal.kind, value: deal.value, unit: deal.unit, sentTo: 'FINANCE' },
+          data: { dealId: deal.id, kind: deal.kind, value: deal.value, unit: deal.unit, sentTo: 'FINANCE', ...(gap !== null ? { listPrice: deal.listPrice, percent: gap } : {}), ...(deal.expiresOn ? { expiresOn: deal.expiresOn } : {}) },
         });
       }
       return { lead: updated, previousSeq: lead.clockSeq, clockWasRunning, action, remindAt, dealId, planMissing };
