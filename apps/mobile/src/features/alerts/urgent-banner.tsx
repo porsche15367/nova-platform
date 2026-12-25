@@ -11,9 +11,10 @@ import { useColors } from '@/lib/use-theme';
 import { Button } from '@/ui/button';
 import { Icon } from '@/ui/icon';
 import { Text } from '@/ui/text';
-import { alertText } from './text';
+import { notificationHref } from './link';
+import { alertLook, alertText } from './text';
 
-/** A lead that needs action now: shown above the tab bar until it's opened or put off. */
+/** A lead or a client payment that needs action now: shown above the tab bar until it's opened or put off. */
 export function UrgentBanner() {
   const n = useUrgent((s) => s.current);
   const set = useUrgent((s) => s.set);
@@ -23,6 +24,7 @@ export function UrgentBanner() {
   const insets = useSafeAreaInsets();
   if (!n) return null;
   const text = alertText(i, n, me?.id);
+  const href = notificationHref(n);
   return (
     <Animated.View
       entering={FadeInDown.duration(200)}
@@ -33,7 +35,7 @@ export function UrgentBanner() {
     >
       <View style={s.row}>
         <View style={[s.icon, { backgroundColor: c.urgentSoft }]}>
-          <Icon name="clock" size={20} color={c.urgent} />
+          <Icon name={alertLook(n).icon} size={20} color={c.urgent} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="bodyStrong">{text.title}</Text>
@@ -44,7 +46,7 @@ export function UrgentBanner() {
       </View>
       <View style={s.row}>
         <Button kind="secondary" label={i.t('mobile.later')} onPress={() => set(null)} grow />
-        {n.leadId ? (
+        {href ? (
           <Button
             kind="danger"
             label={i.t('common.open')}
@@ -53,7 +55,7 @@ export function UrgentBanner() {
             onPress={() => {
               set(null);
               void api.notifications.read([n.id]).catch(() => undefined);
-              router.push({ pathname: '/lead/[id]', params: { id: n.leadId! } });
+              router.push(href);
             }}
           />
         ) : null}

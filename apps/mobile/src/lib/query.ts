@@ -26,3 +26,8 @@ export const LEAD_KEYS = [['leads'], ['counts'], ['lead'], ['perf'], ['deals'], 
 export function refreshLeads() {
   for (const k of LEAD_KEYS) void queryClient.invalidateQueries({ queryKey: [...k] });
 }
+
+/** What the accountant follows: the lists, their counts and the open deal. */
+export function refreshCollections() {
+  void queryClient.invalidateQueries({ queryKey: ['collect'] });
+}

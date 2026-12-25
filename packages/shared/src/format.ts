@@ -19,12 +19,14 @@ export function westernDigits(s: string): string {
   return s.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String((d.charCodeAt(0) & 0xf) % 10));
 }
 
-export function fmtDateTime(iso: string | null | undefined, locale: Locale) {
+/** `year` is for records that are kept for good, where "12 Mar" alone is not enough. */
+export function fmtDateTime(iso: string | null | undefined, locale: Locale, year = false) {
   if (!iso) return '—';
   // The phones' engine ignores -u-nu-latn, so the digits are converted after formatting too.
   return westernDigits(new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
     day: 'numeric',
     month: 'short',
+    year: year ? 'numeric' : undefined,
     hour: 'numeric',
     minute: '2-digit',
   }).format(new Date(iso)));

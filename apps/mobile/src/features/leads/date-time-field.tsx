@@ -13,6 +13,7 @@ interface Props {
   value: Date | null;
   onChange: (d: Date) => void;
   minimumDate?: Date;
+  maximumDate?: Date;
   /** Only the day, such as a contract's date. */
   dateOnly?: boolean;
 }
@@ -21,7 +22,7 @@ interface Props {
  * The phone's own date and time pickers: the compact iOS pickers inline, and on Android the Material date
  * dialog followed by the time dialog.
  */
-export function DateTimeField({ label, value, onChange, minimumDate, dateOnly }: Props) {
+export function DateTimeField({ label, value, onChange, minimumDate, maximumDate, dateOnly }: Props) {
   const c = useColors();
   const i = useI18n();
   const scheme = useScheme();
@@ -39,6 +40,7 @@ export function DateTimeField({ label, value, onChange, minimumDate, dateOnly }:
             mode={dateOnly ? 'date' : 'datetime'}
             display="compact"
             minimumDate={minimumDate}
+            maximumDate={maximumDate}
             minuteInterval={5}
             accentColor={c.action}
             themeVariant={scheme}
@@ -56,6 +58,7 @@ export function DateTimeField({ label, value, onChange, minimumDate, dateOnly }:
       value: start,
       mode: 'date',
       minimumDate,
+      maximumDate,
       onChange: (e, day) => {
         if (e.type !== 'set' || !day) return;
         if (dateOnly) return onChange(day);

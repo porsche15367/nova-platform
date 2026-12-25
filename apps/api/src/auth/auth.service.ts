@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { and, asc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Me } from '@nova/shared';
+import { logLoginChange } from '../audit/audit';
 import { DB, REDIS } from '../common/tokens';
 import type { Db } from '../database/db';
 import { companies, memberships, orgUnits, sessions, users } from '../database/schema';
@@ -111,6 +112,7 @@ export class AuthService {
     await this.db.transaction(async (tx) => {
       await tx.update(users).set({ passwordHash: await hashPassword(next) }).where(eq(users.id, u.id));
       await tx.delete(sessions).where(and(eq(sessions.userId, u.id), ne(sessions.id, actor.sessionId)));
+      await logLoginChange(tx, actor, u.id, 'PASSWORD_CHANGED');
     });
     this.live.dropUser(u.id, actor.sessionId);
   }
