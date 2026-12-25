@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq } from 'drizzle-orm';
-import type { PersonRef, ProfileItem, ProfilePlacement, Role } from '@nova/shared';
+import { auditChanges, type PersonRef, type ProfileItem, type ProfilePlacement, type Role } from '@nova/shared';
+import { logLoginChange } from '../audit/audit';
 import { DB } from '../common/tokens';
 import type { Db } from '../database/db';
 import { companies, memberships, orgUnits, users } from '../database/schema';
@@ -162,7 +163,13 @@ export class ProfileService {
       const phone = input.phone?.trim() || null;
       if (phone && !/^\+?[\d\s\-()]+$/.test(phone)) throw new BadRequestException('Use only digits, spaces, dashes, brackets and a leading +');
       if (phone && phone.replace(/\D/g, '').length < 8) throw new BadRequestException('Phone number looks too short');
-      await this.db.update(users).set({ phone }).where(eq(users.id, actor.userId));
+      await this.db.transaction(async (tx) => {
+        const [was] = await tx.select({ phone: users.phone }).from(users).where(eq(users.id, actor.userId)).for('update');
+        const changes = auditChanges(was, { phone });
+        if (!changes.length) return;
+        await tx.update(users).set({ phone }).where(eq(users.id, actor.userId));
+        await logLoginChange(tx, actor, actor.userId, 'LOGIN_CHANGED', { changes });
+      });
     }
     return { ok: true };
   }

@@ -87,6 +87,7 @@ export const appRoutes: Routes = [
           { path: 'people', loadComponent: () => import('./pages/admin/people').then((m) => m.PeoplePage) },
           { path: 'org', loadComponent: () => import('./pages/admin/org').then((m) => m.OrgPage) },
           { path: 'companies', canActivate: [roles('CEO')], loadComponent: () => import('./pages/admin/companies').then((m) => m.CompaniesPage) },
+          { path: 'changes', canActivate: [roles('CEO', 'GM')], loadComponent: () => import('./pages/admin/changes').then((m) => m.ChangesPage) },
         ],
       },
       { path: '**', redirectTo: '' },

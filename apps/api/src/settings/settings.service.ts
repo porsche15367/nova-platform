@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { resolveRules, type CompanyRules, type Target } from '@nova/shared';
+import { auditChanges, flatRules, resolveRules, type CompanyRules, type Target } from '@nova/shared';
+import { logAudit } from '../audit/audit';
 import { DB } from '../common/tokens';
 import { STRUCTURE_MAX, warnIfCapped } from '../common/page';
 import type { Db, DbOrTx } from '../database/db';
@@ -16,13 +17,18 @@ export class SettingsService {
   }
 
   async updateRules(companyId: string, userId: string, rules: CompanyRules) {
-    await this.db
-      .insert(companySettings)
-      .values({ companyId, rules, updatedBy: userId })
-      .onConflictDoUpdate({
-        target: companySettings.companyId,
-        set: { rules, updatedBy: userId, updatedAt: new Date() },
-      });
+    await this.db.transaction(async (tx) => {
+      const [was] = await tx.select().from(companySettings).where(eq(companySettings.companyId, companyId)).for('update');
+      await tx
+        .insert(companySettings)
+        .values({ companyId, rules, updatedBy: userId })
+        .onConflictDoUpdate({
+          target: companySettings.companyId,
+          set: { rules, updatedBy: userId, updatedAt: new Date() },
+        });
+      const changes = auditChanges(flatRules(resolveRules(was?.rules)), flatRules(rules));
+      if (changes.length) await logAudit(tx, { companyId, actorId: userId, type: 'RULES_CHANGED', data: { changes } });
+    });
     return this.rules(companyId);
   }
 
@@ -44,20 +50,36 @@ export class SettingsService {
     return warnIfCapped(rows, 'personal targets');
   }
 
-  async setPersonalTarget(companyId: string, input: { userId: string; interestedPerDay: number; meetingsPerWeek: number; reason?: string | null }) {
-    await this.db
-      .insert(personalTargets)
-      .values({ companyId, ...input })
-      .onConflictDoUpdate({
-        target: [personalTargets.companyId, personalTargets.userId],
-        set: { interestedPerDay: input.interestedPerDay, meetingsPerWeek: input.meetingsPerWeek, reason: input.reason ?? null },
-      });
+  async setPersonalTarget(
+    companyId: string,
+    actorId: string,
+    input: { userId: string; interestedPerDay: number; meetingsPerWeek: number; reason?: string | null },
+  ) {
+    const { userId, ...rest } = input;
+    const target = { ...rest, reason: rest.reason ?? null };
+    await this.db.transaction(async (tx) => {
+      const [was] = await tx
+        .select({ interestedPerDay: personalTargets.interestedPerDay, meetingsPerWeek: personalTargets.meetingsPerWeek, reason: personalTargets.reason })
+        .from(personalTargets)
+        .where(and(eq(personalTargets.companyId, companyId), eq(personalTargets.userId, userId)))
+        .for('update');
+      await tx
+        .insert(personalTargets)
+        .values({ companyId, userId, ...target })
+        .onConflictDoUpdate({ target: [personalTargets.companyId, personalTargets.userId], set: target });
+      const changes = auditChanges(was ?? null, target);
+      if (changes.length) await logAudit(tx, { companyId, actorId, subjectId: userId, type: 'TARGET_SET', data: { changes } });
+    });
   }
 
-  async removePersonalTarget(companyId: string, userId: string) {
-    await this.db
-      .delete(personalTargets)
-      .where(and(eq(personalTargets.companyId, companyId), eq(personalTargets.userId, userId)));
+  async removePersonalTarget(companyId: string, actorId: string, userId: string) {
+    await this.db.transaction(async (tx) => {
+      const [was] = await tx
+        .delete(personalTargets)
+        .where(and(eq(personalTargets.companyId, companyId), eq(personalTargets.userId, userId)))
+        .returning();
+      if (was) await logAudit(tx, { companyId, actorId, subjectId: userId, type: 'TARGET_REMOVED' });
+    });
   }
 
   /** Target per salesman: their personal target, else the company default. */

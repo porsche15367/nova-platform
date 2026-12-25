@@ -295,6 +295,13 @@
       "when": 1798225665420,
       "tag": "0041_campaigns_meetings",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798231565144,
+      "tag": "0042_audit_events",
+      "breakpoints": true
     }
   ]
 }

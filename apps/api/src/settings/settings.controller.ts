@@ -73,7 +73,7 @@ export class SettingsController {
   @Put('targets')
   async setTarget(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(targetSchema)) b: z.infer<typeof targetSchema>) {
     await this.assertCanManage(a, b.userId);
-    await this.settings.setPersonalTarget(a.companyId, b);
+    await this.settings.setPersonalTarget(a.companyId, a.userId, b);
     return { ok: true };
   }
 
@@ -81,7 +81,7 @@ export class SettingsController {
   @Delete('targets/:userId')
   async removeTarget(@CurrentActor() a: CompanyActor, @Param('userId', ParseUUIDPipe) userId: string) {
     await this.assertCanManage(a, userId);
-    await this.settings.removePersonalTarget(a.companyId, userId);
+    await this.settings.removePersonalTarget(a.companyId, a.userId, userId);
     return { ok: true };
   }
 }
