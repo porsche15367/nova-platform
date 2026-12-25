@@ -5,6 +5,9 @@ name: Mobile build
 # On a pull request, the label "mobile-build" starts an Android staging build of that PR,
 # "mobile-build-ios" an iPhone testflight build that uploads itself to TestFlight when it finishes,
 # and "mobile-submit-ios" uploads the newest finished iPhone build to TestFlight.
+# "mobile-update" sends the PR's JavaScript to the installed test apps (channel "staging") without a new build,
+# so it uses no build credits. It only fits when nothing native changed since the installed build: no new or updated
+# library with native code and no app.json change that matters (name, icon, permissions, plugins). Otherwise build.
 # Uploads use the App Store Connect key stored on Expo for this app (App Manager role).
 # Secret: EXPO_TOKEN. CI only ever runs non-interactive builds with the credentials already stored on Expo.
 # iPhone signing is set up once, by the Apple account owner, with `eas credentials -p ios` on their own machine.
@@ -27,7 +30,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'mobile-build' || github.event.label.name == 'mobile-build-ios' || github.event.label.name == 'mobile-submit-ios'
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'mobile-build' || github.event.label.name == 'mobile-build-ios' || github.event.label.name == 'mobile-submit-ios' || github.event.label.name == 'mobile-update'
     runs-on: ubuntu-latest
     env:
       PLATFORM: ${{ inputs.platform || (github.event.label.name == 'mobile-build-ios' && 'ios' || 'android') }}
@@ -49,6 +52,12 @@ jobs:
           set -o pipefail
           if [ "$LABEL" = "mobile-submit-ios" ]; then
             cmd=(eas submit --platform ios --profile testflight --latest --non-interactive --no-wait)
+          elif [ "$LABEL" = "mobile-update" ]; then
+            # The build profile's variables don't apply to updates, so the test server's address is passed here.
+            EXPO_PUBLIC_API_URL="$(jq -er .build.staging.env.EXPO_PUBLIC_API_URL eas.json)"
+            export EXPO_PUBLIC_API_URL
+            (cd ../.. && pnpm --filter @nova/shared --filter @nova/api-client build)
+            cmd=(eas update --channel staging --environment preview --message "Test update $(git rev-parse --short HEAD)" --non-interactive)
           else
             cmd=(eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait)
             # TestFlight builds upload themselves as soon as they finish. Production uploads stay a manual step.

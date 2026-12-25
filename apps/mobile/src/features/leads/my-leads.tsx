@@ -238,6 +238,12 @@ function TodayStrip({ callbacks }: { callbacks?: number }) {
   const i = useI18n();
   const perf = useQuery({ queryKey: ['perf', 'me'], queryFn: () => api.performance.me() });
   const p = perf.data;
+  const booked = useQuery({
+    queryKey: ['leads', 'meeting-counts'],
+    queryFn: () => api.leads.meetingCounts(),
+    refetchInterval: 60_000,
+  }).data;
+  const late = !!booked?.LATE;
   const cards: Array<{ label: string; value: string; done?: boolean }> = [
     {
       label: i.t('leads.interestedToday'),
@@ -253,6 +259,24 @@ function TodayStrip({ callbacks }: { callbacks?: number }) {
   ];
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.strip}>
+      {late || booked?.TODAY ? (
+        <Pressable
+          onPress={() => router.push({ pathname: '/meetings', params: { when: late ? 'LATE' : 'TODAY' } })}
+          style={[
+            s.card,
+            { backgroundColor: late ? c.clockSoft : c.surface, borderColor: late ? c.clockSoft : c.line },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={`${i.t('meetings.title')}, ${i.t(`meetings.when.${late ? 'LATE' : 'TODAY'}`)}: ${late ? booked?.LATE : booked?.TODAY}`}
+        >
+          <Text variant="small" tone={late ? 'clock' : 'muted'} numberOfLines={1}>
+            {`${i.t('meetings.title')} · ${i.t(`meetings.when.${late ? 'LATE' : 'TODAY'}`)}`}
+          </Text>
+          <Text variant="title" tabular tone={late ? 'clock' : 'ink'}>
+            {String(late ? booked?.LATE : booked?.TODAY)}
+          </Text>
+        </Pressable>
+      ) : null}
       {cards.map((k) => (
         <View
           key={k.label}

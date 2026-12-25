@@ -15,18 +15,18 @@ import { usePullRefresh } from '@/lib/use-pull-refresh';
 
 type View_ = 'all' | 'overdue';
 
-/** For managers: every lead they can see (their team, unit or company, as the server decides), with who has it. */
-export function AllLeads() {
+/** For managers: every lead they can see (their team, unit or company, as the server decides), or one campaign's, with who has it. */
+export function AllLeads({ campaignId }: { campaignId?: string }) {
   const c = useColors();
   const i = useI18n();
   const [which, setWhich] = useState<View_>('all');
   const [q, setQ] = useState('');
   const query = useDebounced(q.trim(), 300);
   const list = useInfiniteQuery({
-    queryKey: ['leads', 'all', which, query],
+    queryKey: ['leads', 'all', which, query, campaignId],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
-      api.leads.list({ view: which, q: query || undefined, limit: 50, cursor: pageParam }),
+      api.leads.list({ view: which, q: query || undefined, campaignId, limit: 50, cursor: pageParam }),
     getNextPageParam: (p) => p.nextCursor ?? undefined,
     refetchInterval: 30_000,
   });

@@ -17,6 +17,12 @@ describe('lead text', () => {
     expect(budget(en, { budgetMin: null, budgetMax: null })).toBeNull();
   });
 
+  it('keeps an Arabic budget range right to left, though it starts with a Latin amount', () => {
+    expect(budget(translator('ar'), { budgetMin: 4_000_000, budgetMax: 5_500_000 })).toBe(
+      '\u20674M إلى 5.5M\u2069',
+    );
+  });
+
   it('builds one-tap Call and WhatsApp links from the stored number', () => {
     expect(telLink('201001234567')).toBe('tel:+201001234567');
     expect(waLink('+20 100 123 4567')).toBe('https://wa.me/201001234567');
