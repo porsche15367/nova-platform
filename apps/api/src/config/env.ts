@@ -18,7 +18,20 @@ const schema = z.object({
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   APP_SECRET: z.string().min(16).default('dev-only-secret-change-me'),
+  /** A sign-in lasts this long after it was last used. */
   SESSION_DAYS: z.coerce.number().default(7),
+  /** And never longer than this in total: after it, the person signs in again. */
+  SESSION_MAX_DAYS: z.coerce.number().default(30),
+  /** Error tracking (Sentry). Off while empty. */
+  SENTRY_DSN: z.string().optional(),
+  /** Shown on each error, so the test site and production stay apart. Railway names its environments itself. */
+  SENTRY_ENVIRONMENT: z.string().default(process.env.RAILWAY_ENVIRONMENT_NAME ?? process.env.NODE_ENV ?? 'development'),
+  /** Nightly database backups by the worker. On in production builds, off in development and tests. */
+  BACKUP_ENABLED: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v === '' ? process.env.NODE_ENV === 'production' : v === 'true' || v === '1')),
+  BACKUP_KEEP_DAYS: z.coerce.number().int().min(7).default(30),
   /** Business time zone for "today" and "this week" in performance. */
   BUSINESS_TZ: z.string().default('Africa/Cairo'),
   /** Phone push notifications through Expo's push service. Off in tests. */

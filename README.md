@@ -122,6 +122,7 @@ managers), `mahmoud`, `hady`, `tarek` (team leaders), `youssef`, `mona`, `ahmed.
 | `pnpm build` / `pnpm typecheck` / `pnpm test` | Everything, through Turborepo (what CI runs) |
 | `pnpm db:generate` | After editing `apps/api/src/database/schema.ts`, writes a new SQL migration |
 | `pnpm db:migrate` | Applies pending migrations to `DATABASE_URL` |
+| `pnpm --filter @nova/api db:backup now` | Backs up `DATABASE_URL` and checks it restores (needs `pg_dump`); see [docs/backups.md](docs/backups.md) |
 
 API tests are end-to-end against a real Postgres and Redis (`DATABASE_URL` defaults to
 `postgres://nova:nova@localhost:5432/nova_test`, Redis db 15). They cover the whole chain, access
@@ -146,10 +147,17 @@ private network, so the login cookie stays first-party and there is no CORS to m
 ## Security notes
 
 - Passwords hashed with Argon2id; 5 wrong attempts lock the account for 15 minutes; per-IP login limit.
-- Sessions are server-side, behind an httpOnly SameSite cookie (bearer token for mobile), sliding 7 days.
+- Sessions are server-side, behind an httpOnly SameSite cookie (bearer token for mobile), sliding 7 days and never
+  over 30 (`SESSION_MAX_DAYS`). Signing out, a password reset or turning a login off also cuts its live alert connections at once.
 - Every query is scoped by company and by the caller's place in the org chart.
 - Lead history is append-only at the database level.
 - Contract files are private and only reachable through short-lived signed links, for people who can see the deal.
+
+## Backups and error tracking
+
+- The worker backs up the database daily and proves each backup by restoring it into a scratch database: [docs/backups.md](docs/backups.md).
+- Unexpected errors in the API, worker and web app go to Sentry when `SENTRY_DSN` is set on `api`, `worker` and `web`. Without it nothing is
+  sent. Reports carry ids only: request bodies, cookies, addresses' query strings, query values, emails and phone numbers are removed first.
 
 ## Not in this release yet
 

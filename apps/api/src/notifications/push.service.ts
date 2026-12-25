@@ -5,6 +5,7 @@ import { DB } from '../common/tokens';
 import type { Db } from '../database/db';
 import { notifications, pushDevices, sessions, users } from '../database/schema';
 import { env } from '../config/env';
+import { reportError } from '../errors/error-tracking';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 /** Expo takes up to 100 messages per request. */
@@ -87,10 +88,12 @@ export class PushService {
         } catch (e) {
           // One failed batch never stops the rest.
           this.log.warn(`Push batch failed: ${(e as Error).message}`);
+          reportError(e, { job: 'push' });
         }
       }
     } catch (e) {
       this.log.warn(`Push failed: ${(e as Error).message}`);
+      reportError(e, { job: 'push' });
     }
   }
 

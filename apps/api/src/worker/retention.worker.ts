@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import { reportError } from '../errors/error-tracking';
 import { createRedis } from '../redis/redis.module';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -32,6 +33,7 @@ export class RetentionWorker implements OnApplicationBootstrap, OnApplicationShu
       this.log.log(`Pruned ${n} old notifications`);
     } catch (e) {
       this.log.error(`Notification cleanup failed: ${(e as Error).message}`);
+      reportError(e, { job: 'notification-cleanup' });
       // Let the next hourly try run instead of waiting out the day; release only our own lock.
       if (held) {
         await this.redis

@@ -1,9 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { env } from '../config/env';
 
 /**
@@ -36,6 +39,59 @@ export class StorageService {
     const file = this.localPath(key);
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, body);
+  }
+
+  /** Uploads a file from disk without holding it in memory. */
+  async putFile(key: string, from: string, contentType: string) {
+    if (env().STORAGE_DRIVER === 's3') {
+      const { size } = await stat(from);
+      await this.client().send(
+        new PutObjectCommand({ Bucket: env().S3_BUCKET, Key: key, Body: createReadStream(from), ContentLength: size, ContentType: contentType }),
+      );
+      return;
+    }
+    const file = this.localPath(key);
+    await mkdir(path.dirname(file), { recursive: true });
+    await copyFile(from, file);
+  }
+
+  /** Downloads a stored file to disk. */
+  async getFile(key: string, to: string) {
+    if (env().STORAGE_DRIVER === 's3') {
+      const res = await this.client().send(new GetObjectCommand({ Bucket: env().S3_BUCKET, Key: key }));
+      await pipeline(res.Body as Readable, createWriteStream(to));
+      return;
+    }
+    await copyFile(this.localPath(key), to);
+  }
+
+  /** The keys directly under a folder, e.g. "backups", in order. */
+  async list(folder: string): Promise<string[]> {
+    if (env().STORAGE_DRIVER === 's3') {
+      const keys: string[] = [];
+      let token: string | undefined;
+      do {
+        const res = await this.client().send(
+          new ListObjectsV2Command({ Bucket: env().S3_BUCKET, Prefix: `${folder}/`, ContinuationToken: token }),
+        );
+        for (const o of res.Contents ?? []) if (o.Key) keys.push(o.Key);
+        token = res.NextContinuationToken;
+      } while (token);
+      return keys.sort();
+    }
+    const names = await readdir(this.localPath(folder)).catch((e: NodeJS.ErrnoException) => {
+      if (e.code === 'ENOENT') return [];
+      throw e;
+    });
+    return names.map((n) => `${folder}/${n}`).sort();
+  }
+
+  async remove(key: string) {
+    if (env().STORAGE_DRIVER === 's3') {
+      await this.client().send(new DeleteObjectCommand({ Bucket: env().S3_BUCKET, Key: key }));
+      return;
+    }
+    await rm(this.localPath(key), { force: true });
   }
 
   /** A link that works for 5 minutes. */

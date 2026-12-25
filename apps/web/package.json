@@ -19,6 +19,7 @@
     "@fontsource-variable/readex-pro": "^5.3.1",
     "@nova/api-client": "workspace:*",
     "@nova/shared": "workspace:*",
+    "@sentry/browser": "^11.29.0",
     "@spartan-ng/brain": "1.11.3",
     "cn": "^0.5.2",
     "read-excel-file": "^9.3.30",

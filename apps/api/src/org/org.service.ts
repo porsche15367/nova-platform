@@ -5,6 +5,7 @@ import { DB } from '../common/tokens';
 import { keyset, STRUCTURE_MAX, warnIfCapped, type Key } from '../common/page';
 import type { Db, DbOrTx, Tx } from '../database/db';
 import { companies, leads, memberships, orgUnits, sectors, sessions, users } from '../database/schema';
+import { LiveSockets } from '../redis/live-sockets';
 import { hashPassword } from '../auth/password';
 import { hasRole, type Actor } from '../auth/actor';
 import { askWhoTakesThem, nothingAfter, type AfterCommit, type Leaving, type LeavingHandler } from './leaving';
@@ -35,7 +36,10 @@ const PEOPLE_KEYS: Key[] = [
 export class OrgService {
   private leaving?: LeavingHandler;
 
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly live: LiveSockets,
+  ) {}
 
   /** The sales module passes on open leads when someone leaves. Without it, there is nothing to pass on. */
   onLeaving(handler: LeavingHandler) {
@@ -549,6 +553,7 @@ export class OrgService {
         .where(eq(users.id, userId));
       await tx.delete(sessions).where(eq(sessions.userId, userId));
     });
+    this.live.dropUser(userId);
     return { ok: true };
   }
 
@@ -569,6 +574,7 @@ export class OrgService {
       await tx.delete(sessions).where(eq(sessions.userId, userId));
       return this.passOn(tx, { userId }, handover, actor.userId);
     });
+    if (!active) this.live.dropUser(userId);
     await after();
     return { ok: true };
   }

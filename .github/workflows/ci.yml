@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env: { POSTGRES_USER: nova, POSTGRES_PASSWORD: nova, POSTGRES_DB: nova_test }
         ports: ['5432:5432']
         options: >-
@@ -25,6 +25,13 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
+      # The backup tests run pg_dump and pg_restore: the same version as the database, and as staging.
+      - name: Postgres 18 client tools
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm typecheck
@@ -38,7 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env: { POSTGRES_USER: nova, POSTGRES_PASSWORD: nova, POSTGRES_DB: nova_deploy }
         ports: ['5432:5432']
         options: >-
@@ -58,6 +65,7 @@ jobs:
         -e SEED_ACTIVITY=false
         -e STORAGE_DRIVER=local
         -e STORAGE_DIR=/tmp/storage
+        -e BACKUP_ENABLED=false
         -e PORT=4000
     steps:
       - uses: actions/checkout@v4
@@ -78,6 +86,11 @@ jobs:
           curl -fsS http://localhost:4000/api/health
           sleep 5
           test "$(docker inspect -f '{{.State.Running}}' worker)" = true
+      - name: Back up the database with the image's own tools, and restore it into a new one
+        run: |
+          docker exec api node dist/backup.js now
+          docker run --rm --network host -e PGPASSWORD=nova postgres:18 createdb -h localhost -U nova nova_restored
+          docker exec -e RESTORE_DATABASE_URL=postgres://nova:nova@localhost:5432/nova_restored api node dist/backup.js restore latest
       - name: Start the web app and load the login page
         run: |
           docker run -d --name web -e PORT=8080 -e API_URL=http://localhost:4000 --network host nova-web
