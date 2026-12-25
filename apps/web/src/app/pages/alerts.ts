@@ -13,7 +13,7 @@ import { Session } from '../core/session';
 import { LeadMoveAccess, MoveLeadDialog, movable } from '../ui/move-lead-dialog';
 import { Empty, PageHeader } from '../ui/ui';
 
-const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALLBACK_DUE', 'DEAL_CREATED'] as const;
+const FILTERS = ['ALL', 'CLOCK_EXPIRED', 'AUTO_SWITCHED', 'LEAD_ASSIGNED', 'CALLBACK_DUE', 'MEETING_DUE', 'DEAL_CREATED'] as const;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,

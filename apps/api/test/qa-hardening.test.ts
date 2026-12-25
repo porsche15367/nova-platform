@@ -7,6 +7,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { and, eq, sql } from 'drizzle-orm';
 import { resetInfra } from './setup';
+import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
@@ -47,7 +48,7 @@ const mship = async (who: string) =>
   (await db.select().from(memberships).where(and(eq(memberships.userId, U(who)), eq(memberships.companyId, seed.companyId), eq(memberships.isActive, true))))[0];
 let phoneSeq = 0;
 async function newLead() {
-  const r = await (await as('ops')).post('/api/leads').send({ phone: `0105${String(5000000 + ++phoneSeq).slice(-7)}`, clientName: 'QA Hardening', source: 'FACEBOOK', propertyType: 'APARTMENT' });
+  const r = await (await as('ops')).post('/api/leads').send({ phone: `0105${String(5000000 + ++phoneSeq).slice(-7)}`, clientName: 'QA Hardening', campaignId: await campaign('FACEBOOK'), propertyType: 'APARTMENT' });
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   return r.body.id as string;
 }

@@ -288,6 +288,13 @@
       "when": 1798098506497,
       "tag": "0040_supplier_tax_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798225665420,
+      "tag": "0041_campaigns_meetings",
+      "breakpoints": true
     }
   ]
 }

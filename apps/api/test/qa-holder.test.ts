@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { resetInfra } from './setup';
+import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
@@ -34,7 +35,7 @@ async function newLead() {
   phoneSeq += 1;
   const r = await (await as('ops'))
     .post('/api/leads')
-    .send({ phone: `0108${String(1000000 + phoneSeq).slice(-7)}`, clientName: `Holder Client ${phoneSeq}`, source: 'FACEBOOK', propertyType: 'APARTMENT' });
+    .send({ phone: `0108${String(1000000 + phoneSeq).slice(-7)}`, clientName: `Holder Client ${phoneSeq}`, campaignId: await campaign('FACEBOOK'), propertyType: 'APARTMENT' });
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   return r.body.id as string;
 }

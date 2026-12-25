@@ -9,6 +9,9 @@ import type {
   LeadSource,
   LeadStage,
   LeadStatus,
+  LostReason,
+  MeetingPlace,
+  MeetingResult,
   PropertyType,
 } from './leads';
 import type { GroupRole, OrgUnitKind, Role } from './roles';
@@ -64,6 +67,15 @@ export interface LeadSummary {
   clockDeadline: string | null;
   clockExpiredAt: string | null;
   callbackAt: string | null;
+  /** The booked meeting, while Meeting is the latest outcome. */
+  meetingAt: string | null;
+  meetingPlace: MeetingPlace | null;
+  /** Why the client isn't interested, while Not interested is the latest outcome. */
+  lostReason: LostReason | null;
+  /** Not reachable in a row, by the salesman who holds it now. */
+  notReachableCount: number;
+  /** The campaign that brought the lead in. Left out for salesmen, who never see it. */
+  campaign?: { id: string; name: string } | null;
   lastActionAt: string | null;
   createdAt: string;
 }
@@ -71,6 +83,11 @@ export interface LeadSummary {
 /** When a salesman's lead reached them, for the My leads filter. Days are in the business time zone. */
 export const ASSIGNED_WINDOWS = ['TODAY', 'WEEK', 'OLDER'] as const;
 export type AssignedWindow = (typeof ASSIGNED_WINDOWS)[number];
+
+/** Booked meetings by when they are. LATE: past their time with nothing recorded yet. */
+export const MEETING_WINDOWS = ['TODAY', 'UPCOMING', 'LATE'] as const;
+export type MeetingWindow = (typeof MEETING_WINDOWS)[number];
+export type MeetingCounts = Record<MeetingWindow, number>;
 
 /** Search and Filters on My leads. The counts and the list both apply them. */
 export type MyLeadFilters = {
@@ -95,6 +112,8 @@ export interface MyLeadCounts {
   fresh: number;
   cold: number;
   callbacks: number;
+  /** Booked meetings that are today or earlier, with nothing recorded since. */
+  meetings: number;
   needsAction: number;
   ALL: MyLeadCountBlock;
   FRESH: MyLeadCountBlock;
@@ -114,7 +133,7 @@ export interface LeadDetail extends LeadSummary {
   history: LeadEvent[] | null;
   /** The newest page of history comes with the lead; pass this to /leads/:id/history for older events. */
   historyOlder?: string | null;
-  lastOwnAction: { action: LeadAction; note: string | null; createdAt: string } | null;
+  lastOwnAction: { action: LeadAction; note: string | null; lostReason: LostReason | null; createdAt: string } | null;
   otherRequests: Array<{ id: string; propertyType: PropertyType | null; status: LeadStatus; holder: PersonRef | null }>;
 }
 
@@ -136,7 +155,12 @@ export interface CreateLeadInput {
   phone: string;
   clientName: string;
   kind?: LeadKind;
-  source: LeadSource;
+  /** Required for a fresh lead, optional for a cold call. The lead takes its source from it. */
+  campaignId?: string | null;
+  /** The campaign by name, from an Excel import. */
+  campaign?: string | null;
+  /** Only needed without a campaign. */
+  source?: LeadSource;
   propertyType?: PropertyType | null;
   rooms?: number | null;
   bathrooms?: number | null;
@@ -153,6 +177,13 @@ export interface RecordActionInput {
   action: LeadAction;
   note?: string | null;
   callbackAt?: string | null;
+  /** Required with Meeting. */
+  meetingAt?: string | null;
+  meetingPlace?: MeetingPlace | null;
+  /** Required once a booked meeting's time has passed: did it take place? */
+  meetingResult?: MeetingResult | null;
+  /** Required with Not interested. */
+  lostReason?: LostReason | null;
   /** A deal names its unit by picking it from Inventory (propertyId), which also fills in the unit code, project and developer. */
   deal?: { propertyId?: string | null; unit?: string | null; value: number; project?: string | null; developer?: string | null; plan?: DealPlanChoice | null } | null;
   contractAttachmentIds?: string[];
@@ -165,7 +196,7 @@ export interface AssignInput {
 
 export interface NotificationItem {
   id: string;
-  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED' | 'AUTO_SWITCH_FAILED' | 'CALLBACK_MISSED' | 'UNIT_RELEASED' | 'PAYMENT_TO_APPROVE' | 'PAYMENT_APPROVED' | 'PAYMENT_REJECTED' | 'APPROVAL_HANDED' | 'PLAN_NEEDED' | 'PLAN_RETURNED' | 'PLAN_READY' | 'RATE_TO_APPROVE' | 'RATE_APPROVED' | 'RATE_REJECTED' | 'COMMISSION_DUE' | 'COMMISSION_READY' | 'COMMISSION_MANY' | 'COLLECT_DUE' | 'CHEQUE_IN_DUE' | 'CHEQUE_OUT_DUE' | 'CHEQUE_MANY' | 'STAFF_CASH_DUE' | 'REGULAR_DUE' | 'MONTH_SUMMARY' | 'BANK_CHECK' | 'COLLECT_MANY' | 'CLIENT_LATE';
+  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED' | 'AUTO_SWITCH_FAILED' | 'CALLBACK_MISSED' | 'MEETING_DUE' | 'MEETING_MISSED' | 'NOT_REACHABLE_LIMIT' | 'LEADS_HANDED_MANY' | 'UNIT_RELEASED' | 'PAYMENT_TO_APPROVE' | 'PAYMENT_APPROVED' | 'PAYMENT_REJECTED' | 'APPROVAL_HANDED' | 'PLAN_NEEDED' | 'PLAN_RETURNED' | 'PLAN_READY' | 'RATE_TO_APPROVE' | 'RATE_APPROVED' | 'RATE_REJECTED' | 'COMMISSION_DUE' | 'COMMISSION_READY' | 'COMMISSION_MANY' | 'COLLECT_DUE' | 'CHEQUE_IN_DUE' | 'CHEQUE_OUT_DUE' | 'CHEQUE_MANY' | 'STAFF_CASH_DUE' | 'REGULAR_DUE' | 'MONTH_SUMMARY' | 'BANK_CHECK' | 'COLLECT_MANY' | 'CLIENT_LATE';
   title: string;
   body: string;
   leadId: string | null;
@@ -230,6 +261,14 @@ export interface Dashboard {
   overdueLeads: LeadSummary[];
   deals: { reservations: number; doneDeals: number; value: number };
 }
+
+/** One company on the CEO's Group page. */
+export type GroupCompany = PerformanceRow & {
+  deals: Dashboard['deals'];
+  leadsThisMonth: number;
+  /** The campaign whose leads of this month brought the most done deals. Null when none has yet. */
+  bestCampaign: { id: string; name: string; doneDeals: number } | null;
+};
 
 export interface AssignableTarget {
   id: string;

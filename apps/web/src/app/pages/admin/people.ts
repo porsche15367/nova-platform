@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { OrgTree, PersonItem, Role } from '@nova/shared';
-import { api, debounced, errorMessage, pagedQuery, query, QueryRegistry } from '../../core/api';
+import type { HandoverPlan, OrgTree, PersonItem, Role } from '@nova/shared';
+import { api, ApiError, debounced, errorMessage, pagedQuery, query, QueryRegistry } from '../../core/api';
 import { LoadMore } from '../../ui/paging';
 import { RouterLink } from '@angular/router';
 import { I18n } from '../../core/i18n';
 import { Confirm } from '../../ui/confirm';
+import { Handover } from '../../ui/handover-dialog';
 import { rankOf, unitPath } from '../../core/org';
 import { Session } from '../../core/session';
 import { HlmCheckbox } from '../../ui/hlm/checkbox';
@@ -34,6 +35,26 @@ class Action {
       this.busy.set(false);
     }
   }
+}
+
+/** What the person would leave behind, or null (with the reason on screen) when it can't be read. */
+async function planFor(a: Action, userId: string, membershipId?: string): Promise<HandoverPlan | null> {
+  a.busy.set(true);
+  a.msg.set(null);
+  try {
+    return await api.org.handoverPlan(userId, membershipId);
+  } catch (e) {
+    a.msg.set({ tone: 'error', text: errorMessage(e) });
+    return null;
+  } finally {
+    a.busy.set(false);
+  }
+}
+
+/** The plan the server sends when it refuses because someone must take the open leads first. */
+function openLeadsPlan(e: unknown): HandoverPlan | null {
+  const body = e instanceof ApiError ? (e.body as { code?: string; plan?: HandoverPlan } | null) : null;
+  return body?.code === 'OPEN_LEADS' ? (body.plan ?? null) : null;
 }
 
 @Component({
@@ -219,13 +240,34 @@ export class Placement {
   ngOnInit() {
     this.adding.set(this.canEdit() && this.p().roles.length === 0);
   }
-  move(id: string, to: { role: Role; orgUnitId: string }) {
-    void this.a.run(() => api.org.moveMembership(id, to), this.i.t('admin.saved'));
+  private readonly handover = inject(Handover);
+  /** Moving to another team keeps their leads. A new role leaves them behind, and then the server asks who takes them. */
+  async move(id: string, to: { role: Role; orgUnitId: string }) {
+    let plan: HandoverPlan | null = null;
+    await this.a.run(
+      () =>
+        api.org.moveMembership(id, to).catch((e: unknown) => {
+          plan = plan ?? openLeadsPlan(e);
+          if (!plan) throw e;
+        }),
+      this.i.t('admin.saved'),
+    );
+    if (!plan) return;
+    this.a.msg.set(null);
+    const choice = await this.handover.ask({ name: this.p().name, plan, confirm: this.i.t('handover.move') });
+    if (choice) void this.a.run(() => api.org.moveMembership(id, { ...to, handover: choice }), this.i.t('handover.done'));
   }
   async remove(id: string) {
+    const plan = await planFor(this.a, this.p().userId, id);
+    if (!plan) return;
+    if (this.handover.needed(plan)) {
+      const choice = await this.handover.ask({ name: this.p().name, plan, confirm: this.i.t('handover.remove'), extra: this.i.t('confirm.removeRoleBody') });
+      if (choice) void this.a.run(() => api.org.removeMembership(id, choice), this.i.t('handover.done'));
+      return;
+    }
     const ok = await this.confirm.ask({
       title: this.i.t('confirm.removeRoleTitle', { name: this.p().name }),
-      body: this.i.t('confirm.removeRoleBody'),
+      body: this.i.t('confirm.removeRoleBody') + (plan.openLeads ? ' ' + this.i.t('admin.offStuck', { n: plan.openLeads }) : ''),
       confirm: this.i.t('admin.remove'),
       danger: true,
     });
@@ -375,16 +417,25 @@ export class LoginSwitch {
   readonly p = input.required<PersonItem>();
   readonly changed = output<void>();
   protected readonly a = new Action(async () => this.changed.emit());
+  private readonly handover = inject(Handover);
   async flip() {
     const on = this.p().isActive;
     const name = this.p().name;
+    const id = this.p().userId;
+    const plan = on ? await planFor(this.a, id) : null;
+    if (on && !plan) return;
+    if (plan && this.handover.needed(plan)) {
+      const choice = await this.handover.ask({ name, plan, confirm: this.i.t('handover.off'), extra: this.i.t('admin.offHint') });
+      if (choice) void this.a.run(() => api.org.setActive(id, false, choice), `${this.i.t('admin.turnedOff')} ${this.i.t('handover.done')}`);
+      return;
+    }
     const ok = await this.confirm.ask(
       on
-        ? { title: this.i.t('confirm.turnOffTitle', { name }), body: this.i.t('admin.offHint'), confirm: this.i.t('admin.turnOff'), danger: true }
+        ? { title: this.i.t('confirm.turnOffTitle', { name }), body: this.i.t('admin.offHint') + (plan?.openLeads ? ' ' + this.i.t('admin.offStuck', { n: plan.openLeads }) : ''), confirm: this.i.t('admin.turnOff'), danger: true }
         : { title: this.i.t('confirm.turnOnTitle', { name }), body: this.i.t('confirm.turnOnBody'), confirm: this.i.t('admin.turnOn') },
     );
     if (!ok) return;
-    void this.a.run(() => api.org.setActive(this.p().userId, !on), on ? this.i.t('admin.turnedOff') : this.i.t('admin.turnedOn'));
+    void this.a.run(() => api.org.setActive(id, !on), on ? this.i.t('admin.turnedOff') : this.i.t('admin.turnedOn'));
   }
 }
 

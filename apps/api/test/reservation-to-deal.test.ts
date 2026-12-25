@@ -7,6 +7,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { DealItem, DealPage } from '@nova/shared';
 import request from 'supertest';
 import { resetInfra } from './setup';
+import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
@@ -31,7 +32,7 @@ async function newLead(salesman = 'youssef') {
   const id = (
     await (await as('ops'))
       .post('/api/leads')
-      .send({ phone: `0107${String(1000000 + seq)}`, clientName: `Sale Client ${seq}`, source: 'FACEBOOK', propertyType: 'APARTMENT' })
+      .send({ phone: `0107${String(1000000 + seq)}`, clientName: `Sale Client ${seq}`, campaignId: await campaign('FACEBOOK'), propertyType: 'APARTMENT' })
       .expect(201)
   ).body.id as string;
   for (const [by, to] of [['ops', 'omar'], ['omar', 'mahmoud'], ['mahmoud', salesman]]) {

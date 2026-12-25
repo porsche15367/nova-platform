@@ -8,6 +8,7 @@ import {
   sumTargets,
   weekStart,
   type Dashboard,
+  type GroupCompany,
   type LeadAction,
   type LeadSource,
   type LeadStatus,
@@ -24,6 +25,7 @@ import type { CompanyActor } from '../auth/decorators';
 import { OrgService, type PlacedMember } from '../org/org.service';
 import { notReplaced } from '../deals/replaced';
 import { SettingsService } from '../settings/settings.service';
+import { CampaignsService } from '../campaigns/campaigns.service';
 import { selectLeadSummaries } from '../leads/lead-query';
 import { ACTION_COLUMN } from './columns';
 
@@ -46,6 +48,7 @@ export class PerformanceService {
     @Inject(DB) private readonly db: Db,
     private readonly org: OrgService,
     private readonly settings: SettingsService,
+    private readonly campaigns: CampaignsService,
   ) {}
 
   async recordAction(
@@ -217,7 +220,8 @@ export class PerformanceService {
   async group(a: Actor) {
     if (a.groupRole !== 'CEO') throw new ForbiddenException();
     const cs = await this.db.select().from(companies).orderBy(asc(companies.name));
-    const out: Array<PerformanceRow & { deals: Dashboard['deals']; leadsThisMonth: number; salesmen: number }> = [];
+    const out: Array<PerformanceRow & { deals: Dashboard['deals']; leadsThisMonth: number; bestCampaign: GroupCompany['bestCampaign']; salesmen: number }> = [];
+    const best = await this.campaigns.best(cs.map((c) => c.id), businessDay().slice(0, 8) + '01');
     for (const c of cs) {
       const salesmen = await this.org.membersByRole(c.id, ['SALESMAN']);
       const [row] = await this.rows(c.id, [
@@ -228,6 +232,7 @@ export class PerformanceService {
         ...row,
         deals: insights.deals,
         leadsThisMonth: Object.values(insights.funnel).reduce((s, n) => s + n, 0),
+        bestCampaign: best.get(c.id) ?? null,
         salesmen: salesmen.length,
       });
     }

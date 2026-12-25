@@ -8,6 +8,7 @@ import request from 'supertest';
 import { eq, sql } from 'drizzle-orm';
 import { LEAD_STATUSES, type LeadSummary, type MyLeadCounts } from '@nova/shared';
 import { resetInfra } from './setup';
+import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
@@ -37,7 +38,7 @@ async function lead(extra: Record<string, unknown> = {}, to = 'youssef') {
   const phone = `0107${String(1000000 + seq * 37).slice(-7)}`;
   const r = await (await as('ops'))
     .post('/api/leads')
-    .send({ phone, clientName: `Mine ${seq}`, source: 'FACEBOOK', propertyType: 'APARTMENT', ...extra });
+    .send({ phone, clientName: `Mine ${seq}`, campaignId: await campaign('FACEBOOK'), propertyType: 'APARTMENT', ...extra });
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   const id = r.body.id as string;
   const tl = to === 'karim' ? 'hady' : 'mahmoud';
@@ -79,7 +80,7 @@ describe('My leads: counts, filters and search', () => {
 
   beforeAll(async () => {
     await lead(); // fresh, new, on the clock
-    await lead({ propertyType: 'VILLA', source: 'WEBSITE' }); // fresh, new
+    await lead({ propertyType: 'VILLA', campaignId: await campaign('WEBSITE') }); // fresh, new
     const cb = await lead();
     await act(cb.id, { action: 'CALL_BACK', callbackAt: new Date(Date.now() + 3600_000).toISOString() });
     // That callback is now due.
@@ -89,7 +90,7 @@ describe('My leads: counts, filters and search', () => {
     const int = await lead({ kind: 'COLD', propertyType: 'VILLA' });
     await act(int.id, { action: 'INTERESTED' });
     const gone = await lead();
-    await act(gone.id, { action: 'NOT_INTERESTED', note: 'Bought elsewhere' });
+    await act(gone.id, { action: 'NOT_INTERESTED', lostReason: 'BOUGHT_ELSEWHERE', note: 'Bought elsewhere' });
     closedPhone = gone.phone;
     closedId = gone.id;
     // Someone else's lead never shows.
@@ -184,7 +185,7 @@ describe('view=mine for managers (dashboard "To assign")', () => {
     seq += 1;
     const r = await (await as('ops'))
       .post('/api/leads')
-      .send({ phone: `0107${String(2000000 + seq * 41).slice(-7)}`, clientName: `Routed ${seq}`, source: 'FACEBOOK', propertyType: 'APARTMENT' });
+      .send({ phone: `0107${String(2000000 + seq * 41).slice(-7)}`, clientName: `Routed ${seq}`, campaignId: await campaign('FACEBOOK'), propertyType: 'APARTMENT' });
     expect(r.status).toBe(201);
     const id = r.body.id as string;
     await (await as('ops')).post(`/api/leads/${id}/assign`).send({ toUserId: U('omar') }).expect(201);

@@ -23,6 +23,26 @@ export class LeadText {
   source(l: Pick<LeadSummary, 'source'>) {
     return this.i.t(`sources.${l.source}`);
   }
+  /** "26 Dec, 5:00 pm · Our office" */
+  meeting(l: Pick<LeadSummary, 'meetingAt' | 'meetingPlace'>) {
+    return [this.i.dt(l.meetingAt), l.meetingPlace ? this.i.t(`meetings.places.${l.meetingPlace}`) : ''].filter(Boolean).join(' · ');
+  }
+  /** The booked meeting, the attempts or the reason as labelled rows, for a lead's details. */
+  progress(l: Pick<LeadSummary, 'meetingAt' | 'meetingPlace' | 'notReachableCount' | 'lostReason'>): Array<[string, string]> {
+    return [
+      ...(l.meetingAt ? [[this.i.t('meetings.meeting'), this.meeting(l)] as [string, string]] : []),
+      ...(l.notReachableCount ? [[this.i.t('lost.attemptsLabel'), String(l.notReachableCount)] as [string, string]] : []),
+      ...(l.lostReason ? [[this.i.t('lost.reason'), this.i.t(`lost.reasons.${l.lostReason}`)] as [string, string]] : []),
+    ];
+  }
+  /** What stands beside the status: when to call back or meet, how often they were tried, or why they said no. */
+  next(l: Pick<LeadSummary, 'status' | 'callbackAt' | 'meetingAt' | 'meetingPlace' | 'notReachableCount' | 'lostReason'>): string | null {
+    if (l.status === 'CALL_BACK' && l.callbackAt) return this.i.dt(l.callbackAt);
+    if (l.status === 'MEETING' && l.meetingAt) return this.meeting(l);
+    if (l.status === 'NOT_REACHABLE' && l.notReachableCount > 1) return this.i.t('lost.attempts', { n: l.notReachableCount });
+    if (l.status === 'NOT_INTERESTED' && l.lostReason) return this.i.t(`lost.reasons.${l.lostReason}`);
+    return null;
+  }
 }
 
 /** A ticking "now", every 20 seconds, so clocks count down. */
@@ -92,17 +112,18 @@ export class ResponseClock {
   selector: 'nv-bar-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <ul class="m-0 flex list-none flex-col gap-2 p-0">
+    <!-- One grid for all rows, so every bar is drawn on the same scale however long its number is. -->
+    <ul class="m-0 grid list-none grid-cols-[minmax(110px,180px)_1fr_auto] gap-x-3 gap-y-2 p-0 max-sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]">
       @for (it of items(); track it.label) {
-        <li class="grid grid-cols-[minmax(120px,180px)_1fr_auto] items-center gap-3">
-          <span class="truncate text-[13px]">{{ it.label }}</span>
+        <li class="col-span-3 grid grid-cols-subgrid items-center">
+          <span class="text-[13px] sm:truncate">{{ it.label }}</span>
           <span class="h-3 rounded-sm bg-sunken" aria-hidden="true">
             <span class="block h-3 rounded-sm bg-action" [style.width.%]="(it.value / max()) * 100"></span>
           </span>
-          <span class="tabular inline-flex min-w-10 items-baseline justify-end gap-1.5 font-semibold">
+          <span class="tabular inline-flex min-w-10 items-baseline justify-end gap-1.5 font-semibold max-sm:flex-col max-sm:items-end max-sm:gap-0">
             <span>{{ num(it.value) }}</span>
             @if (it.hint) {
-              <span class="text-xs font-normal text-ink-muted">{{ it.hint }}</span>
+              <span class="whitespace-nowrap text-xs font-normal text-ink-muted">{{ it.hint }}</span>
             }
           </span>
         </li>

@@ -1,18 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { LEAD_ACTIONS, type Dashboard, type PerformanceRow } from '@nova/shared';
+import { LEAD_ACTIONS, type GroupCompany } from '@nova/shared';
 import { api, ApiError, query } from '../core/api';
 import { Pager } from '../ui/paging';
 import { fmtMoney, fmtNumber, I18n } from '../core/i18n';
 import { ACTION_KEY } from '../core/keys';
+import { CampaignInsightsPanel } from '../ui/campaign-insights';
 import { DashboardView } from '../ui/dashboard';
 import { DealsTable } from '../ui/deals-table';
 import { BarList } from '../ui/lead-bits';
 import { Empty, PageHeader, PanelTitle, Progress, Stat } from '../ui/ui';
 import { Session } from '../core/session';
-
-type GroupRow = PerformanceRow & { deals: Dashboard['deals']; leadsThisMonth: number };
 
 @Component({
   imports: [DashboardView],
@@ -35,9 +34,9 @@ export class UnitPage {
 }
 
 @Component({
-  imports: [DashboardView],
+  imports: [CampaignInsightsPanel, DashboardView],
   host: { class: 'contents' },
-  template: `<nv-dashboard scope="COMPANY" [id]="id()" [title]="i.t('manage.insightsTitle')" />`,
+  template: `<nv-dashboard scope="COMPANY" [id]="id()" [title]="i.t('manage.insightsTitle')" /><nv-campaign-insights />`,
 })
 export class InsightsPage {
   protected readonly i = inject(I18n);
@@ -71,6 +70,7 @@ export class InsightsPage {
                 <th>{{ i.t('manage.meetingsWeek') }}</th>
                 <th>{{ i.t('manage.dealsMonth') }}</th>
                 <th>{{ i.t('manage.value') }}</th>
+                <th>{{ i.t('campaigns.insights.best') }}</th>
                 <th>{{ i.t('manage.overdue') }}</th>
                 <th>{{ i.t('manage.avgResponse') }}</th>
               </tr>
@@ -85,6 +85,14 @@ export class InsightsPage {
                   <td><nv-progress [value]="r.week.meeting" [target]="r.target.meetingsPerWeek" /></td>
                   <td>{{ r.deals.doneDeals + r.deals.reservations }}</td>
                   <td>{{ money(r.deals.value) }}</td>
+                  <td class="min-w-40">
+                    @if (r.bestCampaign; as b) {
+                      <bdi>{{ b.name }}</bdi>
+                      <span class="block text-xs text-ink-muted">{{ b.doneDeals === 1 ? i.t('campaigns.insights.bestOne') : i.t('campaigns.insights.bestHint', { n: b.doneDeals }) }}</span>
+                    } @else {
+                      —
+                    }
+                  </td>
                   <td [class]="r.overdue ? 'font-semibold text-urgent' : ''">{{ r.overdue }}</td>
                   <td>{{ r.avgResponseMinutes != null ? i.dur(r.avgResponseMinutes) : '—' }}</td>
                 </tr>
@@ -101,15 +109,15 @@ export class GroupPage {
   protected readonly q = query(() => ['dashboard', 'group'], () => api.performance.group(), { refreshMs: 60_000 });
   protected readonly num = fmtNumber;
   protected readonly money = fmtMoney;
-  protected sum(f: (r: GroupRow) => number) {
+  protected sum(f: (r: GroupCompany) => number) {
     return (this.q.data() ?? []).reduce((s, r) => s + f(r), 0);
   }
-  protected readonly leads = (r: GroupRow) => r.leadsThisMonth;
-  protected readonly interested = (r: GroupRow) => r.today.interested;
-  protected readonly interestedTarget = (r: GroupRow) => r.target.interestedPerDay;
-  protected readonly deals = (r: GroupRow) => r.deals.doneDeals + r.deals.reservations;
-  protected readonly value = (r: GroupRow) => r.deals.value;
-  protected readonly overdue = (r: GroupRow) => r.overdue;
+  protected readonly leads = (r: GroupCompany) => r.leadsThisMonth;
+  protected readonly interested = (r: GroupCompany) => r.today.interested;
+  protected readonly interestedTarget = (r: GroupCompany) => r.target.interestedPerDay;
+  protected readonly deals = (r: GroupCompany) => r.deals.doneDeals + r.deals.reservations;
+  protected readonly value = (r: GroupCompany) => r.deals.value;
+  protected readonly overdue = (r: GroupCompany) => r.overdue;
 }
 
 @Component({

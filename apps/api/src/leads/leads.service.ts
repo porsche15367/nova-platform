@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import {
   CONTRACT_PAGES_REQUIRED,
@@ -7,6 +7,11 @@ import {
   LEAD_STATUSES,
   normalizePhone,
   weekStart,
+  meetingRemindAt,
+  meetingResultNeeded,
+  NOT_REACHABLE_LIMIT,
+  type MeetingCounts,
+  type MeetingWindow,
   type AssignableTarget,
   type MyLeadCountBlock,
   type MyLeadCounts,
@@ -46,9 +51,10 @@ import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ClockService } from '../clock/clock.service';
 import { PerformanceService } from '../performance/performance.service';
-import { businessDay, minutesFromNow } from '../common/time';
+import { addDays, businessDay, minutesFromNow } from '../common/time';
 import { env } from '../config/env';
 import { PlansService } from '../deals/plans.service';
+import { CampaignsService } from '../campaigns/campaigns.service';
 import { AccessService } from './access.service';
 import { AssignmentService, type AssignResult } from './assignment.service';
 import { keyset, STRUCTURE_MAX, warnIfCapped, type Key } from '../common/page';
@@ -60,6 +66,7 @@ const K = {
   createdAsc: { col: leads.createdAt, dir: 'asc', cast: 'timestamptz' },
   clock: { col: leads.clockDeadline, dir: 'asc', nullable: true, cast: 'timestamptz' },
   callback: { col: leads.callbackAt, dir: 'asc', nullable: true, cast: 'timestamptz' },
+  meeting: { col: leads.meetingAt, dir: 'asc', nullable: true, cast: 'timestamptz' },
   assignedAsc: { col: leads.assignedAt, dir: 'asc', nullable: true, cast: 'timestamptz' },
   assignedDesc: { col: leads.assignedAt, dir: 'desc', nullable: true, cast: 'timestamptz' },
   idAsc: { col: leads.id, dir: 'asc', cast: 'uuid' },
@@ -71,7 +78,7 @@ import { logEvent } from './events';
 type LeadRow = typeof leads.$inferSelect;
 
 export interface LeadListFilter {
-  view?: 'mine' | 'myLeads' | 'waiting' | 'all' | 'callbacks' | 'overdue';
+  view?: 'mine' | 'myLeads' | 'waiting' | 'all' | 'callbacks' | 'meetings' | 'overdue';
   kind?: LeadKind;
   status?: LeadStatus;
   stage?: LeadStage;
@@ -87,15 +94,31 @@ export interface LeadListFilter {
   propertyType?: MyLeadFilters['propertyType'];
   source?: MyLeadFilters['source'];
   assigned?: MyLeadFilters['assigned'];
+  /** Not for salesmen. NONE: leads that came from no campaign. */
+  campaignId?: string;
+  /** view=meetings only. */
+  when?: MeetingWindow;
 }
 
 const CLOSED_STATUSES = ['NOT_INTERESTED', 'DONE_DEAL'] as const;
 
-/** On the clock (running or run out), or a callback that is due now. */
-const needsActionSql = () => sql`(${leads.clockDeadline} is not null or (${leads.status} = 'CALL_BACK' and ${leads.callbackAt} <= now()))`;
+/** On the clock (running or run out), or a callback or a meeting whose time has come. */
+const needsActionSql = () =>
+  sql`(${leads.clockDeadline} is not null or (${leads.status} = 'CALL_BACK' and ${leads.callbackAt} <= now()) or (${leads.status} = 'MEETING' and ${leads.meetingAt} <= now()))`;
 
 /** The start of a business day (YYYY-MM-DD) as an instant. */
 const dayStart = (day: string) => sql`(${day}::timestamp at time zone ${env().BUSINESS_TZ})`;
+
+/**
+ * Booked meetings by when they are. Late comes first: a meeting this morning with nothing recorded is late, not
+ * still "today", so the three never overlap.
+ */
+const meetingWindowSql = (w: MeetingWindow): SQL => {
+  const tomorrow = dayStart(addDays(businessDay(), 1));
+  if (w === 'LATE') return sql`${leads.meetingAt} <= now()`;
+  if (w === 'TODAY') return sql`(${leads.meetingAt} > now() and ${leads.meetingAt} < ${tomorrow})`;
+  return sql`${leads.meetingAt} >= ${tomorrow}`;
+};
 
 const STAGE_RANK: Record<LeadStage, number> = { OPERATIONS: 0, SALES_MANAGER: 1, TEAM_LEADER: 2, SALESMAN: 3 };
 /** Adding and importing leads is Operations' job only. */
@@ -122,6 +145,7 @@ export class LeadsService {
     private readonly clock: ClockService,
     private readonly perf: PerformanceService,
     private readonly plans: PlansService,
+    private readonly campaigns: CampaignsService,
   ) {}
 
   // ---------- intake ----------
@@ -184,6 +208,11 @@ export class LeadsService {
 
       const rules = await this.settings.rules(a.companyId, tx);
       const kind = input.kind ?? 'FRESH';
+      const campaign = await this.campaigns.forLead(tx, a.companyId, { id: input.campaignId, name: input.campaign });
+      if (!campaign && kind === 'FRESH') throw new BadRequestException({ code: 'CAMPAIGN_REQUIRED', message: 'Pick the campaign this lead came from' });
+      // The campaign's channel is the source, so the two never disagree.
+      const source = campaign?.channel ?? input.source;
+      if (!source) throw new BadRequestException('Pick where the lead came from');
       const timed = kind === 'FRESH' || rules.coldCallsUseClock;
       const now = new Date();
       // Only Operations adds leads, so every new lead starts in Operations.
@@ -194,7 +223,8 @@ export class LeadsService {
           companyId: a.companyId,
           clientId: client.id,
           kind,
-          source: input.source,
+          source,
+          campaignId: campaign?.id ?? null,
           project: input.project ?? null,
           developer: input.developer ?? null,
           propertyType: input.propertyType ?? null,
@@ -216,7 +246,7 @@ export class LeadsService {
         leadId: lead.id,
         type: 'CREATED',
         actorUserId: a.userId,
-        data: { existingClient: !!existing, kind, source: input.source, stage, holderUserId: a.userId },
+        data: { existingClient: !!existing, kind, source, campaign: campaign?.name ?? null, stage, holderUserId: a.userId },
       });
 
       let routed: AssignResult | null = null;
@@ -234,7 +264,7 @@ export class LeadsService {
   /** Rows that failed validation arrive as an error string, so one bad row doesn't block the rest. */
   async createMany(a: CompanyActor, rows: Array<CreateLeadInput | { error: string }>) {
     if (!hasRole(a, ...CREATOR_ROLES)) throw new ForbiddenException('Only Operations can add leads');
-    const out: Array<{ row: number; id?: string; error?: string }> = [];
+    const out: Array<{ row: number; id?: string; error?: string; code?: string }> = [];
     for (const [i, r] of rows.entries()) {
       if ('error' in r) {
         out.push({ row: i + 1, error: r.error });
@@ -244,7 +274,9 @@ export class LeadsService {
         const { id } = await this.create(a, r);
         out.push({ row: i + 1, id });
       } catch (e) {
-        out.push({ row: i + 1, error: (e as Error).message });
+        // The code lets the screen say it in the reader's language.
+        const body = e instanceof HttpException ? (e.getResponse() as { code?: string }) : undefined;
+        out.push({ row: i + 1, error: (e as Error).message, code: body?.code });
       }
     }
     return out;
@@ -304,6 +336,11 @@ export class LeadsService {
         conds.push(eq(leads.holderUserId, a.userId), eq(leads.status, 'CALL_BACK'), isNotNull(leads.callbackAt));
         keys = [K.callback, K.idAsc];
         break;
+      case 'meetings':
+        // Everyone in the chain sees the meetings in their reach: a salesman their own, a team leader the team's.
+        conds.push(eq(leads.status, 'MEETING'), isNotNull(leads.meetingAt), f.when ? meetingWindowSql(f.when) : undefined);
+        keys = [K.meeting, K.idAsc];
+        break;
       case 'overdue':
         conds.push(isNotNull(leads.clockExpiredAt), isNotNull(leads.clockDeadline));
         keys = [K.clock, K.idAsc];
@@ -314,11 +351,15 @@ export class LeadsService {
     if (f.stage) conds.push(eq(leads.stage, f.stage));
     if (f.teamId) conds.push(eq(leads.teamId, f.teamId));
     if (f.salesUnitId) conds.push(eq(leads.salesUnitId, f.salesUnitId));
+    if (f.campaignId) {
+      if (!this.access.canSeeCampaign(a)) throw new ForbiddenException('Your role cannot filter by campaign');
+      conds.push(f.campaignId === 'NONE' ? isNull(leads.campaignId) : eq(leads.campaignId, f.campaignId));
+    }
     if (f.q?.trim() && f.view !== 'myLeads') conds.push(this.searchCond(f.q));
     const { limit, cursor, ...filters } = f;
     // The actor is part of the hash: a cursor from another person, company or tab's filters is refused.
     const ks = keyset(keys, { limit, cursor }, { ...filters, u: a.userId, c: a.companyId });
-    return selectLeadPage(this.db, and(...conds), ks);
+    return selectLeadPage(this.db, and(...conds), ks, { campaign: this.access.canSeeCampaign(a) });
   }
 
   async getRow(a: CompanyActor, id: string): Promise<LeadRow> {
@@ -329,7 +370,7 @@ export class LeadsService {
 
   async detail(a: CompanyActor, id: string): Promise<LeadDetail> {
     const lead = await this.getRow(a, id);
-    const [summary] = await selectLeadSummaries(this.db, eq(leads.id, id));
+    const [summary] = await selectLeadSummaries(this.db, eq(leads.id, id), { campaign: this.access.canSeeCampaign(a) });
     const history = this.access.canSeeHistory(a) ? await this.history(a, lead.id, {}) : null;
     const [own] = await this.db
       .select()
@@ -345,9 +386,46 @@ export class LeadsService {
       ...summary,
       history: history?.items ?? null,
       historyOlder: history?.nextCursor ?? null,
-      lastOwnAction: own ? { action: own.action, note: own.note, createdAt: own.createdAt.toISOString() } : null,
+      lastOwnAction: own ? { action: own.action, note: own.note, lostReason: own.lostReason, createdAt: own.createdAt.toISOString() } : null,
       otherRequests: others.map((o) => ({ id: o.id, propertyType: o.propertyType, status: o.status, holder: o.holder })),
     };
+  }
+
+  async meetingCounts(a: CompanyActor): Promise<MeetingCounts> {
+    const n = (w: MeetingWindow) => sql<number>`(count(*) filter (where ${meetingWindowSql(w)}))::int`;
+    const [r] = await this.db
+      .select({ TODAY: n('TODAY'), UPCOMING: n('UPCOMING'), LATE: n('LATE') })
+      .from(leads)
+      .where(and(this.access.leadScope(a), eq(leads.status, 'MEETING'), isNotNull(leads.meetingAt)));
+    return r ?? { TODAY: 0, UPCOMING: 0, LATE: 0 };
+  }
+
+  /** Corrects a lead's campaign, and its source with it. Taking it off is for cold calls only. */
+  async setCampaign(a: CompanyActor, leadId: string, campaignId: string | null) {
+    await this.db.transaction(async (tx) => {
+      const [lead] = await tx
+        .select()
+        .from(leads)
+        .where(and(eq(leads.id, leadId), eq(leads.companyId, a.companyId)))
+        .for('update');
+      if (!lead || !this.access.canSeeLead(a, lead)) throw new NotFoundException('Lead not found');
+      if (lead.campaignId === campaignId) return;
+      if (!campaignId && lead.kind === 'FRESH') throw new BadRequestException({ code: 'CAMPAIGN_REQUIRED', message: 'A fresh lead needs a campaign' });
+      const next = await this.campaigns.forLead(tx, a.companyId, { id: campaignId });
+      const was = lead.campaignId ? await this.campaigns.nameOf(tx, lead.campaignId) : null;
+      await tx
+        .update(leads)
+        .set({ campaignId: next?.id ?? null, source: next?.channel ?? lead.source, updatedAt: new Date() })
+        .where(eq(leads.id, leadId));
+      await logEvent(tx, {
+        companyId: a.companyId,
+        leadId,
+        type: 'CAMPAIGN_CHANGED',
+        actorUserId: a.userId,
+        data: { from: was, to: next?.name ?? null, source: next?.channel ?? lead.source },
+      });
+    });
+    return { ok: true };
   }
 
   /** Older history for the lead page's "Show older". Same access as the lead and its history. */
@@ -615,6 +693,14 @@ export class LeadsService {
         throw new BadRequestException('The callback time has passed');
       }
     }
+    if (input.action === 'MEETING') {
+      if (!input.meetingAt || !input.meetingPlace) throw new BadRequestException({ code: 'MEETING_TIME', message: 'Pick the date, time and place of the meeting' });
+      if (new Date(input.meetingAt).getTime() < Date.now() - 60_000) throw new BadRequestException('The meeting time has passed');
+    }
+    if (input.action === 'NOT_INTERESTED') {
+      if (!input.lostReason) throw new BadRequestException({ code: 'LOST_REASON', message: 'Pick why the client is not interested' });
+      if (input.lostReason === 'OTHER' && !input.note?.trim()) throw new BadRequestException({ code: 'LOST_REASON', message: 'Write the reason in the note' });
+    }
     if (isDeal) {
       if (!(input.deal?.propertyId || input.deal?.unit?.trim()) || !(input.deal.value > 0)) {
         throw new BadRequestException('Pick the unit and add the deal value');
@@ -635,6 +721,16 @@ export class LeadsService {
         throw new ForbiddenException('Only the salesman holding this lead can record an action');
       }
       const now = new Date();
+      // The booked meeting's time has come: say first whether it took place, so a no-show isn't lost.
+      const resultNeeded = meetingResultNeeded(lead, now);
+      if (resultNeeded && !input.meetingResult) {
+        throw new BadRequestException({ code: 'MEETING_RESULT', message: 'Say whether the meeting took place' });
+      }
+      const meetingAt = input.action === 'MEETING' ? new Date(input.meetingAt!) : null;
+      const callbackAt = input.action === 'CALL_BACK' ? new Date(input.callbackAt!) : null;
+      const remindAt = meetingAt ? meetingRemindAt(meetingAt, now) : callbackAt;
+      const lostReason = input.action === 'NOT_INTERESTED' ? input.lostReason! : null;
+      const attempts = input.action === 'NOT_REACHABLE' ? lead.notReachableCount + 1 : 0;
       const [action] = await tx
         .insert(leadActions)
         .values({
@@ -643,7 +739,11 @@ export class LeadsService {
           userId: a.userId,
           action: input.action,
           note: input.note ?? null,
-          callbackAt: input.action === 'CALL_BACK' ? new Date(input.callbackAt!) : null,
+          callbackAt,
+          meetingAt,
+          meetingPlace: meetingAt ? input.meetingPlace! : null,
+          meetingResult: resultNeeded ? input.meetingResult! : null,
+          lostReason,
         })
         .returning();
 
@@ -655,8 +755,12 @@ export class LeadsService {
           status: input.action,
           lastActionAt: now,
           firstActionAt: lead.firstActionAt ?? now,
-          callbackAt: action.callbackAt,
-          callbackRemindAt: action.callbackAt,
+          callbackAt,
+          meetingAt,
+          meetingPlace: action.meetingPlace,
+          lostReason,
+          notReachableCount: attempts,
+          callbackRemindAt: remindAt,
           callbackMissAt: null,
           autoSwitchDueAt: null,
           clockDeadline: null,
@@ -685,7 +789,11 @@ export class LeadsService {
         data: {
           action: input.action,
           note: input.note ?? null,
-          callbackAt: action.callbackAt?.toISOString() ?? null,
+          callbackAt: callbackAt?.toISOString() ?? null,
+          ...(meetingAt ? { meetingAt: meetingAt.toISOString(), meetingPlace: action.meetingPlace } : {}),
+          ...(action.meetingResult ? { meetingResult: action.meetingResult, metAt: lead.meetingAt?.toISOString() } : {}),
+          ...(lostReason ? { lostReason } : {}),
+          ...(attempts ? { attempt: attempts } : {}),
           minutesToAction:
             firstSinceAssigned && lead.assignedAt ? Math.round((now.getTime() - lead.assignedAt.getTime()) / 60000) : null,
         },
@@ -739,16 +847,32 @@ export class LeadsService {
           data: { dealId: deal.id, kind: deal.kind, value: deal.value, unit: deal.unit, sentTo: 'FINANCE' },
         });
       }
-      return { lead: updated, previousSeq: lead.clockSeq, clockWasRunning, action, dealId, planMissing };
+      return { lead: updated, previousSeq: lead.clockSeq, clockWasRunning, action, remindAt, dealId, planMissing };
     });
 
     if (out.clockWasRunning) await this.clock.cancelExpiry(leadId, out.previousSeq);
-    if (out.action.callbackAt) {
-      await this.clock.scheduleCallback(leadId, out.lead.clockSeq, out.action.id, out.action.callbackAt);
-    }
+    if (out.remindAt) await this.clock.scheduleCallback(leadId, out.lead.clockSeq, out.action.id, out.remindAt);
+    // Said once, on the attempt that reaches the limit, not on every one after it.
+    if (out.lead.notReachableCount === NOT_REACHABLE_LIMIT) await this.offerRecycle(out.lead, a);
     if (out.dealId) await this.notifyDeal(out.lead, out.dealId, a);
     if (out.dealId && out.planMissing) await this.plans.askOperations(a, out.dealId, 'PLAN_NEEDED');
     return { ok: true, dealId: out.dealId };
+  }
+
+  /** Enough attempts without an answer: tell the managers of this lead that it can go to someone else. */
+  private async offerRecycle(lead: LeadRow, a: CompanyActor) {
+    const info = await this.assignment.leadInfo(this.db, lead);
+    await this.notify.send(
+      [lead.teamLeaderId, lead.salesManagerId].filter((x): x is string => !!x && x !== a.userId),
+      {
+        companyId: a.companyId,
+        type: 'NOT_REACHABLE_LIMIT',
+        title: `Not reachable ${lead.notReachableCount} times: ${info.client}`,
+        body: `${a.name} has tried ${lead.notReachableCount} times. You can recycle it to another salesman.`,
+        leadId: lead.id,
+        data: { ...info, holder: a.name, n: lead.notReachableCount },
+      },
+    );
   }
 
   private async notifyDeal(lead: LeadRow, dealId: string, a: CompanyActor) {
@@ -815,6 +939,7 @@ export class LeadsService {
           status: leads.status,
           n: sql<number>`count(*)::int`,
           due: sql<number>`(count(*) filter (where ${needsActionSql()}))::int`,
+          meetings: sql<number>`(count(*) filter (where ${leads.status} = 'MEETING' and ${leads.meetingAt} < ${dayStart(addDays(businessDay(), 1))}))::int`,
         })
         .from(leads)
         .innerJoin(clients, eq(clients.id, leads.clientId))
@@ -843,6 +968,7 @@ export class LeadsService {
       fresh: openOf('FRESH'),
       cold: openOf('COLD'),
       callbacks: sum((r) => (r.status === 'CALL_BACK' ? r.n : 0)),
+      meetings: sum((r) => r.meetings),
       needsAction: sum((r) => r.due),
       ALL: block(),
       FRESH: block('FRESH'),

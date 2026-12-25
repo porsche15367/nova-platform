@@ -7,6 +7,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { resetInfra } from './setup';
+import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { ensureSuperAdmin, seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
@@ -46,7 +47,8 @@ afterAll(async () => {
 // ---------------------------------------------------------------------------------------------
 describe('A/B. Lead entry and import', () => {
   it('LE-06 only Operations adds or imports leads; managers cannot (Ahmed, 19 Dec)', async () => {
-    const one = (n: number) => ({ phone: `0107777${String(1000 + n)}`, clientName: `Rule ${n}`, source: 'HOTLINE' });
+    const campaignId = await campaign('HOTLINE');
+    const one = (n: number) => ({ phone: `0107777${String(1000 + n)}`, clientName: `Rule ${n}`, campaignId });
     await (await as('ops')).post('/api/leads').send(one(1)).expect(201);
     const allowed: string[] = [];
     for (const [i, who] of ['ceo', 'admin', 'gm', 'director', 'omar', 'mahmoud'].entries()) {
@@ -61,9 +63,9 @@ describe('A/B. Lead entry and import', () => {
     const r = await (await as('ops'))
       .post('/api/leads/bulk')
       .send({ rows: [
-        { phone: '01077770002', clientName: 'Row One', source: 'EVENT' },
-        { phone: '12', clientName: 'Row Two', source: 'EVENT' },
-        { phone: '01077770003', clientName: 'Row Three', source: 'EVENT' },
+        { phone: '01077770002', clientName: 'Row One', campaignId: await campaign('EVENT') },
+        { phone: '12', clientName: 'Row Two', campaignId: await campaign('EVENT') },
+        { phone: '01077770003', clientName: 'Row Three', campaignId: await campaign('EVENT') },
       ] })
       .expect(201);
     expect(r.body.map((x: { error?: string }) => !!x.error)).toEqual([false, true, false]);
@@ -71,8 +73,8 @@ describe('A/B. Lead entry and import', () => {
 
   it('IM-04 a phone whose leading 0 was dropped by Excel is the same client', async () => {
     const ops = await as('ops');
-    await ops.post('/api/leads').send({ phone: '01004821999', clientName: 'Excel Zero', source: 'FACEBOOK' }).expect(201);
-    const r = await ops.post('/api/leads/bulk').send({ rows: [{ phone: '1004821999', clientName: 'Excel Zero', source: 'FACEBOOK' }] }).expect(201);
+    await ops.post('/api/leads').send({ phone: '01004821999', clientName: 'Excel Zero', campaignId: await campaign('FACEBOOK') }).expect(201);
+    const r = await ops.post('/api/leads/bulk').send({ rows: [{ phone: '1004821999', clientName: 'Excel Zero', campaignId: await campaign('FACEBOOK') }] }).expect(201);
     expect(r.body[0].error ?? null).toBeNull();
     const rows = await db.select().from(clients).where(eq(clients.name, 'Excel Zero'));
     expect(rows.length, `phones stored: ${rows.map((c) => c.phone).join(', ')}`).toBe(1);
@@ -80,7 +82,7 @@ describe('A/B. Lead entry and import', () => {
 
   it('IM-10 roles that cannot add leads cannot import', async () => {
     for (const who of ['youssef', 'finance']) {
-      const r = await (await as(who)).post('/api/leads/bulk').send({ rows: [{ phone: '01077770009', clientName: 'Nope', source: 'OTHER' }] });
+      const r = await (await as(who)).post('/api/leads/bulk').send({ rows: [{ phone: '01077770009', clientName: 'Nope', campaignId: await campaign('OTHER') }] });
       expect(r.status, who).toBe(403);
     }
   });
@@ -89,8 +91,8 @@ describe('A/B. Lead entry and import', () => {
     const r = await (await as('ops'))
       .post('/api/leads/bulk')
       .send({ rows: [
-        { phone: '01077770010', clientName: 'Twice', source: 'EVENT', propertyType: 'APARTMENT' },
-        { phone: '+201077770010', clientName: 'Twice', source: 'EVENT', propertyType: 'VILLA' },
+        { phone: '01077770010', clientName: 'Twice', campaignId: await campaign('EVENT'), propertyType: 'APARTMENT' },
+        { phone: '+201077770010', clientName: 'Twice', campaignId: await campaign('EVENT'), propertyType: 'VILLA' },
       ] })
       .expect(201);
     expect(r.body.every((x: { id?: string }) => x.id)).toBe(true);
@@ -215,7 +217,7 @@ describe('C. Inventory', () => {
 describe('D. Deals and inventory (Ahmed: unit status updates automatically)', () => {
   const U = (w: string) => seed.users[`${w}@nova.test`];
   async function leadWithYoussef(phone: string) {
-    const id = (await (await as('ops')).post('/api/leads').send({ phone, clientName: 'Deal Unit', source: 'HOTLINE' }).expect(201)).body.id;
+    const id = (await (await as('ops')).post('/api/leads').send({ phone, clientName: 'Deal Unit', campaignId: await campaign('HOTLINE') }).expect(201)).body.id;
     await (await as('ops')).post(`/api/leads/${id}/assign`).send({ toUserId: U('omar') }).expect(201);
     await (await as('omar')).post(`/api/leads/${id}/assign`).send({ toUserId: U('mahmoud') }).expect(201);
     await (await as('mahmoud')).post(`/api/leads/${id}/assign`).send({ toUserId: U('youssef') }).expect(201);

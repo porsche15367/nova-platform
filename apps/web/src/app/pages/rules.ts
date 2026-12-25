@@ -127,6 +127,7 @@ export class PersonalTargets {
             }
           </div>
           <p class="m-0 border-t border-line px-5 py-3 text-[13px] text-ink-muted">{{ i.t('rules.callbackHint', { n: r.clockMinutes }) }}</p>
+          <p class="m-0 border-t border-line px-5 py-3 text-[13px] text-ink-muted">{{ i.t('rules.meetingHint') }}</p>
         </section>
         <section class="panel">
           <nv-panel-title>{{ i.t('rules.auto') }}</nv-panel-title>

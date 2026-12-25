@@ -14,7 +14,7 @@ import { OutcomeBadge } from './ui';
 
 export type MoveMode = 'move' | 'recycle' | 'assign';
 /** Alerts a manager can act on by moving the lead. */
-export const movable = (n: { type: string; leadId: string | null }) => !!n.leadId && (n.type === 'CLOCK_EXPIRED' || n.type === 'AUTO_SWITCH_FAILED');
+export const movable = (n: { type: string; leadId: string | null }) => !!n.leadId && (['CLOCK_EXPIRED', 'AUTO_SWITCH_FAILED', 'NOT_REACHABLE_LIMIT'].includes(n.type));
 const REASONS = ['noAction', 'absent', 'clientAsked', 'rebalance'] as const;
 const RECYCLE_REASONS = ['fresh', 'ready', 'number'] as const;
 

@@ -395,7 +395,7 @@ function narrowSignal() {
             }
           </nv-empty>
         } @else {
-          <div class="overflow-x-auto">
+          <div class="relative overflow-x-auto">
             <table class="table-std 2xl:[&_td]:px-3 2xl:[&_th]:px-3 [&_td]:px-2 [&_th]:px-2">
               <thead>
                 <tr>
@@ -436,7 +436,7 @@ function narrowSignal() {
                         <span class="mt-0.5 block text-xs text-ink-muted xl:hidden">{{ nx }}</span>
                       }
                     </td>
-                    <td class="whitespace-nowrap text-[13px] max-xl:hidden">{{ next(l) ?? '—' }}</td>
+                    <td class="text-[13px] max-xl:hidden"><div class="max-w-[8rem]">{{ next(l) ?? '—' }}</div></td>
                     <td class="whitespace-nowrap" (click)="$event.stopPropagation()">
                       <div class="flex items-center justify-end gap-1">
                         <a [href]="tel(l.client.phone)" class="grid h-9 w-9 place-items-center max-xl:hidden rounded-lg text-action hover:bg-sunken" [attr.aria-label]="i.t('leads.callName', { name: l.client.name })" [title]="i.t('leads.call')"><nv-icon name="phone" /></a>
@@ -549,7 +549,7 @@ function narrowSignal() {
       }
       @if (detail.data()?.id === c.id && detail.data()!.lastOwnAction; as own) {
         <div class="rounded-lg border border-line p-4">
-          <div class="text-sm font-semibold">{{ i.t('leads.lastAction') }} · {{ i.t('actions.' + own.action) }}, {{ i.dt(own.createdAt) }}</div>
+          <div class="text-sm font-semibold">{{ i.t('leads.lastAction') }} · {{ i.t('actions.' + own.action) }}{{ own.lostReason ? ' · ' + i.t('lost.reasons.' + own.lostReason) : '' }}, {{ i.dt(own.createdAt) }}</div>
           @if (own.note) {
             <p class="m-0 mt-1 text-sm whitespace-pre-line text-ink-muted [unicode-bidi:plaintext]">{{ own.note }}</p>
           }
@@ -682,6 +682,7 @@ export class MyLeadsPage {
       [t('leads.project'), c.project ?? '—'],
       [t('leads.developer'), c.developer ?? '—'],
       [t('leads.roomsBaths'), `${c.rooms ?? '—'}, ${c.bathrooms ?? '—'}`],
+      ...this.txt.progress(c),
     ];
   });
 
@@ -799,9 +800,9 @@ export class MyLeadsPage {
     if (this.view().status === st) return 'bg-action-soft text-action';
     return 'bg-sunken text-ink-muted';
   }
-  /** The Next column: when to call back (the status beside it already says Call back). */
+  /** The Next column: when to call back or meet, or why it stopped (the status beside it already says which). */
   protected next(l: LeadSummary) {
-    return l.status === 'CALL_BACK' && l.callbackAt ? this.i.dt(l.callbackAt) : null;
+    return this.txt.next(l);
   }
   protected removeFilter(key: 'propertyType' | 'source' | 'assigned') {
     this.set({ [key]: '' });
@@ -815,7 +816,8 @@ export class MyLeadsPage {
   }
   protected when(l: LeadSummary) {
     if (l.status === 'CALL_BACK' && l.callbackAt) return this.i.t('leads.callbackAt', { at: this.i.dt(l.callbackAt) });
-    return this.i.ago(l.assignedAt);
+    if (l.status === 'MEETING' && l.meetingAt) return this.i.t('meetings.at', { at: this.txt.meeting(l) });
+    return this.txt.next(l) ?? this.i.ago(l.assignedAt);
   }
 
   /** Change the filters. Each change starts the list from the top. */
@@ -945,6 +947,7 @@ export class MyLeadsPage {
       <nv-select class="w-48" [ariaLabel]="i.t('common.status')" [options]="statusOptions" [(ngModel)]="status" />
       <nv-select class="w-48" [ariaLabel]="i.t('common.stage')" [options]="stageOptions" [(ngModel)]="stage" />
       <nv-select class="w-44" [ariaLabel]="i.t('intake.kind')" [options]="kindOptions" [(ngModel)]="kind" />
+      <nv-select class="w-56" [ariaLabel]="i.t('campaigns.campaign')" [options]="campaignOptions()" [(ngModel)]="campaign" />
       <label class="flex h-10 cursor-pointer items-center gap-2"><hlm-checkbox [(ngModel)]="overdue" />{{ i.t('manage.overdueNow') }}</label>
     </div>
     <section class="panel overflow-hidden">
@@ -953,7 +956,7 @@ export class MyLeadsPage {
       } @else if (!list.data()!.length) {
         <nv-empty>{{ i.t('common.noData') }}</nv-empty>
       } @else {
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto">
           <table class="table-std">
             <thead>
               <tr>
@@ -974,7 +977,12 @@ export class MyLeadsPage {
                     <a [routerLink]="['/lead', l.id]" class="block truncate font-semibold text-action" [title]="l.client.name">{{ l.client.name }}</a>
                     <span class="block truncate text-[13px] text-ink-muted" [title]="txt.want(l)">{{ txt.want(l) }}</span>
                   </td>
-                  <td><nv-outcome [status]="l.status" /></td>
+                  <td>
+                    <nv-outcome [status]="l.status" />
+                    @if (txt.next(l); as nx) {
+                      <span class="mt-0.5 block max-w-44 text-xs text-ink-muted">{{ nx }}</span>
+                    }
+                  </td>
                   <td>
                     {{ l.holder?.name ?? '—' }}
                     <span class="block text-xs whitespace-nowrap text-ink-muted">{{ i.t('stages.' + l.stage) }}{{ l.team ? ' · ' + l.team.name : '' }}</span>
@@ -987,7 +995,7 @@ export class MyLeadsPage {
                     }
                   </td>
                   <td class="max-w-40 text-ink-muted max-xl:hidden">
-                    <span class="block truncate" [title]="txt.source(l)">{{ txt.source(l) }}</span>
+                    <span class="block truncate" [title]="l.campaign ? l.campaign.name + ' · ' + txt.source(l) : txt.source(l)">{{ l.campaign?.name ?? txt.source(l) }}</span>
                     <span class="block text-xs whitespace-nowrap">{{ i.ago(l.createdAt) }}</span>
                   </td>
                   @if (canMove()) {
@@ -1039,10 +1047,27 @@ export class AllLeadsPage {
   protected readonly stage = signal<LeadStage | ''>(pickOf(this.init.get('stage'), LEAD_STAGES));
   protected readonly kind = signal<LeadKind | ''>(pickOf(this.init.get('kind'), LEAD_KINDS));
   protected readonly overdue = signal(this.init.get('overdue') === '1');
+  /** A campaign's id, or NONE for leads that came from no campaign. */
+  protected readonly campaign = signal(this.init.get('campaign') ?? '');
+  private readonly campaigns = query(() => ['campaigns', 'filter'], () => api.campaigns.options());
+  /** The one in the URL may be older than the 50 newest: it is fetched on its own so its name still shows. */
+  private readonly linked = query(
+    () => {
+      const id = this.campaign();
+      const list = this.campaigns.data();
+      return id && id !== 'NONE' && list && !list.some((c) => c.id === id) ? ['campaigns', 'one', id] : null;
+    },
+    (k) => api.campaigns.options({ id: String(k[2]) }),
+  );
+  protected readonly campaignOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.i.t('campaigns.any') },
+    { value: 'NONE', label: this.i.t('campaigns.none') },
+    ...[...new Map([...(this.linked.data() ?? []), ...(this.campaigns.data() ?? [])].map((c) => [c.id, c])).values()].map((c) => ({ value: c.id, label: c.name })),
+  ]);
   /** The search box waits for a pause in typing before it asks the server. */
   private readonly qDebounced = debounced(this.q, 300);
   protected readonly list = pagedQuery(
-    () => ['leads', 'all', this.qDebounced(), this.status(), this.stage(), this.kind(), this.overdue()],
+    () => ['leads', 'all', this.qDebounced(), this.status(), this.stage(), this.kind(), this.overdue(), this.campaign()],
     (_k, cursor) =>
       api.leads.list({
         view: this.overdue() ? 'overdue' : 'all',
@@ -1050,6 +1075,7 @@ export class AllLeadsPage {
         status: this.status() || undefined,
         stage: this.stage() || undefined,
         kind: this.kind() || undefined,
+        campaignId: this.campaign() || undefined,
         cursor,
       }),
   );
@@ -1060,6 +1086,7 @@ export class AllLeadsPage {
         status: this.status() || null,
         stage: this.stage() || null,
         kind: this.kind() || null,
+        campaign: this.campaign() || null,
         overdue: this.overdue() ? '1' : null,
       };
       untracked(() => void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true }));
@@ -1084,7 +1111,7 @@ function pickOf<T extends string>(v: string | null, list: readonly T[]): T | '' 
       } @else if (!q.data()!.length) {
         <nv-empty>{{ i.t('callbacks.empty') }}</nv-empty>
       } @else {
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto">
           <table class="table-std">
             <thead>
               <tr>

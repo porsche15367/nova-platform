@@ -83,6 +83,17 @@ import type {
   DeveloperItem,
   InventorySummary,
   DuplicateCheck,
+  CampaignInput,
+  CampaignInsights,
+  CampaignItem,
+  CampaignOption,
+  CampaignStatus,
+  GroupCompany,
+  HandoverChoice,
+  HandoverPlan,
+  LeadSource,
+  MeetingCounts,
+  MeetingWindow,
   FinanceStatus,
   LeadDetail,
   LeadEvent,
@@ -197,10 +208,22 @@ export function createApiClient(opts: ClientOptions) {
       get: (userId: string) => call<ProfileItem>('GET', `/profile/${userId}`),
       updateMe: (b: { phone?: string | null }) => call<{ ok: true }>('PATCH', '/profile/me', b),
     },
+    campaigns: {
+      list: (q: { q?: string; status?: CampaignStatus; limit?: number; cursor?: string } = {}) =>
+        call<Page<CampaignItem>>('GET', '/campaigns', undefined, q),
+      /** Up to 50 names, newest first; type to narrow them. */
+      options: (q: { q?: string; status?: CampaignStatus; id?: string } = {}) =>
+        call<CampaignOption[]>('GET', '/campaigns/options', undefined, q),
+      insights: (q: { from?: string; to?: string; channel?: LeadSource; projectId?: string }) =>
+        call<CampaignInsights>('GET', '/campaigns/insights', undefined, q),
+      create: (b: CampaignInput) => call<CampaignItem>('POST', '/campaigns', b),
+      update: (id: string, b: Partial<CampaignInput>) => call<CampaignItem>('PATCH', `/campaigns/${id}`, b),
+      remove: (id: string) => call('DELETE', `/campaigns/${id}`),
+    },
     leads: {
       list: (
         q: {
-          view?: 'mine' | 'myLeads' | 'waiting' | 'all' | 'callbacks' | 'overdue';
+          view?: 'mine' | 'myLeads' | 'waiting' | 'all' | 'callbacks' | 'meetings' | 'overdue';
           kind?: LeadKind;
           status?: LeadStatus;
           stage?: LeadStage;
@@ -212,15 +235,20 @@ export function createApiClient(opts: ClientOptions) {
           needsAction?: boolean;
           closed?: boolean;
           open?: boolean;
+          /** A campaign's id, or NONE. Refused for salesmen. */
+          campaignId?: string;
+          when?: MeetingWindow;
         } & MyLeadFilters,
       ) => call<Page<LeadSummary>>('GET', '/leads', undefined, q),
       counts: (f: MyLeadFilters = {}) => call<MyLeadCounts>('GET', '/leads/counts', undefined, f),
+      meetingCounts: () => call<MeetingCounts>('GET', '/leads/meeting-counts'),
+      setCampaign: (id: string, campaignId: string | null) => call('POST', `/leads/${id}/campaign`, { campaignId }),
       waitingCount: () => call<{ total: number; nearLimit: number }>('GET', '/leads/waiting-count'),
       checkPhone: (phone: string) => call<DuplicateCheck>('GET', '/leads/check-phone', undefined, { phone }),
       create: (input: CreateLeadInput) =>
         call<{ id: string; existingClient: boolean }>('POST', '/leads', input),
       bulk: (rows: CreateLeadInput[]) =>
-        call<Array<{ row: number; id?: string; error?: string }>>('POST', '/leads/bulk', { rows }),
+        call<Array<{ row: number; id?: string; error?: string; code?: string }>>('POST', '/leads/bulk', { rows }),
       get: (id: string) => call<LeadDetail>('GET', `/leads/${id}`),
       /** Older history: pass the lead's historyOlder, then each page's nextCursor. Each page is oldest to newest. */
       history: (id: string, cursor: string) =>
@@ -283,7 +311,7 @@ export function createApiClient(opts: ClientOptions) {
       dashboard: (scope: 'TEAM' | 'SALES_UNIT' | 'COMPANY', id?: string) =>
         call<Dashboard>('GET', '/performance/dashboard', undefined, { scope, id }),
       group: () =>
-        call<Array<PerformanceRow & { deals: Dashboard['deals']; leadsThisMonth: number }>>(
+        call<GroupCompany[]>(
           'GET',
           '/performance/group',
         ),
@@ -485,12 +513,18 @@ export function createApiClient(opts: ClientOptions) {
       updateUser: (id: string, b: { name?: string; email?: string; phone?: string | null }) =>
         call('PATCH', `/org/users/${id}`, b),
       setPassword: (id: string, password: string) => call('POST', `/org/users/${id}/password`, { password }),
-      setActive: (id: string, active: boolean) => call('POST', `/org/users/${id}/active`, { active }),
+      /** Turning off someone with open leads needs `handover`; without it the call fails with 409 OPEN_LEADS. */
+      setActive: (id: string, active: boolean, handover?: HandoverChoice) =>
+        call('POST', `/org/users/${id}/active`, { active, handover }),
+      /** What they would leave behind: with their whole login, or through one place. */
+      handoverPlan: (id: string, membershipId?: string) =>
+        call<HandoverPlan>('GET', `/org/users/${id}/handover`, undefined, { membershipId }),
       addMembership: (b: { userId: string; companyId: string; orgUnitId: string; role: Role }) =>
         call('POST', '/org/memberships', b),
-      moveMembership: (id: string, b: { orgUnitId: string; role: Role }) =>
+      moveMembership: (id: string, b: { orgUnitId: string; role: Role; handover?: HandoverChoice }) =>
         call('PATCH', `/org/memberships/${id}`, b),
-      removeMembership: (id: string) => call('DELETE', `/org/memberships/${id}`),
+      removeMembership: (id: string, handover?: HandoverChoice) =>
+        call('DELETE', `/org/memberships/${id}`, undefined, { handover }),
     },
   };
 }

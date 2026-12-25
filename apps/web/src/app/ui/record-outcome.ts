@@ -19,7 +19,7 @@ import { BidiText } from './ltr';
   template: `
     @let l = lead();
     <div class="nv-dialog-backdrop fixed inset-0 z-50" aria-hidden="true" (click)="closed.emit()"></div>
-    <div class="pointer-events-none fixed inset-0 z-50 grid place-items-center p-4">
+    <div class="pointer-events-none fixed inset-0 z-50 grid grid-cols-1 place-items-center p-4">
       <section
         role="dialog"
         aria-modal="true"
@@ -49,7 +49,7 @@ import { BidiText } from './ltr';
           @if (!detail.data()) {
             <div class="h-5 w-48 animate-pulse rounded bg-line"></div>
           } @else if (detail.data()!.lastOwnAction; as own) {
-            <div class="text-sm font-semibold">{{ i.t('leads.lastAction') }} · {{ i.t('actions.' + own.action) }}, {{ i.dt(own.createdAt) }}</div>
+            <div class="text-sm font-semibold">{{ i.t('leads.lastAction') }} · {{ i.t('actions.' + own.action) }}{{ own.lostReason ? ' · ' + i.t('lost.reasons.' + own.lostReason) : '' }}, {{ i.dt(own.createdAt) }}</div>
             @if (own.note) {
               <p class="m-0 mt-1 text-sm whitespace-pre-line text-ink-muted"><nv-bidi [text]="own.note" /></p>
             }

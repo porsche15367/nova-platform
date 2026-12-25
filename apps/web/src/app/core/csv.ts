@@ -36,6 +36,7 @@ export function splitCsv(text: string, comma = ','): string[][] {
 const COLUMNS: Record<string, string[]> = {
   name: ['name', 'client', 'client name', 'الاسم', 'اسم العميل'],
   phone: ['phone', 'mobile', 'phone number', 'الهاتف', 'الموبايل', 'رقم الهاتف'],
+  campaign: ['campaign', 'campaign name', 'الحملة', 'اسم الحملة'],
   source: ['source', 'المصدر'],
   type: ['type', 'property type', 'نوع الوحدة', 'النوع'],
   kind: ['kind', 'lead type', 'lead kind', 'fresh or cold', 'نوع العميل', 'نوع الليد'],
@@ -48,13 +49,16 @@ const COLUMNS: Record<string, string[]> = {
   note: ['note', 'notes', 'ملاحظات'],
 };
 
+/** One CSV field, quoted when it holds a comma, a quote or a line break. */
+const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
 /** The header row of the import template. */
-export const TEMPLATE_HEADER = ['name', 'phone', 'source', 'kind', 'type', 'rooms', 'baths', 'project', 'developer', 'budget_from', 'budget_to', 'note'];
+export const TEMPLATE_HEADER = ['name', 'phone', 'campaign', 'source', 'kind', 'type', 'rooms', 'baths', 'project', 'developer', 'budget_from', 'budget_to', 'note'];
 
 /** A ready-to-fill CSV (opens in Excel) with the header and one example row. */
-export function templateCsv(): string {
-  const example = ['Mariam Adel', '0100 482 1937', 'Facebook campaign', 'Fresh', 'Apartment', '3', '2', 'Mountain View iCity', 'Mountain View', '4M', '6.5M', 'Wants a garden'];
-  return '\uFEFF' + [TEMPLATE_HEADER, example].map((r) => r.join(',')).join('\r\n') + '\r\n';
+export function templateCsv(campaign = 'Campaign name'): string {
+  const example = ['Mariam Adel', '0100 482 1937', campaign, '', 'Fresh', 'Apartment', '3', '2', 'Mountain View iCity', 'Mountain View', '4M', '6.5M', 'Wants a garden'];
+  return '\uFEFF' + [TEMPLATE_HEADER, example].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
 /** A cell the import couldn't read. The whole row is held back and reported, rather than saved with a wrong value. */
@@ -113,7 +117,7 @@ function count(raw: string): number | null {
   return raw.trim() && Number.isFinite(n) && n > 0 ? n : null;
 }
 
-/** Rows from a sheet (CSV or Excel) with a header row: name, phone, source, kind, type, rooms, baths, project, developer, budget_from, budget_to, note. */
+/** Rows from a sheet (CSV or Excel) with a header row: name, phone, campaign, source, kind, type, rooms, baths, project, developer, budget_from, budget_to, note. */
 export function parseRows(table: string[][]): ImportRow[] {
   const blank = (r: string[]) => !r.some((c) => String(c ?? '').trim());
   const h = table.findIndex((r) => !blank(r));
@@ -125,9 +129,11 @@ export function parseRows(table: string[][]): ImportRow[] {
   table.forEach((r, i) => {
     if (i <= h || blank(r)) return;
     const row = i + 1;
-    const srcText = get(r, 'source');
-    const source = srcText ? SOURCE(srcText) : 'OTHER';
-    if (!source) {
+    // A lead takes its source from its campaign, so the source cell only counts for a row without one.
+    const campaign = get(r, 'campaign') || undefined;
+    const srcText = campaign ? '' : get(r, 'source');
+    const source = campaign ? undefined : srcText ? SOURCE(srcText) : 'OTHER';
+    if (!source && !campaign) {
       out.push({ row, data: { problem: 'source', value: srcText } });
       return;
     }
@@ -153,6 +159,7 @@ export function parseRows(table: string[][]): ImportRow[] {
       data: {
         clientName: get(r, 'name'),
         phone: get(r, 'phone'),
+        campaign,
         source,
         kind,
         propertyType: typeText ? (TYPE(typeText) ?? null) : null,

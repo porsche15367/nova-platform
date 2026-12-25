@@ -1,4 +1,4 @@
-import type { Dashboard, PerformanceRow } from '@nova/shared';
+import type { GroupCompany } from '@nova/shared';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { api, errorText } from '@/lib/api';
@@ -9,8 +9,6 @@ import { useColors } from '@/lib/use-theme';
 import { SectionTitle, StateView } from '@/ui/bits';
 import { StatTiles } from '@/ui/stat-tiles';
 import { Text } from '@/ui/text';
-
-type GroupRow = PerformanceRow & { deals: Dashboard['deals']; leadsThisMonth: number };
 
 /** The CEO's view: every company's numbers side by side, with the group's totals on top. */
 export function GroupView() {
@@ -31,7 +29,7 @@ export function GroupView() {
         onRetry={() => void q.refetch()}
       />
     );
-  const sum = (f: (r: GroupRow) => number) => rows.reduce((s, r) => s + f(r), 0);
+  const sum = (f: (r: GroupCompany) => number) => rows.reduce((s, r) => s + f(r), 0);
   const interested = sum((r) => r.today.interested);
   const target = sum((r) => r.target.interestedPerDay);
   const overdue = sum((r) => r.overdue);
@@ -86,6 +84,11 @@ export function GroupView() {
             <Text variant="small" tone="muted">
               {`${i.t('manage.meetingsWeek')} ${r.week.meeting}/${r.target.meetingsPerWeek} · ${i.t('manage.dealsMonth')} ${r.deals.doneDeals + r.deals.reservations} · ${i.money(r.deals.value)} ${i.t('common.egp')}`}
             </Text>
+            {r.bestCampaign ? (
+              <Text variant="small" tone="muted">
+                {`${i.t('campaigns.insights.best')}: ${r.bestCampaign.name}`}
+              </Text>
+            ) : null}
             {r.avgResponseMinutes != null ? (
               <Text variant="small" tone="muted">
                 {`${i.t('manage.avgResponse')} ${i.dur(r.avgResponseMinutes)}`}

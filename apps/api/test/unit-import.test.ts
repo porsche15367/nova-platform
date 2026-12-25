@@ -4,6 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { PropertyItem, UnitImportResult, UnitImportRow } from '@nova/shared';
 import request from 'supertest';
 import { resetInfra } from './setup';
+import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
@@ -91,7 +92,7 @@ describe('importing units', () => {
   it('never changes the status of a unit a live deal holds', async () => {
     const ops = await as('ops');
     const [u] = await units('A-3');
-    const lead = (await ops.post('/api/leads').send({ phone: '01061000001', clientName: 'Import Client', source: 'FACEBOOK' }).expect(201)).body.id;
+    const lead = (await ops.post('/api/leads').send({ phone: '01061000001', clientName: 'Import Client', campaignId: await campaign('FACEBOOK') }).expect(201)).body.id;
     for (const [by, to] of [['ops', 'omar'], ['omar', 'mahmoud'], ['mahmoud', 'youssef']]) {
       await (await as(by)).post(`/api/leads/${lead}/assign`).send({ toUserId: seed.users[`${to}@nova.test`] }).expect(201);
     }

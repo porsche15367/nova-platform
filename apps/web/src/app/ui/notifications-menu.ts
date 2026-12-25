@@ -17,6 +17,10 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   LEAD_ASSIGNED: { icon: 'inbox', tint: 'bg-action-soft text-action' },
   CALLBACK_DUE: { icon: 'calendar', tint: 'bg-clock-soft text-clock' },
   CALLBACK_MISSED: { icon: 'calendar', tint: 'bg-clock-soft text-clock' },
+  MEETING_DUE: { icon: 'handshake', tint: 'bg-clock-soft text-clock' },
+  MEETING_MISSED: { icon: 'handshake', tint: 'bg-clock-soft text-clock' },
+  NOT_REACHABLE_LIMIT: { icon: 'phone', tint: 'bg-sunken text-ink-muted' },
+  LEADS_HANDED_MANY: { icon: 'users', tint: 'bg-action-soft text-action' },
   DEAL_CREATED: { icon: 'wallet', tint: 'bg-positive-soft text-positive' },
   LEAD_MOVED: { icon: 'users', tint: 'bg-sunken text-ink-muted' },
   AUTO_SWITCHED: { icon: 'users', tint: 'bg-sunken text-ink-muted' },
@@ -79,6 +83,7 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | nu
   if ((n.type === 'DEAL_CREATED' || n.type === 'UNIT_RELEASED') && s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE') && s.modules().has('brokerage'))
     return ['/deals'];
   if ((n.type === 'DEAL_CREATED' || n.type === 'UNIT_RELEASED') && s.has('SALESMAN') && s.modules().has('brokerage')) return ['/my-deals'];
+  if (n.type === 'LEADS_HANDED_MANY' && s.modules().has('brokerage')) return s.has('SALESMAN') ? ['/leads'] : s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER') ? ['/all-leads'] : null;
   return n.leadId ? s.leadLink(n.leadId) : null;
 }
 

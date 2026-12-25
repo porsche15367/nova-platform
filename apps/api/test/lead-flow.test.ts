@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { sql } from 'drizzle-orm';
 import { resetInfra } from './setup';
+import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
@@ -35,7 +36,7 @@ async function newLead(phone = '0100 482 1937', name = 'Mariam Adel') {
   const r = await ops.post('/api/leads').send({
     phone,
     clientName: name,
-    source: 'FACEBOOK',
+    campaignId: await campaign('FACEBOOK'),
     propertyType: 'APARTMENT',
     rooms: 3,
     bathrooms: 2,
@@ -293,7 +294,7 @@ describe('lead flow', () => {
     expect(check.body.requests[0]).toMatchObject({ status: 'DONE_DEAL', salesman: { name: 'Youssef Magdy' } });
     const r = await ops
       .post('/api/leads')
-      .send({ phone: '01004821937', clientName: 'Mariam Adel', source: 'HOTLINE', propertyType: 'VILLA', sendToSalesmanId: seed.users['youssef@nova.test'] })
+      .send({ phone: '01004821937', clientName: 'Mariam Adel', campaignId: await campaign('HOTLINE'), propertyType: 'VILLA', sendToSalesmanId: seed.users['youssef@nova.test'] })
       .expect(201);
     expect(r.body.existingClient).toBe(true);
     const [l] = await db.select().from(leads).where(sql`${leads.id} = ${r.body.id}`);

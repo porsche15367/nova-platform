@@ -22,6 +22,7 @@ import {
 import {
   ACCOUNT_TYPES,
   ASSIGNMENT_MODES,
+  CAMPAIGN_STATUSES,
   COLLECTION_EVENTS,
   DEAL_KINDS,
   ENTRY_SOURCES,
@@ -35,6 +36,9 @@ import {
   LEAD_STAGES,
   LEAD_STATUSES,
   LEAD_ACTIONS,
+  LOST_REASONS,
+  MEETING_PLACES,
+  MEETING_RESULTS,
   MONEY_KINDS,
   ORG_UNIT_KINDS,
   PLAN_STATUSES,
@@ -78,6 +82,10 @@ export const leadStatusEnum = pgEnum('lead_status', LEAD_STATUSES);
 export const leadStageEnum = pgEnum('lead_stage', LEAD_STAGES);
 export const leadActionEnum = pgEnum('lead_action', LEAD_ACTIONS);
 export const leadSourceEnum = pgEnum('lead_source', LEAD_SOURCES);
+export const lostReasonEnum = pgEnum('lost_reason', LOST_REASONS);
+export const meetingPlaceEnum = pgEnum('meeting_place', MEETING_PLACES);
+export const meetingResultEnum = pgEnum('meeting_result', MEETING_RESULTS);
+export const campaignStatusEnum = pgEnum('campaign_status', CAMPAIGN_STATUSES);
 export const propertyTypeEnum = pgEnum('property_type', PROPERTY_TYPES);
 export const assignmentModeEnum = pgEnum('assignment_mode', ASSIGNMENT_MODES);
 export const leadEventTypeEnum = pgEnum('lead_event_type', LEAD_EVENT_TYPES);
@@ -224,6 +232,33 @@ export const clients = pgTable(
 );
 
 /** One request from one client. A client can have several, each with its own owner and history. */
+/** A marketing campaign. Every fresh lead names the one that brought it in and takes its source from the channel. */
+export const campaigns = pgTable(
+  'campaigns',
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text('name').notNull(),
+    channel: leadSourceEnum('channel').notNull(),
+    /** The project it promotes, if it promotes one. */
+    projectId: uuid('project_id').references((): AnyPgColumn => projects.id, { onDelete: 'set null' }),
+    startsOn: date('starts_on').notNull(),
+    endsOn: date('ends_on'),
+    /** Total spend in EGP. */
+    budget: bigint('budget', { mode: 'number' }),
+    status: campaignStatusEnum('status').notNull().default('ACTIVE'),
+    notes: text('notes'),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('campaigns_company_name_uq').on(t.companyId, sql`lower(${t.name})`),
+    index('campaigns_page_idx').on(t.companyId, t.createdAt.desc(), t.id.desc()),
+    index('campaigns_project_idx').on(t.projectId),
+  ],
+);
+
 export const leads = pgTable(
   'leads',
   {
@@ -234,6 +269,8 @@ export const leads = pgTable(
       .references(() => clients.id),
     kind: leadKindEnum('kind').notNull().default('FRESH'),
     source: leadSourceEnum('source').notNull(),
+    /** Null for cold calls that came from no campaign, and for leads added before campaigns existed. */
+    campaignId: uuid('campaign_id').references(() => campaigns.id),
     project: text('project'),
     developer: text('developer'),
     propertyType: propertyTypeEnum('property_type'),
@@ -263,9 +300,16 @@ export const leads = pgTable(
     callbackAt: timestamp('callback_at', { withTimezone: true }),
     /** When the planned auto-switch is due after the clock ran out. Null when none is planned (P0-4 sweeper). */
     autoSwitchDueAt: timestamp('auto_switch_due_at', { withTimezone: true }),
-    /** When the callback reminder is due and not sent yet. */
+    /** The booked meeting, while Meeting is the latest outcome. */
+    meetingAt: timestamp('meeting_at', { withTimezone: true }),
+    meetingPlace: meetingPlaceEnum('meeting_place'),
+    /** Why the client isn't interested, while Not interested is the latest outcome. */
+    lostReason: lostReasonEnum('lost_reason'),
+    /** Not reachable in a row by the current holder. Any other outcome, or a new holder, starts it again. */
+    notReachableCount: integer('not_reachable_count').notNull().default(0),
+    /** When the reminder for a callback or a meeting is due and not sent yet. */
     callbackRemindAt: timestamp('callback_remind_at', { withTimezone: true }),
-    /** When the missed-callback alert is due and not sent yet. */
+    /** When the alert for a missed callback, or a meeting with nothing recorded, is due and not sent yet. */
     callbackMissAt: timestamp('callback_miss_at', { withTimezone: true }),
     createdBy: uuid('created_by').references(() => users.id),
     createdAt: createdAt(),
@@ -289,6 +333,8 @@ export const leads = pgTable(
     index('leads_page_mine_idx').on(t.companyId, t.holderUserId, t.clockDeadline.asc().nullsLast(), t.assignedAt.asc().nullsLast(), t.id),
     index('leads_page_overdue_idx').on(t.companyId, t.clockDeadline.asc().nullsLast(), t.id).where(sql`${t.clockExpiredAt} is not null`),
     index('leads_page_callbacks_idx').on(t.holderUserId, t.callbackAt.asc().nullsLast(), t.id).where(sql`${t.status} = 'CALL_BACK'`),
+    index('leads_page_meetings_idx').on(t.companyId, t.meetingAt.asc().nullsLast(), t.id).where(sql`${t.status} = 'MEETING'`),
+    index('leads_campaign_idx').on(t.campaignId, t.createdAt.desc(), t.id.desc()),
   ],
 );
 
@@ -328,6 +374,11 @@ export const leadActions = pgTable(
     action: leadActionEnum('action').notNull(),
     note: text('note'),
     callbackAt: timestamp('callback_at', { withTimezone: true }),
+    meetingAt: timestamp('meeting_at', { withTimezone: true }),
+    meetingPlace: meetingPlaceEnum('meeting_place'),
+    /** What came of the meeting that was booked before this action. */
+    meetingResult: meetingResultEnum('meeting_result'),
+    lostReason: lostReasonEnum('lost_reason'),
     createdAt: createdAt(),
   },
   (t) => [index('lead_actions_lead_idx').on(t.leadId), index('lead_actions_user_idx').on(t.userId, t.createdAt)],

@@ -198,11 +198,13 @@ export class ToAssign {
         }
       </section>
 
-      <div class="grid grid-cols-2 gap-6 max-lg:grid-cols-1">
+      <div class="grid gap-6 max-lg:grid-cols-1" [class]="scope() === 'COMPANY' ? 'grid-cols-1' : 'grid-cols-2'">
         <section class="panel">
           <nv-panel-title>{{ i.t('manage.funnel') }}</nv-panel-title>
           <div class="p-5"><nv-bar-list [items]="funnel()" /></div>
         </section>
+        <!-- The company page has its marketing section right below, with the same totals by channel. -->
+        @if (scope() !== 'COMPANY') {
         <section class="panel overflow-hidden">
           <nv-panel-title>{{ i.t('manage.bySource') }}</nv-panel-title>
           <div class="overflow-x-auto">
@@ -238,6 +240,7 @@ export class ToAssign {
             <nv-empty>{{ i.t('common.noData') }}</nv-empty>
           }
         </section>
+        }
       </div>
     }
   `,

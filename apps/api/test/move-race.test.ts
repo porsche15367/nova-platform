@@ -6,6 +6,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { resetInfra } from './setup';
+import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
@@ -35,7 +36,7 @@ async function lead(extra: Record<string, unknown> = {}, to = 'youssef') {
   const phone = `0107${String(1000000 + seq * 37).slice(-7)}`;
   const r = await (await as('ops'))
     .post('/api/leads')
-    .send({ phone, clientName: `Mine ${seq}`, source: 'FACEBOOK', propertyType: 'APARTMENT', ...extra });
+    .send({ phone, clientName: `Mine ${seq}`, campaignId: await campaign('FACEBOOK'), propertyType: 'APARTMENT', ...extra });
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   const id = r.body.id as string;
   const tl = to === 'karim' ? 'hady' : 'mahmoud';

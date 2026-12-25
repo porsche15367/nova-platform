@@ -15,6 +15,8 @@ export const appRoutes: Routes = [
       { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
       { path: 'leads', canActivate: [sales, roles('SALESMAN')], loadComponent: () => import('./pages/leads').then((m) => m.MyLeadsPage) },
       { path: 'callbacks', canActivate: [sales, roles('SALESMAN')], loadComponent: () => import('./pages/leads').then((m) => m.CallbacksPage) },
+      { path: 'meetings', canActivate: [sales, roles(...MANAGERS, 'SALESMAN')], loadComponent: () => import('./pages/meetings').then((m) => m.MeetingsPage) },
+      { path: 'campaigns', canActivate: [sales, roles('CEO', 'GM', 'OPERATIONS', 'ADMIN')], loadComponent: () => import('./pages/campaigns').then((m) => m.CampaignsPage) },
       { path: 'my-deals', canActivate: [sales, roles('SALESMAN')], loadComponent: () => import('./pages/dashboards').then((m) => m.MyDealsPage) },
       { path: 'performance', canActivate: [sales, roles('SALESMAN')], loadComponent: () => import('./pages/dashboards').then((m) => m.PerformancePage) },
       { path: 'payment-plans', canActivate: [sales, roles('CEO', 'GM', 'OPERATIONS', 'ADMIN')], loadComponent: () => import('./pages/deal-plans').then((m) => m.DealPlansPage) },

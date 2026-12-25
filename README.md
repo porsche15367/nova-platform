@@ -31,11 +31,11 @@ Every business table carries `company_id`; a company bought by an outside client
    can't skip the team leader with a new lead; once it is with a salesman they can switch it to another
    salesman in their unit. Only the GM, director and CEO move a lead to anyone. A turned-off login can't
    be handed a lead. Each hand-off restarts the **response clock** (15 minutes by default) for the new holder.
-3. The salesman records one of 7 outcomes: Call back (needs a date and time), Interested, Meeting,
-   Not interested, Not reachable, Reservation/EOI, Done deal. Reservation and Done deal need the
-   **first 5 pages of the developer contract** and go to **Finance**. A reservation that becomes a
-   done deal is one sale: lists and dashboards show the done deal, with its reservation on it. If Finance cancels
-   the done deal, the reservation stands again. Targets count clients, not clicks:
+3. The salesman records one of 7 outcomes: Call back (needs a date and time), Interested, Meeting
+   (needs a date, time and place), Not interested (needs a reason), Not reachable, Reservation/EOI, Done deal.
+   Reservation and Done deal need the **first 5 pages of the developer contract** and go to **Finance**. A
+   reservation that becomes a done deal is one sale: lists and dashboards show the done deal, with its reservation
+   on it. If Finance cancels the done deal, the reservation stands again. Targets count clients, not clicks:
    one lead counts once per outcome per day (a meeting once per week). A callback with no new action
    within the clock minutes after its time counts as missed: the salesman, team leader, sales manager
    and GM are told.
@@ -48,8 +48,22 @@ Every business table carries `company_id`; a company bought by an outside client
    later step is on, it goes through the whole team. Each move is logged as automatic; if nobody is left,
    that is logged too and the managers are told to move it by hand.
 6. **Cold calls** sit in their own tab and are off the clock unless the rules turn it on.
-7. Everything is written to `lead_events`, an append-only history the database refuses to edit or
+7. **Meetings** remind the salesman one hour before. If no result is recorded two hours after the start,
+   the salesman, team leader and sales manager are told. The next action asks if the meeting took place.
+8. After three **Not reachable** attempts in a row, the team leader and sales manager are told and can
+   recycle the lead.
+9. **Someone leaves** (login turned off, moved to another team, or role removed): whoever does it picks
+   who takes the open leads, their manager or the rest of the team. The hand-over and the change are one
+   transaction, so no open lead is left with a person who can't sign in.
+10. Everything is written to `lead_events`, an append-only history the database refuses to edit or
    delete. Salesmen never see it; everyone above them does.
+
+### Campaigns
+
+Operations creates marketing campaigns (name, channel, project, dates, budget). A fresh lead must have one;
+for a cold call it is optional. The lead's source follows the campaign's channel. The import file has a
+Campaign column that must match an open campaign by name. Company insights shows leads, interested,
+meetings, reservations, done deals and cost per campaign, and why clients said no.
 
 ### How the clock stays cheap
 

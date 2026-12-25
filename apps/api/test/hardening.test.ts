@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { and, eq, sql } from 'drizzle-orm';
 import { resetInfra } from './setup';
+import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { demoPassword, seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
@@ -48,7 +49,7 @@ async function addPerson(who: string, role: 'ADMIN' | 'GM', companyId = seed.com
 }
 
 async function newLead(phone: string) {
-  const r = await (await as('ops')).post('/api/leads').send({ phone, clientName: 'Sweep Test', source: 'FACEBOOK', propertyType: 'APARTMENT' });
+  const r = await (await as('ops')).post('/api/leads').send({ phone, clientName: 'Sweep Test', campaignId: await campaign('FACEBOOK'), propertyType: 'APARTMENT' });
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   return r.body.id as string;
 }
