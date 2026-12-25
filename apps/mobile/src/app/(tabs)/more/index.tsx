@@ -1,10 +1,19 @@
 import type { Me } from '@nova/shared';
+import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { api, useAuth } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
 import { useI18n } from '@/lib/i18n';
-import { collectsFirst, isSalesman, rolesOf, seesCollections, useMe } from '@/lib/me';
+import {
+  collectsFirst,
+  isSalesman,
+  rolesOf,
+  seesCampaigns,
+  seesCollections,
+  seesMeetings,
+  useMe,
+} from '@/lib/me';
 import { usePrefs, type Locale, type ThemePref } from '@/lib/prefs';
 import { queryClient } from '@/lib/query';
 import { space } from '@/lib/theme';
@@ -29,6 +38,13 @@ export default function More() {
   const salesman = isSalesman(roles);
   // The accountant has it as the first tab already.
   const collect = seesCollections(me) && !collectsFirst(me);
+  const meetings = seesMeetings(roles);
+  const campaigns = seesCampaigns(roles);
+  const waiting = useQuery({
+    queryKey: ['leads', 'meeting-counts'],
+    queryFn: () => api.leads.meetingCounts(),
+    enabled: meetings,
+  }).data;
   const theme = usePrefs((s) => s.theme);
   const company = me?.activeCompany?.name;
   return (
@@ -62,16 +78,32 @@ export default function More() {
             onPress={() => router.push('/performance')}
           />
         ) : null}
+        {meetings ? (
+          <ListRow
+            first={!salesman}
+            icon="handshake"
+            label={i.t('nav.meetings')}
+            value={waiting?.LATE ? `${i.t('meetings.when.LATE')}: ${waiting.LATE}` : undefined}
+            onPress={() => router.push('/meetings')}
+          />
+        ) : null}
+        {campaigns ? (
+          <ListRow
+            icon="megaphone"
+            label={i.t('campaigns.insights.title')}
+            onPress={() => router.push('/campaigns')}
+          />
+        ) : null}
         {collect ? (
           <ListRow
-            first
+            first={!salesman && !meetings && !campaigns}
             icon="calendar"
             label={i.t('nav.collect')}
             onPress={() => router.push('/to-collect')}
           />
         ) : null}
         <ListRow
-          first={!salesman && !collect}
+          first={!salesman && !meetings && !campaigns && !collect}
           icon="user"
           label={i.t('mobile.profile')}
           onPress={() => router.push('/profile')}

@@ -9,6 +9,7 @@ export async function resetInfra() {
   process.env.DATABASE_URL ??= 'postgres://nova:nova@localhost:5432/nova_test';
   process.env.REDIS_URL ??= 'redis://localhost:6379/15';
   process.env.STORAGE_DIR = '/tmp/nova-test-storage';
+  process.env.BACKUP_DIR = '/tmp/nova-test-storage-backup';
   resetEnvForTests();
   const c = new Client({ connectionString: process.env.DATABASE_URL });
   await c.connect();

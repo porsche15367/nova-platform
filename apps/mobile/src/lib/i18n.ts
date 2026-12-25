@@ -56,6 +56,15 @@ export function useI18n(): I18n {
 }
 
 /**
+ * Whether the screen is laid out right to left now, for mirroring arrows. Phones report it themselves; the
+ * web preview has no such setting, so there it follows the language.
+ */
+export function useRtl(): boolean {
+  const locale = usePrefs((s) => s.locale);
+  return Platform.OS === 'web' ? locale === 'ar' : I18nManager.isRTL;
+}
+
+/**
  * Right to left is a native layout setting, so it applies from the next launch. When the language changes
  * we set it and restart the JavaScript at once, so every native screen (headers, tabs, sheets) flips too.
  */

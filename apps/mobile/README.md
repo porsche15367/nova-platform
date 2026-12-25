@@ -53,6 +53,12 @@ npx eas-cli@latest build --profile production --platform all
 npx eas-cli@latest submit --profile production --platform ios
 ```
 
+### Update the test apps without a build
+
+Add the label `mobile-update` to a pull request: its JavaScript goes to the installed Android and TestFlight test apps
+(channel `staging`), which pick it up the next time they are closed and opened, sometimes on the second time. Use a new
+build instead when a native library, the icon, the name or a permission changed.
+
 ## Checks
 
 `pnpm --filter @nova/mobile typecheck` and `pnpm --filter @nova/mobile test` (Jest with jest-expo and Testing Library).

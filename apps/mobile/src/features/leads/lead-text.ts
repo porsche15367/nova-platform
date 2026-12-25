@@ -29,8 +29,11 @@ export function fmtPhone(phone: string) {
 
 export function budget(i: I18n, l: Pick<LeadSummary, 'budgetMin' | 'budgetMax'>) {
   if (!l.budgetMin && !l.budgetMax) return null;
-  if (l.budgetMin && l.budgetMax)
-    return `${i.money(l.budgetMin)} ${i.t('common.to')} ${i.money(l.budgetMax)}`;
+  if (l.budgetMin && l.budgetMax) {
+    const range = `${i.money(l.budgetMin)} ${i.t('common.to')} ${i.money(l.budgetMax)}`;
+    // The Arabic range starts with a Latin "4M", which would lay it out left to right and mix the amounts up.
+    return i.rtl ? `\u2067${range}\u2069` : range;
+  }
   return i.money(l.budgetMin ?? l.budgetMax);
 }
 

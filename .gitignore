@@ -8,6 +8,7 @@ coverage
 !.env.example
 .DS_Store
 apps/api/storage
+apps/api/storage-backup
 *.tsbuildinfo
 .angular
 out-tsc

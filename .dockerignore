@@ -6,3 +6,4 @@ node_modules
 .git
 **/.env
 apps/api/storage
+apps/api/storage-backup

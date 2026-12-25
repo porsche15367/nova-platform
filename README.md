@@ -164,7 +164,7 @@ private network, so the login cookie stays first-party and there is no CORS to m
 
 ## Backups and error tracking
 
-- The worker backs up the database daily and proves each backup by restoring it into a scratch database: [docs/backups.md](docs/backups.md).
+- The worker backs up the database daily and proves each backup by restoring it into a scratch database. It also keeps a second copy of every contract page, in a separate bucket: [docs/backups.md](docs/backups.md).
 - Unexpected errors in the API, worker and web app go to Sentry when `SENTRY_DSN` is set on `api`, `worker` and `web`. Without it nothing is
   sent. Reports carry ids only: request bodies, cookies, addresses' query strings, query values, emails and phone numbers are removed first.
 

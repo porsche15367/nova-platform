@@ -43,6 +43,12 @@ export function collectsFirst(me: Me | undefined) {
   return seesCollections(me) && rolesOf(me).every((r) => r === 'FINANCE');
 }
 
+/** Booked meetings: a salesman's own, and those below a manager. */
+export const seesMeetings = (roles: AppRole[]) => roles.includes('SALESMAN') || seesInsights(roles);
+
+/** What each campaign brought: the CEO, GM and sales directors. */
+export const seesCampaigns = (roles: AppRole[]) => roles.some((r) => ['CEO', 'GM', 'DIRECTOR'].includes(r));
+
 /** The user's saved language and theme come from the server, so they match the web app. */
 export function useServerPrefs() {
   const me = useMe().data;
