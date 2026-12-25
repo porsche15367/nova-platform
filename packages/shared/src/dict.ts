@@ -570,13 +570,14 @@ export const en = {
   mobile: {
     appName: 'Nova Properties', lead: 'Lead', profile: 'My profile', more: 'More', retry: 'Try again', apply: 'Show results',
     offline: 'Can’t reach Nova. Check your connection and try again.', later: 'Later',
-    permissionPhotos: 'Allow Nova Properties to use the camera and photos in your phone’s settings to add contract pages.',
+    permissionPhotos: 'Allow Nova Properties to use the camera and photos in your phone’s settings to add contract pages and receipts.',
     takePhoto: 'Take a photo', choosePhoto: 'Choose a photo', choosePdf: 'Choose a PDF',
     deal: 'Deal', openLead: 'Open the lead', showItsLeads: 'Show its leads', lastMonth: 'Last month', last90: 'Last 90 days', period: 'Period', pageFailed: 'The page didn’t open. Try again.',
     work: 'My work', appearance: 'Language and look', language: 'Language', theme: 'Theme',
     themeSystem: 'Phone setting', themeLight: 'Light', themeDark: 'Dark',
     signOutTitle: 'Sign out of Nova Properties?', signOutBody: 'You stop getting alerts on this phone until you sign in again.',
-    role: 'Role', reportsTo: 'Reports to', assignedToYou: 'Assigned to you', markAllRead: 'Mark all read', oneRoom: '1 room', pushUrgent: 'Urgent lead alerts', insights: 'Insights', tabLeads: 'Leads', tabAlerts: 'Alerts', pushOther: 'Other alerts',
+    role: 'Role', reportsTo: 'Reports to', assignedToYou: 'Assigned to you', markAllRead: 'Mark all read', oneRoom: '1 room', pushUrgent: 'Urgent alerts', insights: 'Insights', tabLeads: 'Leads', tabAlerts: 'Alerts', pushOther: 'Other alerts',
+    checkPlanOnWeb: 'Check it in Nova on a computer.', showAllPayments: 'Show all {n} payments',
   },
   audit: {
     title: 'Changes', subtitle: 'Who changed logins, roles, rules and the org chart in {company}, newest first. Nobody can edit or delete this.',
@@ -1180,13 +1181,14 @@ export const ar: Dict = {
   mobile: {
     appName: 'نوفا العقارية', lead: 'العميل', profile: 'ملفي', more: 'المزيد', retry: 'حاول مرة أخرى', apply: 'عرض النتائج',
     offline: 'تعذّر الوصول إلى نوفا. تحقّق من الاتصال وحاول مرة أخرى.', later: 'لاحقًا',
-    permissionPhotos: 'اسمح لتطبيق نوفا العقارية باستخدام الكاميرا والصور من إعدادات الهاتف لإضافة صفحات العقد.',
+    permissionPhotos: 'اسمح لتطبيق نوفا العقارية باستخدام الكاميرا والصور من إعدادات الهاتف لإضافة صفحات العقد والإيصالات.',
     takePhoto: 'التقط صورة', choosePhoto: 'اختر صورة', choosePdf: 'اختر ملف PDF',
     deal: 'الصفقة', openLead: 'فتح صفحة العميل', showItsLeads: 'عرض عملاء الحملة', lastMonth: 'الشهر الماضي', last90: 'آخر 90 يومًا', period: 'الفترة', pageFailed: 'لم تُفتح الصفحة. حاول مرة أخرى.',
     work: 'عملي', appearance: 'اللغة والمظهر', language: 'اللغة', theme: 'المظهر',
     themeSystem: 'إعداد الهاتف', themeLight: 'فاتح', themeDark: 'داكن',
     signOutTitle: 'تسجيل الخروج من نوفا العقارية؟', signOutBody: 'لن تصلك التنبيهات على هذا الهاتف حتى تسجّل الدخول مرة أخرى.',
-    role: 'الدور', reportsTo: 'يتبع', assignedToYou: 'وصلك في', markAllRead: 'قراءة الكل', oneRoom: 'غرفة واحدة', pushUrgent: 'تنبيهات العملاء العاجلة', insights: 'المؤشرات', tabLeads: 'العملاء', tabAlerts: 'التنبيهات', pushOther: 'تنبيهات أخرى',
+    role: 'الدور', reportsTo: 'يتبع', assignedToYou: 'وصلك في', markAllRead: 'قراءة الكل', oneRoom: 'غرفة واحدة', pushUrgent: 'التنبيهات العاجلة', insights: 'المؤشرات', tabLeads: 'العملاء', tabAlerts: 'التنبيهات', pushOther: 'تنبيهات أخرى',
+    checkPlanOnWeb: 'راجعها في نوفا على الكمبيوتر.', showAllPayments: 'عرض كل الدفعات ({n})',
   },
   audit: {
     title: 'التغييرات', subtitle: 'من غيّر الحسابات والأدوار والقواعد والهيكل في {company}، الأحدث أولًا. لا يمكن لأحد تعديل هذا السجل أو حذفه.',

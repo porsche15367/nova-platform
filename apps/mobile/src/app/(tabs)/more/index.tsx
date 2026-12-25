@@ -5,7 +5,15 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { api, useAuth } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
 import { useI18n } from '@/lib/i18n';
-import { isSalesman, rolesOf, seesCampaigns, seesMeetings, useMe } from '@/lib/me';
+import {
+  collectsFirst,
+  isSalesman,
+  rolesOf,
+  seesCampaigns,
+  seesCollections,
+  seesMeetings,
+  useMe,
+} from '@/lib/me';
 import { usePrefs, type Locale, type ThemePref } from '@/lib/prefs';
 import { queryClient } from '@/lib/query';
 import { space } from '@/lib/theme';
@@ -28,6 +36,10 @@ export default function More() {
   const me = useMe().data;
   const roles = rolesOf(me);
   const salesman = isSalesman(roles);
+  // An accountant with no sales role has no leads, so nothing to plan.
+  const agenda = !collectsFirst(me);
+  // The accountant has it as the first tab already.
+  const collect = seesCollections(me) && agenda;
   const meetings = seesMeetings(roles);
   const campaigns = seesCampaigns(roles);
   const waiting = useQuery({
@@ -58,7 +70,9 @@ export default function More() {
 
       <SectionTitle>{i.t('mobile.work')}</SectionTitle>
       <ListGroup>
-        <ListRow first icon="calendar" label={i.t('nav.agenda')} onPress={() => router.push('/agenda')} />
+        {agenda ? (
+          <ListRow first icon="calendar" label={i.t('nav.agenda')} onPress={() => router.push('/agenda')} />
+        ) : null}
         {salesman ? (
           <ListRow icon="building" label={i.t('nav.myDeals')} onPress={() => router.push('/deals')} />
         ) : null}
@@ -84,7 +98,15 @@ export default function More() {
             onPress={() => router.push('/campaigns')}
           />
         ) : null}
-        <ListRow icon="user" label={i.t('mobile.profile')} onPress={() => router.push('/profile')} />
+        {collect ? (
+          <ListRow icon="wallet" label={i.t('nav.collect')} onPress={() => router.push('/to-collect')} />
+        ) : null}
+        <ListRow
+          first={!agenda}
+          icon="user"
+          label={i.t('mobile.profile')}
+          onPress={() => router.push('/profile')}
+        />
       </ListGroup>
 
       <SectionTitle>{i.t('mobile.appearance')}</SectionTitle>

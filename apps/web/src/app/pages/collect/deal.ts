@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { fmtDay, fmtEgp, fmtPercent, parseEgp, parsePercent, type CollectionDetail, type CollectionEvent } from '@nova/shared';
+import { collectionEventText, fmtDay, fmtEgp, fmtPercent, installmentState, paidShare, parseEgp, parsePercent, type CollectionDetail, type CollectionEvent } from '@nova/shared';
 import { api, ApiError, errorMessage, query, QueryRegistry } from '../../core/api';
 import { I18n } from '../../core/i18n';
 import { Session } from '../../core/session';
@@ -202,7 +202,7 @@ export class CollectDealPage {
   protected readonly deal = computed(() => (this.q.data()?.dealId === this.id() ? this.q.data()! : null));
   protected readonly enough = computed(() => {
     const d = this.deal();
-    return !!d && this.shareOf(d) >= d.followPercent;
+    return !!d && paidShare(d) >= d.followPercent;
   });
 
   protected readonly form = signal<'' | 'paid' | 'later' | 'follow'>('');
@@ -227,25 +227,9 @@ export class CollectDealPage {
     });
   }
 
-  private shareOf = (d: CollectionDetail) => Math.floor((d.paid / d.price) * 10_000);
-  protected share = (d: CollectionDetail) => fmtPercent(this.shareOf(d));
-  protected state(x: { amount: number; paid: number; dueDate: string }): 'paid' | 'part' | 'late' | 'ahead' {
-    if (x.paid >= x.amount) return 'paid';
-    if (x.dueDate < this.today) return 'late';
-    return x.paid ? 'part' : 'ahead';
-  }
-
-  protected words(e: CollectionEvent) {
-    const d = e.data;
-    return this.i.t(`collect.ev.${e.type}`, {
-      amount: fmtEgp(d.amount ?? 0),
-      date: d.date ? fmtDay(d.date, this.i.locale) : '',
-      dueDate: d.dueDate ? fmtDay(d.dueDate, this.i.locale) : '',
-      at: d.at ? this.i.dt(d.at) : '',
-      reason: d.reason ?? '',
-      percent: fmtPercent(d.percent ?? 0),
-    });
-  }
+  protected share = (d: CollectionDetail) => fmtPercent(paidShare(d));
+  protected state = (x: CollectionDetail['installments'][number]) => installmentState(x, this.today);
+  protected words = (e: CollectionEvent) => collectionEventText(this.i, e);
 
   /** A refusal in the reader's language when the server gave a code we know. */
   protected say(e: unknown): string {

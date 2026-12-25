@@ -7,7 +7,7 @@ skills:
 
 You are the mobile developer for Nova, a real-estate brokerage system. You build the **sales-only** mobile app ("Nova Properties")
 in `apps/mobile` with React Native and Expo. HR, Finance, Back Office, people admin, org chart and rules stay on
-the web.
+the web, except **To collect** (`src/features/collect`), which the accountant works from the phone.
 
 ## Decisions from Ahmed (2026-12-21)
 

@@ -1,4 +1,7 @@
-import type { DealInstallment, PlanStatus } from './payment-plans';
+import type { Words } from './alert-text';
+import { fmtEgp } from './finance';
+import { fmtDateTime, fmtDay } from './format';
+import { fmtPercent, type DealInstallment, type PlanStatus } from './payment-plans';
 
 /** Following what the client pays the developer, because that is what earns Nova its commission. */
 export const COLLECT_VIEWS = ['now', 'later', 'plan'] as const;
@@ -76,5 +79,28 @@ export function spreadPaid<T extends { amount: number }>(installments: T[], paid
     const got = Math.min(left, x.amount);
     left -= got;
     return { ...x, paid: got };
+  });
+}
+
+/** Where one installment stands on this day ('2027-01-31'). */
+export function installmentState(x: { amount: number; paid: number; dueDate: string }, today: string): 'paid' | 'part' | 'late' | 'ahead' {
+  if (x.paid >= x.amount) return 'paid';
+  if (x.dueDate < today) return 'late';
+  return x.paid ? 'part' : 'ahead';
+}
+
+/** How much of the price the client has paid, in hundredths of a percent, never rounded up. */
+export const paidShare = (d: { paid: number; price: number }) => Math.floor((d.paid / d.price) * 10_000);
+
+/** One line of a deal's collection history, in the reader's language. */
+export function collectionEventText(i: Words, e: CollectionEvent): string {
+  const d = e.data;
+  return i.t(`collect.ev.${e.type}`, {
+    amount: fmtEgp(d.amount ?? 0),
+    date: d.date ? fmtDay(d.date, i.locale) : '',
+    dueDate: d.dueDate ? fmtDay(d.dueDate, i.locale) : '',
+    at: d.at ? fmtDateTime(d.at, i.locale) : '',
+    reason: d.reason ?? '',
+    percent: fmtPercent(d.percent ?? 0),
   });
 }

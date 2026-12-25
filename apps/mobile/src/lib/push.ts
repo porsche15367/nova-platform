@@ -1,9 +1,11 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
+import type { NotificationItem } from '@nova/shared';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
+import { alertHref } from '@/features/alerts/link';
 import { api, PUSH_KEY } from './api';
 import { storage } from './storage';
 import { queryClient } from './query';
@@ -67,7 +69,7 @@ export function usePushRegistration(signedIn: boolean, t: (k: string) => string)
   }, [signedIn, t]);
 }
 
-/** Tapping an alert opens its lead (or the alerts list) and marks it read, also when it started the app. */
+/** Tapping an alert opens its lead or deal (or the alerts list) and marks it read, also when it started the app. */
 export function usePushTaps(signedIn: boolean) {
   const response = Notifications.useLastNotificationResponse();
   useEffect(() => {
@@ -76,13 +78,16 @@ export function usePushTaps(signedIn: boolean) {
     const d = response.notification.request.content.data as {
       notificationId?: string;
       leadId?: string | null;
+      dealId?: string | null;
+      type?: NotificationItem['type'];
     };
     if (d.notificationId)
       void api.notifications
         .read([d.notificationId])
         .then(() => queryClient.invalidateQueries({ queryKey: ['notifications'] }))
         .catch(() => undefined);
-    if (d.leadId) router.push({ pathname: '/lead/[id]', params: { id: d.leadId } });
+    const href = alertHref(d);
+    if (href) router.push(href);
     else router.navigate('/alerts');
     void Notifications.clearLastNotificationResponseAsync?.();
   }, [response, signedIn]);

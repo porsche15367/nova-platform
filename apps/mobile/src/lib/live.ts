@@ -6,7 +6,7 @@ import { AppState } from 'react-native';
 import { io, type Socket } from 'socket.io-client';
 import { create } from 'zustand';
 import { api, API_URL, useAuth } from './api';
-import { queryClient, refreshLeads } from './query';
+import { queryClient, refreshCollections, refreshLeads } from './query';
 
 /** The alert that needs action now, shown over the app until it's opened or put off. */
 interface UrgentState {
@@ -37,7 +37,7 @@ export function useNotifState() {
 
 /**
  * Live alerts over Socket.IO, the same endpoint the web uses, with the token in the handshake.
- * Each alert refreshes the lead lists and counts. Urgent ones (a lead that needs action) buzz and pop up.
+ * Each alert refreshes the lead and collection lists and counts. Urgent ones (something to act on) buzz and pop up.
  */
 export function useLive(signedIn: boolean) {
   useEffect(() => {
@@ -56,12 +56,16 @@ export function useLive(signedIn: boolean) {
     );
     sock.on('notification', (n: NotificationItem) => {
       refreshLeads();
+      refreshCollections();
       if (n.urgent) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         useUrgent.getState().set(n);
       }
     });
-    sock.io.on('reconnect', () => refreshLeads());
+    sock.io.on('reconnect', () => {
+      refreshLeads();
+      refreshCollections();
+    });
     // The server closes the connection itself only when the sign-in has ended. Asking who we are settles it: a 401
     // goes back to the sign-in screen, anything else connects again shortly.
     let retry: ReturnType<typeof setTimeout> | undefined;

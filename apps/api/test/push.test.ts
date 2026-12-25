@@ -75,6 +75,24 @@ describe('push notifications', () => {
     expect(m.badge).toBeGreaterThan(0);
   });
 
+  it('the accountant’s due-date reminder rings, in Arabic, with the deal to open', async () => {
+    sent.length = 0;
+    const dealId = '7d9f3c1e-0000-4000-8000-000000000001';
+    await svc.send([me()], {
+      companyId: seed.companyId,
+      type: 'COLLECT_DUE',
+      title: 'fallback',
+      body: 'fallback',
+      data: { client: 'Mona Adel', code: 'A-12', amount: 25_000_000, day: '2026-12-25', dealId },
+    });
+    await flush();
+    const m = sent[0]![0]!;
+    expect(m).toMatchObject({ sound: 'default', priority: 'high', channelId: 'urgent' });
+    expect(m.title).toContain('Mona Adel');
+    expect(m.body).toContain('250,000.00');
+    expect(m.data).toMatchObject({ type: 'COLLECT_DUE', dealId, leadId: null });
+  });
+
   it('a phone signed in by someone else moves to them', async () => {
     const other = seed.users['karim@nova.test'] ?? Object.values(seed.users).find((u) => u !== me())!;
     const [sess] = await db.select().from(sessions).limit(1);
