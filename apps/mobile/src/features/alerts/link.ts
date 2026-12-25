@@ -1,5 +1,7 @@
-import type { NotificationItem } from '@nova/shared';
+import type { Me, NotificationItem } from '@nova/shared';
 import type { Href } from 'expo-router';
+import { collectsFirst } from '@/lib/me';
+import { queryClient } from '@/lib/query';
 
 /** Where an alert leads: the accountant's reminders open the deal or To collect, the rest open their lead. */
 export function alertHref(n: {
@@ -9,6 +11,8 @@ export function alertHref(n: {
 }): Href | null {
   if (n.type === 'COLLECT_DUE' && n.dealId) return { pathname: '/to-collect/[id]', params: { id: n.dealId } };
   if (n.type === 'COLLECT_DUE' || n.type === 'COLLECT_MANY') return '/to-collect';
+  // An accountant with no sales role can't read leads: the alert itself says it all.
+  if (collectsFirst(queryClient.getQueryData<Me>(['me']))) return null;
   return n.leadId ? { pathname: '/lead/[id]', params: { id: n.leadId } } : null;
 }
 

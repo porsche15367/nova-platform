@@ -37,7 +37,8 @@ describe('parseCsv', () => {
   });
 
   it('gives a template that reads back, with a campaign name that has a comma', () => {
-    expect(parseCsv(templateCsv('North Coast, June'))[0].data).toMatchObject({ clientName: 'Mariam Adel', campaign: 'North Coast, June', kind: 'FRESH', budgetMax: 6_500_000 });
+    expect(parseCsv(templateCsv('North Coast, June'))[0].data).toMatchObject({ clientName: 'Mariam Adel', campaign: 'North Coast, June', referredBy: null, kind: 'FRESH', budgetMax: 6_500_000 });
+    expect(parseCsv('name,phone,campaign,Referred by\nMona,01000000000,Friends,0100 482 1937')[0].data).toMatchObject({ campaign: 'Friends', referredBy: '0100 482 1937' });
   });
 
   it('numbers rows as Excel does, counting blank rows', () => {

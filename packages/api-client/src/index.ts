@@ -1,4 +1,8 @@
 import type {
+  Agenda,
+  PersonRef,
+  ReferrerInput,
+  UnitMatches,
   AuditGroup,
   AuditItem,
   AccountInput,
@@ -244,6 +248,11 @@ export function createApiClient(opts: ClientOptions) {
       ) => call<Page<LeadSummary>>('GET', '/leads', undefined, q),
       counts: (f: MyLeadFilters = {}) => call<MyLeadCounts>('GET', '/leads/counts', undefined, f),
       meetingCounts: () => call<MeetingCounts>('GET', '/leads/meeting-counts'),
+      /** Callbacks and meetings of one day (YYYY-MM-DD), today when none is given. */
+      agenda: (day?: string) => call<Agenda>('GET', '/leads/agenda', undefined, { day }),
+      /** Employees who may have referred a client. */
+      referrers: (q?: string) => call<PersonRef[]>('GET', '/leads/referrers', undefined, { q }),
+      setReferrer: (id: string, referrer: ReferrerInput | null) => call('POST', `/leads/${id}/referrer`, { referrer }),
       setCampaign: (id: string, campaignId: string | null) => call('POST', `/leads/${id}/campaign`, { campaignId }),
       waitingCount: () => call<{ total: number; nearLimit: number }>('GET', '/leads/waiting-count'),
       checkPhone: (phone: string) => call<DuplicateCheck>('GET', '/leads/check-phone', undefined, { phone }),
@@ -306,6 +315,8 @@ export function createApiClient(opts: ClientOptions) {
         } = {},
       ) => call<DealPage>('GET', '/deals', undefined, q),
       setStatus: (id: string, status: FinanceStatus) => call('PUT', `/deals/${id}/status`, { status }),
+      /** A reservation's new last day (YYYY-MM-DD). */
+      extend: (id: string, b: { until: string; reason: string }) => call<{ ok: true; expiresOn: string }>('POST', `/deals/${id}/extend`, b),
     },
     performance: {
       me: () =>
@@ -367,6 +378,8 @@ export function createApiClient(opts: ClientOptions) {
           forLead?: string;
         } = {},
       ) => call<{ total: number }>('GET', '/inventory/properties/count', undefined, q),
+      /** Available units that suit a lead, the closest first. */
+      matches: (lead: string, limit?: number) => call<UnitMatches>('GET', '/inventory/matches', undefined, { lead, limit }),
       holder: (id: string) => call<PropertyHolderResult>('GET', `/inventory/properties/${id}/holder`),
       createProperty: (b: PropertyInput) => call<{ id: string }>('POST', '/inventory/properties', b),
       updateProperty: (

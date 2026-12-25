@@ -6,6 +6,7 @@ import { CollectRow } from '@/features/collect/collect-row';
 import { refusal, tomorrowMorning } from '@/features/collect/collect-text';
 import { translator } from '@/lib/i18n';
 import { collectsFirst, seesCollections } from '@/lib/me';
+import { queryClient } from '@/lib/query';
 
 const me = (roles: string[], modules = ['brokerage', 'finance'], groupRole: string | null = null) =>
   ({
@@ -51,6 +52,17 @@ describe('where a reminder leads', () => {
       params: { id: 'l1' },
     });
     expect(alertHref({ type: 'MONTH_SUMMARY', leadId: null })).toBeNull();
+  });
+});
+
+describe('a reservation alert', () => {
+  const n = { type: 'RESERVATION_ENDED' as const, leadId: 'l1', dealId: 'd1' };
+  afterEach(() => queryClient.clear());
+  it('opens the lead for sales, and nothing for an accountant who cannot read leads', () => {
+    queryClient.setQueryData(['me'], me(['TEAM_LEADER']));
+    expect(alertHref(n)).toEqual({ pathname: '/lead/[id]', params: { id: 'l1' } });
+    queryClient.setQueryData(['me'], me(['FINANCE']));
+    expect(alertHref(n)).toBeNull();
   });
 });
 

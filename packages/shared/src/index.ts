@@ -5,6 +5,8 @@ export * from './handover';
 export * from './settings';
 export * from './performance';
 export * from './inventory';
+export * from './reservations';
+export * from './referrals';
 export * from './finance';
 export * from './payment-plans';
 export * from './collections';

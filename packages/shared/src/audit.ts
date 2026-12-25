@@ -74,5 +74,6 @@ export function flatRules(r: CompanyRules): Record<string, AuditValue> {
     meetingsPerWeek: r.targets.meetingsPerWeek,
     recycleRoles: r.recycleRoles,
     recycleSuggestAfterDays: r.recycleSuggestAfterDays,
+    reservationDays: r.reservationDays,
   };
 }

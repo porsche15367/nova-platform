@@ -106,6 +106,17 @@ export function fmtDay(day: string, locale: Locale) {
   return westernDigits(new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`)));
 }
 
+/** Just the time of an instant, beside a day that is already shown. */
+export function fmtTime(iso: string | null | undefined, locale: Locale) {
+  if (!iso) return '—';
+  return westernDigits(new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { hour: 'numeric', minute: '2-digit' }).format(new Date(iso)));
+}
+
+/** A calendar day as "Mon 28 Dec", for picking one of the next few. */
+export function fmtWeekday(day: string, locale: Locale) {
+  return westernDigits(new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`)));
+}
+
 /** A month ('2027-01') as "January 2027". */
 export function fmtMonth(month: string, locale: Locale) {
   return westernDigits(new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`)));

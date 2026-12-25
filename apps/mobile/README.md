@@ -1,7 +1,7 @@
 # Nova Properties (mobile)
 
 The sales app for iPhone and Android, built with Expo (SDK 58) and React Native. It covers the sales module only:
-My leads (fresh, cold calls, closed), the lead screen with Call, WhatsApp and Record outcome, callbacks, alerts,
+My leads (fresh, cold calls, closed), the lead screen with Call, WhatsApp and Record outcome, the Agenda, alerts,
 read-only Inventory, My deals, My performance and the profile, plus one finance page: **To collect**. The accountant
 opens the app on it, records client payments with a receipt, sets reminders, and gets the due-date alerts, which open
 the deal. The CEO and the GM read it from More. Checking payment plans, the rest of Finance, HR, people admin and rules

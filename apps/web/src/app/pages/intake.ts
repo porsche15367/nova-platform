@@ -6,8 +6,9 @@ import { RouterLink } from '@angular/router';
 import { readLeadFile, templateCsv } from '../core/csv';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
-import { CampaignDialog, campaignError } from '../ui/campaign-dialog';
+import { CampaignDialog, campaignError, refusal } from '../ui/campaign-dialog';
 import { CampaignPicker } from '../ui/campaign-picker';
+import { NO_REFERRER, ReferrerField, referrerError, referrerInput, referrerProblem, type ReferrerDraft } from '../ui/referrer-field';
 import { Select, type SelectOption } from '../ui/select';
 import { LeadText, ResponseClock } from '../ui/lead-bits';
 import { Empty, Notice, OutcomeBadge, PageHeader, PanelTitle, Stat, type Msg } from '../ui/ui';
@@ -35,7 +36,7 @@ function blankLead() {
 @Component({
   selector: 'nv-add-lead',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CampaignDialog, CampaignPicker, FormsModule, Notice, OutcomeBadge, Select],
+  imports: [CampaignDialog, CampaignPicker, FormsModule, Notice, OutcomeBadge, ReferrerField, Select],
   host: { class: 'panel flex min-w-0 flex-[1_1_380px] flex-col gap-4 p-6' },
   template: `
     <h2 class="m-0 text-lg font-semibold">{{ i.t('intake.add') }}</h2>
@@ -85,6 +86,9 @@ function blankLead() {
             <nv-select [ariaLabel]="i.t('intake.leadSource')" [options]="sourceOptions" [value]="f.source" (valueChange)="f.source = $any($event)" />
           }
         </div>
+        @if (isReferral()) {
+          <nv-referrer-field class="col-span-2 rounded-lg bg-sunken p-4" [legend]="i.t('refer.who') + ' (' + i.t('refer.optional') + ')'" [(value)]="referrer" />
+        }
         <label class="field">{{ i.t('intake.lookingFor') }}
           <nv-select name="propertyType" [options]="typeOptions" [(ngModel)]="f.propertyType" />
         </label>
@@ -133,6 +137,9 @@ export class AddLead {
   ];
   /** Stays picked after a lead is added: Operations usually works through one campaign's leads in a row. */
   protected readonly campaign = signal<CampaignOption | null>(null);
+  /** Asked only when the client was referred. */
+  protected readonly referrer = signal<ReferrerDraft>(NO_REFERRER);
+  protected isReferral = () => (this.campaign()?.channel ?? (this.f.kind === 'COLD' ? this.f.source : null)) === 'REFERRAL';
   protected readonly adding = signal(false);
   protected campaignAdded(c: CampaignItem) {
     this.campaign.set({ id: c.id, name: c.name, channel: c.channel, status: c.status });
@@ -181,6 +188,11 @@ export class AddLead {
       this.msg.set({ tone: 'error', text: this.i.t('campaigns.err.CAMPAIGN_REQUIRED') });
       return;
     }
+    const problem = this.isReferral() ? referrerProblem(this.i, this.referrer()) : null;
+    if (problem) {
+      this.msg.set({ tone: 'error', text: problem });
+      return;
+    }
     const num = (v: string | number | null) => (v === null || v === '' ? null : Number(String(v).replace(/[^\d]/g, '')));
     const f = this.f;
     this.busy.set(true);
@@ -199,17 +211,19 @@ export class AddLead {
         budgetMin: num(f.budgetMin),
         budgetMax: num(f.budgetMax),
         note: f.note || null,
+        referrer: this.isReferral() ? referrerInput(this.referrer()) : null,
         sendToSalesmanId: this.sendTo(),
       });
       this.msg.set({ tone: 'success', text: this.sendTo() ? this.i.t('intake.sent') : this.i.t('intake.added') });
       this.f = blankLead();
+      this.referrer.set(NO_REFERRER);
       this.phone = '';
       form.resetForm({ ...this.f, phone: '' });
       this.check.set(null);
       this.sendTo.set(null);
       this.added.emit();
     } catch (e) {
-      this.msg.set({ tone: 'error', text: campaignError(this.i, e) });
+      this.msg.set({ tone: 'error', text: refusal(e)?.startsWith('REFERRER') ? referrerError(this.i, e) : campaignError(this.i, e) });
     } finally {
       this.busy.set(false);
     }
@@ -339,7 +353,7 @@ export class IntakePage {
   protected readonly templateHref = computed(() => 'data:text/csv;charset=utf-8,' + encodeURIComponent(templateCsv(this.newest.data()?.[0]?.name)));
 
   private rowError(r: { error?: string; code?: string }, row: CreateLeadInput) {
-    const known = r.code && this.i.raw<string>(`campaigns.err.row.${r.code}`);
+    const known = r.code && (this.i.raw<string>(`campaigns.err.row.${r.code}`) ?? this.i.raw<string>(`refer.err.${r.code}`));
     return known ? known.replace('{name}', row.campaign ?? '') : (r.error ?? '');
   }
 

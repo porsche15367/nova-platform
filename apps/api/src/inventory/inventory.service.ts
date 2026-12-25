@@ -1,8 +1,10 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, count, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
   INVENTORY_EDITORS,
   LIVE_DEAL_CONFLICT,
+  MATCH_BUDGET_SLACK_PERCENT,
+  type UnitMatches,
   type DeveloperInput,
   type DeveloperItem,
   type InventorySummary,
@@ -356,6 +358,54 @@ export class InventoryService {
     return where;
   }
 
+  /**
+   * Units a client could buy: on sale, held by nobody, of the type asked for, near the budget and within a room of the
+   * number asked for. The project they asked about comes first, then its developer, then what fits best.
+   */
+  async matches(a: CompanyActor, leadId: string, limit = 6): Promise<UnitMatches> {
+    const [lead] = await this.db.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.companyId, a.companyId)));
+    if (!lead || !this.access.canSeeLead(a, lead)) throw new NotFoundException('Lead not found');
+    const same = (col: typeof projects.name | typeof developers.name, typed: string | null) => (typed?.trim() ? sql<boolean>`lower(trim(${col})) = lower(${typed.trim()})` : sql<boolean>`false::boolean`);
+    const inProject = same(projects.name, lead.project);
+    const byDeveloper = same(developers.name, lead.developer);
+    const { budgetMin: min, budgetMax: max, rooms } = lead;
+    const wishes = lead.propertyType || rooms !== null || min || max;
+    if (!wishes && !lead.project?.trim() && !lead.developer?.trim()) return { items: [], total: 0, noDetails: true };
+    const slack = MATCH_BUDGET_SLACK_PERCENT / 100;
+    const where = and(
+      eq(properties.companyId, a.companyId),
+      eq(properties.status, 'AVAILABLE'),
+      // Not a unit an open deal still holds (released by hand, waiting on Finance).
+      sql`not exists (select 1 from ${deals} where ${deals.propertyId} = ${properties.id} and ${deals.financeStatus} <> 'CANCELLED')`,
+      lead.propertyType ? eq(properties.propertyType, lead.propertyType) : undefined,
+      min ? gte(properties.price, Math.floor(min * (1 - slack))) : undefined,
+      max ? lte(properties.price, Math.ceil(max * (1 + slack))) : undefined,
+      rooms !== null ? sql`(${properties.rooms} is null or abs(${properties.rooms} - ${rooms}) <= 1)` : undefined,
+      // Only a name to go by: then it has to be that project, or that developer.
+      wishes ? undefined : or(inProject, byDeveloper),
+    );
+    const outside = sql`(case when ${properties.price} < ${min ?? 0} or ${properties.price} > ${max ?? Number.MAX_SAFE_INTEGER} then 1 else 0 end)`;
+    const roomsOff = rooms !== null ? sql`coalesce(abs(${properties.rooms} - ${rooms}), 2)` : sql`0::int`;
+    const rows = await this.db
+      .select({ ...PROPERTY_COLUMNS, sameProject: inProject, sameDeveloper: byDeveloper, total: sql<number>`(count(*) over ())::int` })
+      .from(properties)
+      .innerJoin(projects, eq(projects.id, properties.projectId))
+      .innerJoin(developers, eq(developers.id, projects.developerId))
+      .where(where)
+      .orderBy(sql`${inProject} desc`, sql`${byDeveloper} desc`, outside, roomsOff, asc(properties.price), asc(properties.id))
+      .limit(limit);
+    return {
+      items: rows.map(({ total: _, ...r }) => ({
+        ...r,
+        updatedAt: r.updatedAt.toISOString(),
+        sameRooms: rooms === null || r.rooms === null ? null : r.rooms === rooms,
+        budget: !min && !max ? null : min && r.price < min ? 'UNDER' : max && r.price > max ? 'OVER' : 'IN',
+      })),
+      total: rows[0]?.total ?? 0,
+      noDetails: false,
+    };
+  }
+
   private async ownProject(a: CompanyActor, id: string) {
     const [p] = await this.db.select().from(projects).where(and(eq(projects.id, id), eq(projects.companyId, a.companyId)));
     if (!p) throw new BadRequestException('Pick a project from this company');
@@ -501,6 +551,7 @@ export class InventoryService {
         value: d.value,
         financeStatus: d.financeStatus,
         createdAt: d.createdAt.toISOString(),
+        expiresOn: d.kind === 'RESERVATION' ? d.expiresOn : null,
         leadId: d.leadId,
         canOpenLead: this.access.canSeeLead(a, seen.lead),
         clientName: seen.clientName,

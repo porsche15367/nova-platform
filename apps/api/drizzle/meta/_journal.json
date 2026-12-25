@@ -302,6 +302,13 @@
       "when": 1798231565144,
       "tag": "0042_audit_events",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798233569333,
+      "tag": "0043_sales_gaps",
+      "breakpoints": true
     }
   ]
 }

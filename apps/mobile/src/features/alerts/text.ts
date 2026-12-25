@@ -38,6 +38,8 @@ const LOOK: Partial<Record<NotificationItem['type'], { icon: IconName; tint: Tin
   BANK_CHECK: { icon: 'wallet', tint: 'clock' },
   CLIENT_LATE: { icon: 'wallet', tint: 'clock' },
   UNIT_RELEASED: { icon: 'home', tint: 'muted' },
+  RESERVATION_ENDING: { icon: 'calendar', tint: 'clock' },
+  RESERVATION_ENDED: { icon: 'calendar', tint: 'urgent' },
 };
 export const alertLook = (n: NotificationItem) =>
   LOOK[n.type] ?? { icon: 'bell' as IconName, tint: 'muted' as Tint };

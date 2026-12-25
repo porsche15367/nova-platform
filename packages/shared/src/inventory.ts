@@ -64,6 +64,8 @@ export interface PropertyHolder {
   value: number;
   financeStatus: FinanceStatus;
   createdAt: string;
+  /** A reservation's last day, YYYY-MM-DD. */
+  expiresOn: string | null;
   leadId: string;
   /** False when the viewer may see the deal but not open its lead. */
   canOpenLead: boolean;

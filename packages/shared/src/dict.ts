@@ -18,7 +18,7 @@ export const en = {
     phone: 'Phone', to: 'to', source: 'Source', status: 'Status', stage: 'Stage', clock: 'Clock', added: 'Added', assigned: 'Assigned',
   },
   nav: { collect: 'To collect', plans: 'Payment plans',
-    myLeads: 'My leads', callbacks: 'Callbacks', meetings: 'Meetings', campaigns: 'Campaigns', myDeals: 'My deals', myPerformance: 'My performance',
+    myLeads: 'My leads', agenda: 'Agenda', callbacks: 'Callbacks', meetings: 'Meetings', campaigns: 'Campaigns', myDeals: 'My deals', myPerformance: 'My performance',
     intake: 'Leads intake', allLeads: 'All leads', team: 'Team dashboard', unit: 'Sales unit', insights: 'Company insights',
     group: 'Group overview', inventory: 'Inventory', alerts: 'Notifications', deals: 'Deals and Finance', finance: 'Finance', finHome: 'Today', fin: { in: 'Money in', out: 'Money out', bank: 'Bank', books: 'Books and reports' }, rules: 'Rules and targets', admin: 'People and teams',
   },
@@ -54,6 +54,7 @@ export const en = {
     AUTO_SWITCH_FAILED: 'No one left to move it to automatically, managers told', CALLBACK_MISSED: 'Callback missed, managers told',
     UNIT_RELEASED: 'Unit {code} marked {status} by hand while this deal was live',
     MEETING_DUE: 'Meeting reminder sent', MEETING_MISSED: 'No result recorded for the meeting, managers told', CAMPAIGN_CHANGED: 'Campaign changed to {campaign}',
+    RESERVATION_EXTENDED: 'Reservation of unit {unit} extended to {day}', RESERVATION_ENDED: 'Reservation of unit {unit} ended on {day}, the team and Finance told', REFERRAL_CHANGED: 'Referred by {name}', REFERRAL_CLEARED: 'Referrer removed',
   },
   leads: {
     title: 'My leads', subtitle: 'Work every fresh lead before its clock runs out. Your team leader and sales manager are alerted when it does.',
@@ -111,6 +112,30 @@ export const en = {
       costHint: 'Cost per lead and per deal use the whole budget and all the leads the campaign ever brought.', best: 'Best campaign', bestHint: '{n} done deals', bestOne: '1 done deal', showBar: 'Show {name} alone', showAll: 'Show all campaigns',
     },
   },
+  agenda: {
+    title: 'Agenda', subtitle: 'Callbacks and meetings, in the order they come.', late: 'Late', lateHint: 'Past their time with nothing recorded.', planned: 'Still to come', call: 'Callback', meeting: 'Meeting', pickDay: 'Pick a day',
+    empty: 'Nothing else planned today.', emptyDay: 'Nothing planned on this day.', free: 'Nothing planned today.', capped: 'Showing the first {n} of {total}.', count: '{n} planned',
+  },
+  reserve: {
+    title: 'Reservation', until: 'Until {day}', willEnd: 'Unit {unit} is held for this client until {day}.', newUntil: 'The reservation will hold until {day}.', ends: 'Ends {day}', endsToday: 'Ends today', ended: 'Ended {day}',
+    extend: 'Extend', extendTitle: 'Extend the reservation of {unit}', newDay: 'New last day', reason: 'Why does the client need more time?', now: 'It holds until {day} now.', nowEnded: 'It ended on {day}.', extended: '{unit} is held until {day}.',
+    askMore: 'If the client needs more time, ask your team leader.',
+    err: { EXTEND_PAST: 'Pick a day after today.', EXTEND_FAR: 'Pick a day within {n} days.', NOT_WAITING: 'This reservation is no longer waiting: it was sold, collected or cancelled.', reason: 'Write the reason.' },
+  },
+  gap: {
+    below: '{n}% below the list price', above: '{n}% above the list price', list: 'List price: EGP {price}',
+    warnBelow: 'This is {n}% below the list price of EGP {price}. Check for a missing zero.', warnAbove: 'This is {n}% above the list price of EGP {price}. Check for an extra zero.',
+    confirmTitle: 'Is EGP {value} right?', confirmBelow: 'It is {n}% below the list price of EGP {price} for unit {unit}. Finance and your managers will see the difference.', confirmAbove: 'It is {n}% above the list price of EGP {price} for unit {unit}. Finance and your managers will see the difference.', yes: 'Yes, it is right', fix: 'Change the value',
+  },
+  match: {
+    title: 'Units that match', hint: 'Available now, the closest to what they asked for first.', count: '{n} units match', one: '1 unit matches', none: 'No available unit matches what this client asked for.', noDetails: 'This lead doesn’t say what the client wants yet, so there is nothing to match.',
+    sameProject: 'Project they asked for', sameDeveloper: 'Same developer', over: 'A little over budget', under: 'A little under budget', rooms: '{n} rooms', oneRoom: '1 room', more: 'Show more', details: 'Details', share: 'Send to the client', shareName: 'Send unit {code} to {name} on WhatsApp', failed: 'Couldn’t load matching units.', retry: 'Try again',
+  },
+  refer: {
+    title: 'Referred by', who: 'Who referred this client?', optional: 'Optional', kinds: { CLIENT: 'A client', EMPLOYEE: 'An employee', OTHER: 'Someone else' }, client: 'Client', employee: 'Employee', phone: 'Their phone number', name: 'Their name', pick: 'Pick an employee', searchStaff: 'Type a name', noStaff: 'No employee has this name.',
+    found: '{name} is a client.', notFound: 'No client has this number. Pick “Someone else” and write the name.', none: 'Not recorded', add: 'Add', change: 'Change', changeTitle: 'Who referred this client?', remove: 'Remove', saved: 'Referrer saved.', removed: 'Referrer removed.', note: 'Salesmen don’t see this. The change goes into the lead’s history.',
+    err: { REFERRER_NOT_FOUND: 'No client has this phone number.', REFERRER_SELF: 'A client can’t refer themselves.', phone: 'Enter the referrer’s phone number.', name: 'Write the referrer’s name.', employee: 'Pick an employee from the list.' },
+  },
   callbacks: { title: 'Callbacks', subtitle: 'Calls you promised, soonest first.', due: 'Due', overdue: 'Overdue', empty: 'No callbacks planned.' },
   myDeals: { title: 'My deals', subtitle: 'Reservations and done deals you closed, and where Finance is with each.' },
   perf: {
@@ -127,7 +152,7 @@ export const en = {
     added: 'Lead added. It is waiting to route, and its clock started.', sendSame: 'Add as a new request and send to {name}',
     routeFresh: 'Add as a new request and route it fresh', waiting: 'Waiting to route', sendTo: 'Send to sales manager',
     sent: 'Sent. Logged in the history.', opsClock: 'Operations has the same clock. A lead left here alerts the GM.',
-    importCsv: 'Import Excel or CSV', importHint: 'Columns: name, phone, campaign, source, kind (fresh or cold), type, rooms, baths, project, developer, budget_from, budget_to, note',
+    importCsv: 'Import Excel or CSV', importHint: 'Columns: name, phone, campaign, source, referred_by, kind (fresh or cold), type, rooms, baths, project, developer, budget_from, budget_to, note',
     template: 'Download template', importEmpty: 'No rows found. Use the template’s header row.', importRow: 'Row {n}: {error}',
     imported: '{ok} added, {bad} with problems',
     bad: {
@@ -212,6 +237,8 @@ export const en = {
       PLAN_NEEDED: ['Payment plan missing: {client}', 'Unit {code}. Add the plan from the contract.'],
       PLAN_RETURNED: ['Payment plan doesn’t match the contract: {client}', 'Unit {code}: {reason}'],
       PLAN_READY: ['Check the payment plan: {client}', 'Unit {code}, set by {by}. Compare it with the contract pages.'],
+      RESERVATION_ENDING: ['Reservation ends {day}: {client}', 'Unit {code}. Get it signed, or ask for more time.'],
+      RESERVATION_ENDED: ['Reservation ended: {client}', 'Unit {code} was held until {day}. Extend it, or cancel it so the unit goes back on sale.'],
       APPROVAL_HANDED: ['{by} asked you to approve payments', 'From {from} to {until}.'],
     }, textNoBy: { DEAL_CREATED: '{kind} recorded', UNIT_RELEASED: 'Unit {code} released' },
     under: ', under {name}', types: {
@@ -219,7 +246,7 @@ export const en = {
       DEAL_CREATED: 'Deal', LEAD_MOVED: 'Lead moved', AUTO_SWITCH_FAILED: 'Couldn’t move automatically', CALLBACK_MISSED: 'Callback missed', UNIT_RELEASED: 'Unit released',
       MEETING_DUE: 'Meeting soon', MEETING_MISSED: 'Meeting without a result', NOT_REACHABLE_LIMIT: 'Not reachable, can be recycled', LEADS_HANDED_MANY: 'Leads handed to you',
       PAYMENT_TO_APPROVE: 'Payment to approve', PAYMENT_APPROVED: 'Payment approved', PAYMENT_REJECTED: 'Payment rejected', APPROVAL_HANDED: 'Approving payments',
-      PLAN_NEEDED: 'Payment plan missing', PLAN_RETURNED: 'Payment plan sent back', RATE_TO_APPROVE: 'Percentage to approve', RATE_APPROVED: 'Percentage approved', RATE_REJECTED: 'Percentage rejected', COMMISSION_DUE: 'Commission due', COMMISSION_READY: 'Commission to record', COMMISSION_MANY: 'Commissions to follow up', PLAN_READY: 'Payment plan to check', COLLECT_DUE: 'Payment to follow up', CHEQUE_IN_DUE: 'Cheque due', CHEQUE_OUT_DUE: 'Our cheque due', REGULAR_DUE: 'Regular payment', STAFF_CASH_DUE: 'Staff cash to settle', CHEQUE_MANY: 'Cheques due', MONTH_SUMMARY: 'Monthly summary', BANK_CHECK: 'Bank to check', COLLECT_MANY: 'Payments to follow up', CLIENT_LATE: 'Client payment late',
+      RESERVATION_ENDING: 'Reservation ending', RESERVATION_ENDED: 'Reservation ended', PLAN_NEEDED: 'Payment plan missing', PLAN_RETURNED: 'Payment plan sent back', RATE_TO_APPROVE: 'Percentage to approve', RATE_APPROVED: 'Percentage approved', RATE_REJECTED: 'Percentage rejected', COMMISSION_DUE: 'Commission due', COMMISSION_READY: 'Commission to record', COMMISSION_MANY: 'Commissions to follow up', PLAN_READY: 'Payment plan to check', COLLECT_DUE: 'Payment to follow up', CHEQUE_IN_DUE: 'Cheque due', CHEQUE_OUT_DUE: 'Our cheque due', REGULAR_DUE: 'Regular payment', STAFF_CASH_DUE: 'Staff cash to settle', CHEQUE_MANY: 'Cheques due', MONTH_SUMMARY: 'Monthly summary', BANK_CHECK: 'Bank to check', COLLECT_MANY: 'Payments to follow up', CLIENT_LATE: 'Client payment late',
     },
   },
   collect: {
@@ -255,6 +282,7 @@ export const en = {
     targetsHint: 'Team and unit targets add up by headcount.', personal: 'Personal targets', recycling: 'Recycling',
     recycleRoles: 'Who can recycle', saved: 'Rules saved.',
     maxSalesmen: 'teammates to try', maxSalesmenHint: 'Each move picks someone at random who hasn’t had the lead yet and gives them a full clock. The team step tries this many teammates before another team; if no later step is on, it goes through the whole team.',
+    reservations: 'Reservations', reservationDays: 'A reservation holds for (days)', reservationHint: 'Counts from the day it is recorded, for new reservations. Two days before the end, the salesman, team leader and Finance are told, and again when it is over. Nothing is cancelled by itself.',
     callbackHint: 'A callback with no new action within {n} minutes of its time counts as missed: the salesman, team leader, sales manager and GM are told.',
     meetingHint: 'The salesman is reminded one hour before a meeting. If no result is recorded two hours after its time, the salesman, team leader, sales manager and GM are told.',
   },
@@ -573,7 +601,7 @@ export const en = {
       sameUnit: { enabled: 'Auto-switch to another team', afterMinutes: 'Another team, after (minutes)' },
       otherUnit: { enabled: 'Auto-switch to another sales manager', afterMinutes: 'Another sales manager, after (minutes)' },
       interestedPerDay: 'Interested per day', meetingsPerWeek: 'Meetings per week',
-      recycleRoles: 'Who can recycle', recycleSuggestAfterDays: 'Suggest recycling after (days)',
+      recycleRoles: 'Who can recycle', recycleSuggestAfterDays: 'Suggest recycling after (days)', reservationDays: 'A reservation holds for (days)',
     },
   },
 };
@@ -600,7 +628,7 @@ export const ar: Dict = {
     phone: 'الهاتف', to: 'إلى', source: 'المصدر', status: 'الحالة', stage: 'المرحلة', clock: 'المؤقت', added: 'أضيف', assigned: 'تم التوزيع',
   },
   nav: { collect: 'التحصيل', plans: 'خطط السداد',
-    myLeads: 'عملائي', callbacks: 'المكالمات المؤجلة', meetings: 'المقابلات', campaigns: 'الحملات', myDeals: 'صفقاتي', myPerformance: 'أدائي',
+    myLeads: 'عملائي', agenda: 'جدول اليوم', callbacks: 'المكالمات المؤجلة', meetings: 'المقابلات', campaigns: 'الحملات', myDeals: 'صفقاتي', myPerformance: 'أدائي',
     intake: 'استقبال العملاء', allLeads: 'كل العملاء', team: 'لوحة الفريق', unit: 'وحدة المبيعات', insights: 'مؤشرات الشركة',
     group: 'نظرة على المجموعة', inventory: 'المخزون', alerts: 'الإشعارات', deals: 'الصفقات والمالية', finance: 'المالية', finHome: 'اليوم', fin: { in: 'الوارد', out: 'الصادر', bank: 'البنك', books: 'الدفاتر والتقارير' }, rules: 'القواعد والأهداف', admin: 'الأفراد والفرق',
   },
@@ -636,6 +664,7 @@ export const ar: Dict = {
     AUTO_SWITCH_FAILED: 'لا يوجد من يُنقل إليه تلقائيًا، أُبلغ المديرون', CALLBACK_MISSED: 'فات موعد المعاودة، أُبلغ المديرون',
     UNIT_RELEASED: 'تغيّرت حالة الوحدة {code} يدويًا إلى "{status}" والصفقة قائمة',
     MEETING_DUE: 'أُرسل تذكير المقابلة', MEETING_MISSED: 'لم تُسجَّل نتيجة المقابلة، أُبلغ المديرون', CAMPAIGN_CHANGED: 'تغيّرت الحملة إلى {campaign}',
+    RESERVATION_EXTENDED: 'مُدّد حجز الوحدة {unit} حتى {day}', RESERVATION_ENDED: 'انتهى حجز الوحدة {unit} في {day}، أُبلغ الفريق والمالية', REFERRAL_CHANGED: 'رشّحه {name}', REFERRAL_CLEARED: 'أُزيل اسم من رشّح العميل',
   },
   leads: {
     title: 'عملائي', subtitle: 'تعامل مع كل عميل جديد قبل انتهاء مؤقته. يصل تنبيه لقائد فريقك ومدير المبيعات عند انتهائه.',
@@ -693,6 +722,30 @@ export const ar: Dict = {
       costHint: 'تُحسب تكلفة العميل والصفقة من الميزانية كلها وكل العملاء الذين جلبتهم الحملة.', best: 'أفضل حملة', bestHint: 'صفقات مكتملة: {n}', bestOne: 'صفقة مكتملة واحدة', showBar: 'عرض {name} وحدها', showAll: 'عرض كل الحملات',
     },
   },
+  agenda: {
+    title: 'جدول اليوم', subtitle: 'المكالمات المؤجلة والمقابلات حسب موعدها.', late: 'متأخرة', lateHint: 'فات موعدها ولم يُسجَّل شيء.', planned: 'القادم', call: 'مكالمة', meeting: 'مقابلة', pickDay: 'اختر اليوم',
+    empty: 'لا يوجد شيء آخر اليوم.', emptyDay: 'لا يوجد شيء في هذا اليوم.', free: 'لا يوجد شيء مخطط اليوم.', capped: 'عرض أول {n} من {total}.', count: 'المخطط: {n}',
+  },
+  reserve: {
+    title: 'الحجز', until: 'حتى {day}', willEnd: 'الوحدة {unit} محجوزة لهذا العميل حتى {day}.', newUntil: 'سيستمر الحجز حتى {day}.', ends: 'ينتهي {day}', endsToday: 'ينتهي اليوم', ended: 'انتهى {day}',
+    extend: 'تمديد', extendTitle: 'تمديد حجز {unit}', newDay: 'آخر يوم جديد', reason: 'لماذا يحتاج العميل مدة إضافية؟', now: 'الحجز الآن حتى {day}.', nowEnded: 'انتهى الحجز في {day}.', extended: '{unit} محجوزة حتى {day}.',
+    askMore: 'إذا احتاج العميل مدة إضافية، اطلبها من قائد فريقك.',
+    err: { EXTEND_PAST: 'اختر يومًا بعد اليوم.', EXTEND_FAR: 'اختر يومًا خلال {n} يومًا.', NOT_WAITING: 'لم يعد هذا الحجز قائمًا: بيعت الوحدة أو حُصّلت أو أُلغي الحجز.', reason: 'اكتب السبب.' },
+  },
+  gap: {
+    below: 'أقل من السعر المعلن بنسبة {n}%', above: 'أعلى من السعر المعلن بنسبة {n}%', list: 'السعر المعلن: {price} ج.م',
+    warnBelow: 'هذا أقل بنسبة {n}% من السعر المعلن {price} ج.م. تأكد أنه لا ينقص صفر.', warnAbove: 'هذا أعلى بنسبة {n}% من السعر المعلن {price} ج.م. تأكد أنه لا يوجد صفر زائد.',
+    confirmTitle: 'هل القيمة {value} ج.م صحيحة؟', confirmBelow: 'هي أقل بنسبة {n}% من السعر المعلن {price} ج.م للوحدة {unit}. سترى المالية ومديروك الفرق.', confirmAbove: 'هي أعلى بنسبة {n}% من السعر المعلن {price} ج.م للوحدة {unit}. سترى المالية ومديروك الفرق.', yes: 'نعم، صحيحة', fix: 'تغيير القيمة',
+  },
+  match: {
+    title: 'وحدات مناسبة', hint: 'متاحة الآن، والأقرب لطلب العميل أولًا.', count: 'وحدات مناسبة: {n}', one: 'وحدة واحدة مناسبة', none: 'لا توجد وحدة متاحة تناسب طلب هذا العميل.', noDetails: 'لم يُسجَّل بعد ما يبحث عنه العميل، فلا يوجد ما نطابقه.',
+    sameProject: 'المشروع الذي طلبه', sameDeveloper: 'نفس المطور', over: 'أعلى قليلًا من الميزانية', under: 'أقل قليلًا من الميزانية', rooms: 'غرف: {n}', oneRoom: 'غرفة واحدة', more: 'عرض المزيد', details: 'التفاصيل', share: 'إرسال للعميل', shareName: 'إرسال الوحدة {code} إلى {name} على واتساب', failed: 'تعذّر تحميل الوحدات المناسبة.', retry: 'حاول مرة أخرى',
+  },
+  refer: {
+    title: 'رشّحه', who: 'من رشّح هذا العميل؟', optional: 'اختياري', kinds: { CLIENT: 'عميل', EMPLOYEE: 'موظف', OTHER: 'شخص آخر' }, client: 'عميل', employee: 'موظف', phone: 'رقم هاتفه', name: 'اسمه', pick: 'اختر الموظف', searchStaff: 'اكتب الاسم', noStaff: 'لا يوجد موظف بهذا الاسم.',
+    found: '{name} عميل لدينا.', notFound: 'لا يوجد عميل بهذا الرقم. اختر "شخص آخر" واكتب الاسم.', none: 'غير مسجل', add: 'إضافة', change: 'تغيير', changeTitle: 'من رشّح هذا العميل؟', remove: 'إزالة', saved: 'تم الحفظ.', removed: 'تمت الإزالة.', note: 'لا يرى المندوبون هذا. يُحفظ التغيير في سجل العميل.',
+    err: { REFERRER_NOT_FOUND: 'لا يوجد عميل بهذا الرقم.', REFERRER_SELF: 'لا يمكن أن يرشّح العميل نفسه.', phone: 'أدخل رقم هاتف من رشّحه.', name: 'اكتب اسم من رشّحه.', employee: 'اختر موظفًا من القائمة.' },
+  },
   callbacks: { title: 'المكالمات المؤجلة', subtitle: 'مكالمات وعدت بها، الأقرب أولًا.', due: 'موعدها', overdue: 'متأخرة', empty: 'لا توجد مكالمات مؤجلة.' },
   myDeals: { title: 'صفقاتي', subtitle: 'الحجوزات والصفقات التي أغلقتها، وأين وصلت المالية في كل منها.' },
   perf: {
@@ -709,7 +762,7 @@ export const ar: Dict = {
     added: 'تمت الإضافة. العميل بانتظار التوزيع وبدأ مؤقته.', sendSame: 'أضفه كطلب جديد وأرسله إلى {name}',
     routeFresh: 'أضفه كطلب جديد ووزّعه من جديد', waiting: 'بانتظار التوزيع', sendTo: 'أرسل لمدير مبيعات',
     sent: 'تم الإرسال وتسجيله في السجل.', opsClock: 'للعمليات نفس المؤقت. العميل المتروك هنا ينبه المدير العام.',
-    importCsv: 'استيراد Excel أو CSV', importHint: 'الأعمدة: name, phone, campaign, source, kind, type, rooms, baths, project, developer, budget_from, budget_to, note (أو بالعربية: الاسم، الهاتف، المصدر...)',
+    importCsv: 'استيراد Excel أو CSV', importHint: 'الأعمدة: name, phone, campaign, source, referred_by, kind, type, rooms, baths, project, developer, budget_from, budget_to, note (أو بالعربية: الاسم، الهاتف، المصدر...)',
     template: 'تنزيل القالب', importEmpty: 'لا توجد صفوف. استخدم صف العناوين في القالب.', importRow: 'الصف {n}: {error}',
     imported: 'أُضيف {ok}، و{bad} بها مشاكل',
     bad: {
@@ -795,6 +848,8 @@ export const ar: Dict = {
       PLAN_NEEDED: ['خطة السداد ناقصة: {client}', 'الوحدة {code}. أضف الخطة من العقد.'],
       PLAN_RETURNED: ['خطة السداد لا تطابق العقد: {client}', 'الوحدة {code}: {reason}'],
       PLAN_READY: ['راجع خطة السداد: {client}', 'الوحدة {code}، أدخلها {by}. قارنها بصفحات العقد.'],
+      RESERVATION_ENDING: ['ينتهي الحجز في {day}: {client}', 'الوحدة {code}. أتمم التعاقد أو اطلب مدة إضافية.'],
+      RESERVATION_ENDED: ['انتهى الحجز: {client}', 'كانت الوحدة {code} محجوزة حتى {day}. مدّد الحجز أو ألغِه لتعود الوحدة للبيع.'],
       APPROVAL_HANDED: ['طلب منك {by} الموافقة على المدفوعات', 'من {from} إلى {until}.'],
     }, textNoBy: { DEAL_CREATED: 'تم تسجيل {kind}', UNIT_RELEASED: 'حُرّرت الوحدة {code}' },
     under: '، تحت {name}', types: {
@@ -802,7 +857,7 @@ export const ar: Dict = {
       DEAL_CREATED: 'صفقة', LEAD_MOVED: 'نُقل العميل', AUTO_SWITCH_FAILED: 'تعذّر النقل التلقائي', CALLBACK_MISSED: 'فات موعد المعاودة', UNIT_RELEASED: 'تحرير وحدة',
       MEETING_DUE: 'مقابلة قريبة', MEETING_MISSED: 'مقابلة بدون نتيجة', NOT_REACHABLE_LIMIT: 'لا رد، يمكن إعادة توزيعه', LEADS_HANDED_MANY: 'عملاء انتقلوا إليك',
       PAYMENT_TO_APPROVE: 'دفعة تنتظر الموافقة', PAYMENT_APPROVED: 'دفعة معتمدة', PAYMENT_REJECTED: 'دفعة مرفوضة', APPROVAL_HANDED: 'الموافقة على المدفوعات',
-      PLAN_NEEDED: 'خطة سداد ناقصة', PLAN_RETURNED: 'خطة سداد أُعيدت', PLAN_READY: 'خطة سداد للمراجعة', RATE_TO_APPROVE: 'نسبة تنتظر الموافقة', RATE_APPROVED: 'نسبة تمت الموافقة عليها', RATE_REJECTED: 'نسبة مرفوضة', COMMISSION_DUE: 'عمولة مستحقة', COMMISSION_READY: 'عمولة للتسجيل', COMMISSION_MANY: 'عمولات للمتابعة', COLLECT_DUE: 'دفعة للمتابعة', CHEQUE_IN_DUE: 'شيك مستحق', CHEQUE_OUT_DUE: 'شيك منا مستحق', REGULAR_DUE: 'دفعة دورية', STAFF_CASH_DUE: 'عهدة للتسوية', CHEQUE_MANY: 'شيكات مستحقة', MONTH_SUMMARY: 'الملخص الشهري', BANK_CHECK: 'مراجعة البنك', COLLECT_MANY: 'دفعات للمتابعة', CLIENT_LATE: 'تأخر دفعة عميل',
+      RESERVATION_ENDING: 'حجز قارب على الانتهاء', RESERVATION_ENDED: 'حجز انتهى', PLAN_NEEDED: 'خطة سداد ناقصة', PLAN_RETURNED: 'خطة سداد أُعيدت', PLAN_READY: 'خطة سداد للمراجعة', RATE_TO_APPROVE: 'نسبة تنتظر الموافقة', RATE_APPROVED: 'نسبة تمت الموافقة عليها', RATE_REJECTED: 'نسبة مرفوضة', COMMISSION_DUE: 'عمولة مستحقة', COMMISSION_READY: 'عمولة للتسجيل', COMMISSION_MANY: 'عمولات للمتابعة', COLLECT_DUE: 'دفعة للمتابعة', CHEQUE_IN_DUE: 'شيك مستحق', CHEQUE_OUT_DUE: 'شيك منا مستحق', REGULAR_DUE: 'دفعة دورية', STAFF_CASH_DUE: 'عهدة للتسوية', CHEQUE_MANY: 'شيكات مستحقة', MONTH_SUMMARY: 'الملخص الشهري', BANK_CHECK: 'مراجعة البنك', COLLECT_MANY: 'دفعات للمتابعة', CLIENT_LATE: 'تأخر دفعة عميل',
     },
   },
   collect: {
@@ -838,6 +893,7 @@ export const ar: Dict = {
     targetsHint: 'أهداف الفريق والوحدة تُجمع حسب عدد الأفراد.', personal: 'أهداف شخصية', recycling: 'إعادة التوزيع',
     recycleRoles: 'من يمكنه إعادة التوزيع', saved: 'تم حفظ القواعد.',
     maxSalesmen: 'عدد الزملاء المجرَّبين', maxSalesmenHint: 'كل نقل يختار عشوائيًا شخصًا لم يأخذ العميل بعد ويمنحه وقتًا كاملًا. خطوة الفريق تجرّب هذا العدد من الزملاء قبل الانتقال لفريق آخر؛ وإن لم تكن هناك خطوة تالية مفعّلة، تمر على الفريق كله.',
+    reservations: 'الحجوزات', reservationDays: 'مدة الحجز (أيام)', reservationHint: 'تُحسب من يوم التسجيل للحجوزات الجديدة. قبل النهاية بيومين يُبلَّغ المندوب وقائد الفريق والمالية، ثم مرة أخرى عند انتهائها. لا يُلغى أي حجز تلقائيًا.',
     callbackHint: 'المعاودة التي لا يُسجَّل بعدها إجراء خلال {n} دقيقة من موعدها تُعد فائتة: يُبلَّغ المندوب وقائد الفريق ومدير المبيعات والمدير العام.',
     meetingHint: 'يصل للمندوب تذكير قبل المقابلة بساعة. وإذا لم تُسجَّل النتيجة خلال ساعتين من موعدها، يُبلَّغ المندوب وقائد الفريق ومدير المبيعات والمدير العام.',
   },
@@ -1156,7 +1212,7 @@ export const ar: Dict = {
       sameUnit: { enabled: 'النقل التلقائي لفريق آخر', afterMinutes: 'فريق آخر، بعد (دقيقة)' },
       otherUnit: { enabled: 'النقل التلقائي لمدير مبيعات آخر', afterMinutes: 'مدير مبيعات آخر، بعد (دقيقة)' },
       interestedPerDay: 'مهتمون يوميًا', meetingsPerWeek: 'مقابلات أسبوعيًا',
-      recycleRoles: 'من يمكنه إعادة التوزيع', recycleSuggestAfterDays: 'اقتراح إعادة التوزيع بعد (أيام)',
+      recycleRoles: 'من يمكنه إعادة التوزيع', recycleSuggestAfterDays: 'اقتراح إعادة التوزيع بعد (أيام)', reservationDays: 'مدة الحجز (أيام)',
     },
   },
 };

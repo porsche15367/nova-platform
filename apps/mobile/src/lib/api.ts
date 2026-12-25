@@ -68,6 +68,10 @@ export function errorText(e: unknown, fallback: string): string {
   return fallback;
 }
 
+/** The code the server refused with, when it gave one, for words in the reader's language. */
+export const refusal = (e: unknown): string | undefined =>
+  e instanceof ApiError ? (e.body as { code?: string } | null)?.code : undefined;
+
 export function isOffline(e: unknown): boolean {
   return e instanceof TypeError && /network/i.test(e.message);
 }

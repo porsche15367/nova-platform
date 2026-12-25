@@ -36,8 +36,10 @@ export default function More() {
   const me = useMe().data;
   const roles = rolesOf(me);
   const salesman = isSalesman(roles);
+  // An accountant with no sales role has no leads, so nothing to plan.
+  const agenda = !collectsFirst(me);
   // The accountant has it as the first tab already.
-  const collect = seesCollections(me) && !collectsFirst(me);
+  const collect = seesCollections(me) && agenda;
   const meetings = seesMeetings(roles);
   const campaigns = seesCampaigns(roles);
   const waiting = useQuery({
@@ -68,8 +70,11 @@ export default function More() {
 
       <SectionTitle>{i.t('mobile.work')}</SectionTitle>
       <ListGroup>
+        {agenda ? (
+          <ListRow first icon="calendar" label={i.t('nav.agenda')} onPress={() => router.push('/agenda')} />
+        ) : null}
         {salesman ? (
-          <ListRow first icon="building" label={i.t('nav.myDeals')} onPress={() => router.push('/deals')} />
+          <ListRow icon="building" label={i.t('nav.myDeals')} onPress={() => router.push('/deals')} />
         ) : null}
         {salesman ? (
           <ListRow
@@ -80,7 +85,6 @@ export default function More() {
         ) : null}
         {meetings ? (
           <ListRow
-            first={!salesman}
             icon="handshake"
             label={i.t('nav.meetings')}
             value={waiting?.LATE ? `${i.t('meetings.when.LATE')}: ${waiting.LATE}` : undefined}
@@ -95,15 +99,10 @@ export default function More() {
           />
         ) : null}
         {collect ? (
-          <ListRow
-            first={!salesman && !meetings && !campaigns}
-            icon="calendar"
-            label={i.t('nav.collect')}
-            onPress={() => router.push('/to-collect')}
-          />
+          <ListRow icon="wallet" label={i.t('nav.collect')} onPress={() => router.push('/to-collect')} />
         ) : null}
         <ListRow
-          first={!salesman && !meetings && !campaigns && !collect}
+          first={!agenda}
           icon="user"
           label={i.t('mobile.profile')}
           onPress={() => router.push('/profile')}

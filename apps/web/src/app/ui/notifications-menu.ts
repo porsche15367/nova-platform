@@ -25,6 +25,8 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   LEAD_MOVED: { icon: 'users', tint: 'bg-sunken text-ink-muted' },
   AUTO_SWITCHED: { icon: 'users', tint: 'bg-sunken text-ink-muted' },
   UNIT_RELEASED: { icon: 'home', tint: 'bg-sunken text-ink-muted' },
+  RESERVATION_ENDING: { icon: 'clock', tint: 'bg-clock-soft text-clock-ink' },
+  RESERVATION_ENDED: { icon: 'clock', tint: 'bg-urgent-soft text-urgent' },
   COLLECT_DUE: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
   COLLECT_MANY: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
   CHEQUE_IN_DUE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
@@ -83,6 +85,8 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | nu
   if ((n.type === 'DEAL_CREATED' || n.type === 'UNIT_RELEASED') && s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'FINANCE') && s.modules().has('brokerage'))
     return ['/deals'];
   if ((n.type === 'DEAL_CREATED' || n.type === 'UNIT_RELEASED') && s.has('SALESMAN') && s.modules().has('brokerage')) return ['/my-deals'];
+  // Whoever can open the lead lands on the reservation and its Extend; Finance works from the deals list.
+  if (n.type.startsWith('RESERVATION_') && s.modules().has('brokerage') && n.leadId) return s.leadLink(n.leadId) ?? (s.has('FINANCE') ? ['/deals'] : null);
   if (n.type === 'LEADS_HANDED_MANY' && s.modules().has('brokerage')) return s.has('SALESMAN') ? ['/leads'] : s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER') ? ['/all-leads'] : null;
   return n.leadId ? s.leadLink(n.leadId) : null;
 }

@@ -55,7 +55,14 @@ Every business table carries `company_id`; a company bought by an outside client
 9. **Someone leaves** (login turned off, moved to another team, or role removed): whoever does it picks
    who takes the open leads, their manager or the rest of the team. The hand-over and the change are one
    transaction, so no open lead is left with a person who can't sign in.
-10. Everything is written to `lead_events`, an append-only history the database refuses to edit or
+10. **Reservations end.** One holds for the days set in Rules (14 by default). Two days before the last day
+   the salesman, team leader and Finance are told, and again once it is over, with the sales manager. Nothing
+   is cancelled by itself: the team leader, the managers above them or Finance can extend it with a reason.
+11. **A deal value more than 20% from the unit's list price** has to be confirmed before it is saved. The gap
+   shows on the deal, for Finance and the managers too.
+12. **Agenda** puts a day's callbacks and meetings in one list, late ones first: a salesman's own, or the
+   team's for a manager. A lead also shows the **available units that match** its request.
+13. Everything is written to `lead_events`, an append-only history the database refuses to edit or
    delete. Salesmen never see it; everyone above them does.
 
 ### Campaigns
@@ -64,6 +71,10 @@ Operations creates marketing campaigns (name, channel, project, dates, budget). 
 for a cold call it is optional. The lead's source follows the campaign's channel. The import file has a
 Campaign column that must match an open campaign by name. Company insights shows leads, interested,
 meetings, reservations, done deals and cost per campaign, and why clients said no.
+
+A lead can say who **referred** the client: another client (by phone), an employee, or any other name. The import
+file has a `referred_by` column for it. The CEO, GM, Operations and Admin can set or correct it, and salesmen
+don't see it.
 
 ### How the clock stays cheap
 

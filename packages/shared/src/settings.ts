@@ -32,6 +32,8 @@ export interface CompanyRules {
   targets: { interestedPerDay: number; meetingsPerWeek: number };
   recycleRoles: Role[];
   recycleSuggestAfterDays: number;
+  /** How many days a new reservation holds before it has to be renewed or cancelled. */
+  reservationDays: number;
 }
 
 export const DEFAULT_RULES: CompanyRules = {
@@ -46,6 +48,7 @@ export const DEFAULT_RULES: CompanyRules = {
   targets: { interestedPerDay: 10, meetingsPerWeek: 5 },
   recycleRoles: ['TEAM_LEADER', 'SALES_MANAGER', 'GM'],
   recycleSuggestAfterDays: 14,
+  reservationDays: 14,
 };
 
 /** Merge stored (possibly partial or older) rules over the defaults. */

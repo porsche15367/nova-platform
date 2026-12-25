@@ -39,6 +39,7 @@ const COLUMNS: Record<string, string[]> = {
   phone: ['phone', 'mobile', 'phone number', 'الهاتف', 'الموبايل', 'رقم الهاتف'],
   campaign: ['campaign', 'campaign name', 'الحملة', 'اسم الحملة'],
   source: ['source', 'المصدر'],
+  referred_by: ['referred_by', 'referred by', 'referrer', 'رشحه', 'مرشح من', 'المرشح'],
   type: ['type', 'property type', 'نوع الوحدة', 'النوع'],
   kind: ['kind', 'lead type', 'lead kind', 'fresh or cold', 'نوع العميل', 'نوع الليد'],
   rooms: ['rooms', 'bedrooms', 'الغرف'],
@@ -54,11 +55,11 @@ const COLUMNS: Record<string, string[]> = {
 const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 /** The header row of the import template. */
-export const TEMPLATE_HEADER = ['name', 'phone', 'campaign', 'source', 'kind', 'type', 'rooms', 'baths', 'project', 'developer', 'budget_from', 'budget_to', 'note'];
+export const TEMPLATE_HEADER = ['name', 'phone', 'campaign', 'source', 'referred_by', 'kind', 'type', 'rooms', 'baths', 'project', 'developer', 'budget_from', 'budget_to', 'note'];
 
 /** A ready-to-fill CSV (opens in Excel) with the header and one example row. */
 export function templateCsv(campaign = 'Campaign name'): string {
-  const example = ['Mariam Adel', '0100 482 1937', campaign, '', 'Fresh', 'Apartment', '3', '2', 'Mountain View iCity', 'Mountain View', '4M', '6.5M', 'Wants a garden'];
+  const example = ['Mariam Adel', '0100 482 1937', campaign, '', '', 'Fresh', 'Apartment', '3', '2', 'Mountain View iCity', 'Mountain View', '4M', '6.5M', 'Wants a garden'];
   return '\uFEFF' + [TEMPLATE_HEADER, example].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
@@ -118,7 +119,7 @@ function count(raw: string): number | null {
   return raw.trim() && Number.isFinite(n) && n > 0 ? n : null;
 }
 
-/** Rows from a sheet (CSV or Excel) with a header row: name, phone, campaign, source, kind, type, rooms, baths, project, developer, budget_from, budget_to, note. */
+/** Rows from a sheet (CSV or Excel) with a header row: name, phone, campaign, source, referred_by, kind, type, rooms, baths, project, developer, budget_from, budget_to, note. */
 export function parseRows(table: string[][]): ImportRow[] {
   const blank = (r: string[]) => !r.some((c) => String(c ?? '').trim());
   const h = table.findIndex((r) => !blank(r));
@@ -163,6 +164,7 @@ export function parseRows(table: string[][]): ImportRow[] {
         campaign,
         source,
         kind,
+        referredBy: get(r, 'referred_by') || null,
         propertyType: typeText ? (TYPE(typeText) ?? null) : null,
         rooms: count(get(r, 'rooms')),
         bathrooms: count(get(r, 'baths')),

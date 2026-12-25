@@ -1,7 +1,17 @@
-import { fmtDay, fmtEgp, fmtPercent, type DealItem, type DealPage } from '@nova/shared';
+import {
+  fmtDay,
+  fmtEgp,
+  fmtPercent,
+  reservationState,
+  valueGap,
+  type DealItem,
+  type DealPage,
+} from '@nova/shared';
 import { useQuery, type InfiniteData } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { localDay, ReservationEnd } from '@/features/deals/reservation';
 import { isolate } from '@/features/leads/lead-text';
 import { api, errorText } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -39,6 +49,7 @@ export default function Deal() {
       />
     );
   const row = listed(id);
+  const gap = row ? valueGap(d.value, row.listPrice) : null;
   const plan = d.versions[0];
   const tone = {
     MISSING: [c.clockSoft, c.clockInk],
@@ -87,9 +98,22 @@ export default function Deal() {
               i.t('plans.unit'),
               [ltr(d.unit), d.project ? isolate(d.project) : null].filter(Boolean).join(' · '),
             ],
-            [i.t('plans.dealValue'), `${i.num(d.value)} ${i.t('common.egp')}`],
+            [
+              i.t('plans.dealValue'),
+              [
+                `${i.num(d.value)} ${i.t('common.egp')}`,
+                gap !== null ? i.t(gap < 0 ? 'gap.below' : 'gap.above', { n: Math.abs(gap) }) : null,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            ],
             [i.t('common.status'), i.t(`finance.${d.financeStatus}`)],
             [i.t('common.added'), i.dt(d.createdAt)],
+            ...(row?.expiresOn && reservationState(row, localDay())
+              ? ([[i.t('reserve.title'), <ReservationEnd key="end" expiresOn={row.expiresOn} />]] as Array<
+                  [string, ReactNode]
+                >)
+              : []),
           ]}
         />
         {row ? (

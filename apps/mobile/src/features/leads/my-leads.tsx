@@ -238,6 +238,9 @@ function TodayStrip({ callbacks }: { callbacks?: number }) {
   const i = useI18n();
   const perf = useQuery({ queryKey: ['perf', 'me'], queryFn: () => api.performance.me() });
   const p = perf.data;
+  // The same key as the Agenda screen, so it opens filled in.
+  const agenda = useQuery({ queryKey: ['leads', 'agenda', ''], queryFn: () => api.leads.agenda() });
+  const planned = agenda.data?.days[0]?.n;
   const booked = useQuery({
     queryKey: ['leads', 'meeting-counts'],
     queryFn: () => api.leads.meetingCounts(),
@@ -259,6 +262,30 @@ function TodayStrip({ callbacks }: { callbacks?: number }) {
   ];
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.strip}>
+      <Pressable
+        onPress={() => router.push('/agenda')}
+        android_ripple={{ color: c.sunken }}
+        style={({ pressed }) => [
+          s.card,
+          { backgroundColor: pressed ? c.sunken : c.surface, borderColor: c.line },
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={
+          planned != null
+            ? `${i.t('agenda.title')}: ${i.t('agenda.count', { n: planned })}`
+            : i.t('agenda.title')
+        }
+      >
+        <Text variant="small" tone="action" numberOfLines={1}>
+          {i.t('agenda.title')}
+        </Text>
+        <View style={s.cardLine}>
+          <Text variant="title" tabular tone={agenda.data?.lateTotal ? 'clock' : 'ink'}>
+            {planned != null ? String(planned) : '—'}
+          </Text>
+          <Icon name="chevron" rotate={-90} size={18} color={c.lineStrong} />
+        </View>
+      </Pressable>
       {late || booked?.TODAY ? (
         <Pressable
           onPress={() => router.push({ pathname: '/meetings', params: { when: late ? 'LATE' : 'TODAY' } })}
@@ -312,6 +339,7 @@ const s = StyleSheet.create({
     padding: space.md,
     gap: 2,
   },
+  cardLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   footer: { paddingBottom: space.xl },
   headerBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dot: {

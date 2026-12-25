@@ -16,6 +16,8 @@ import type {
 } from './leads';
 import type { GroupRole, OrgUnitKind, Role } from './roles';
 import type { CompanyRules } from './settings';
+import type { LeadReservation } from './reservations';
+import type { Referrer, ReferrerInput } from './referrals';
 import type { PerformanceCounts, Target } from './performance';
 
 export interface Me {
@@ -135,6 +137,25 @@ export interface LeadDetail extends LeadSummary {
   historyOlder?: string | null;
   lastOwnAction: { action: LeadAction; note: string | null; lostReason: LostReason | null; createdAt: string } | null;
   otherRequests: Array<{ id: string; propertyType: PropertyType | null; status: LeadStatus; holder: PersonRef | null }>;
+  /** The reservations in force on this lead, the first to end on top. */
+  reservations: LeadReservation[];
+  /** Who referred the client. Left out for salesmen, as the referrer may be a client who isn't theirs. */
+  referrer?: Referrer | null;
+}
+
+/** One day of callbacks and meetings, in the order they come. */
+export interface Agenda {
+  /** YYYY-MM-DD in the business time zone, as are all the days here. */
+  day: string;
+  today: string;
+  /** Today only: callbacks and meetings whose time has passed with nothing recorded since. */
+  late: LeadSummary[];
+  items: LeadSummary[];
+  /** How many there are in all, when the lists above were cut short. */
+  lateTotal: number;
+  total: number;
+  /** The next seven days, for the day picker. Today counts the late ones too. */
+  days: Array<{ day: string; n: number }>;
 }
 
 export interface DuplicateCheck {
@@ -169,6 +190,10 @@ export interface CreateLeadInput {
   budgetMin?: number | null;
   budgetMax?: number | null;
   note?: string | null;
+  /** Who referred the client. */
+  referrer?: ReferrerInput | null;
+  /** The same from a sheet: a client's phone, an employee's name, or any other name. */
+  referredBy?: string | null;
   /** Send straight to the salesman who already handles this client. */
   sendToSalesmanId?: string | null;
 }
@@ -185,7 +210,7 @@ export interface RecordActionInput {
   /** Required with Not interested. */
   lostReason?: LostReason | null;
   /** A deal names its unit by picking it from Inventory (propertyId), which also fills in the unit code, project and developer. */
-  deal?: { propertyId?: string | null; unit?: string | null; value: number; project?: string | null; developer?: string | null; plan?: DealPlanChoice | null } | null;
+  deal?: { propertyId?: string | null; unit?: string | null; value: number; /** The value is far from the list price and the person said it is right. */ confirmValue?: boolean; project?: string | null; developer?: string | null; plan?: DealPlanChoice | null } | null;
   contractAttachmentIds?: string[];
 }
 
@@ -196,7 +221,7 @@ export interface AssignInput {
 
 export interface NotificationItem {
   id: string;
-  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED' | 'AUTO_SWITCH_FAILED' | 'CALLBACK_MISSED' | 'MEETING_DUE' | 'MEETING_MISSED' | 'NOT_REACHABLE_LIMIT' | 'LEADS_HANDED_MANY' | 'UNIT_RELEASED' | 'PAYMENT_TO_APPROVE' | 'PAYMENT_APPROVED' | 'PAYMENT_REJECTED' | 'APPROVAL_HANDED' | 'PLAN_NEEDED' | 'PLAN_RETURNED' | 'PLAN_READY' | 'RATE_TO_APPROVE' | 'RATE_APPROVED' | 'RATE_REJECTED' | 'COMMISSION_DUE' | 'COMMISSION_READY' | 'COMMISSION_MANY' | 'COLLECT_DUE' | 'CHEQUE_IN_DUE' | 'CHEQUE_OUT_DUE' | 'CHEQUE_MANY' | 'STAFF_CASH_DUE' | 'REGULAR_DUE' | 'MONTH_SUMMARY' | 'BANK_CHECK' | 'COLLECT_MANY' | 'CLIENT_LATE';
+  type: 'LEAD_ASSIGNED' | 'CLOCK_EXPIRED' | 'AUTO_SWITCHED' | 'CALLBACK_DUE' | 'DEAL_CREATED' | 'LEAD_MOVED' | 'AUTO_SWITCH_FAILED' | 'CALLBACK_MISSED' | 'MEETING_DUE' | 'MEETING_MISSED' | 'NOT_REACHABLE_LIMIT' | 'LEADS_HANDED_MANY' | 'UNIT_RELEASED' | 'RESERVATION_ENDING' | 'RESERVATION_ENDED' | 'PAYMENT_TO_APPROVE' | 'PAYMENT_APPROVED' | 'PAYMENT_REJECTED' | 'APPROVAL_HANDED' | 'PLAN_NEEDED' | 'PLAN_RETURNED' | 'PLAN_READY' | 'RATE_TO_APPROVE' | 'RATE_APPROVED' | 'RATE_REJECTED' | 'COMMISSION_DUE' | 'COMMISSION_READY' | 'COMMISSION_MANY' | 'COLLECT_DUE' | 'CHEQUE_IN_DUE' | 'CHEQUE_OUT_DUE' | 'CHEQUE_MANY' | 'STAFF_CASH_DUE' | 'REGULAR_DUE' | 'MONTH_SUMMARY' | 'BANK_CHECK' | 'COLLECT_MANY' | 'CLIENT_LATE';
   title: string;
   body: string;
   leadId: string | null;
@@ -228,6 +253,12 @@ export interface DealItem {
   project: string | null;
   developer: string | null;
   value: number;
+  /** The unit's list price when the deal was made. Null for a typed unit, and for deals made before it was kept. */
+  listPrice: number | null;
+  /** A reservation's last day, YYYY-MM-DD. */
+  expiresOn: string | null;
+  /** Whether the reader may give this reservation more time. */
+  canExtend: boolean;
   financeStatus: FinanceStatus;
   planStatus: PlanStatus;
   contractPages: Array<{ id: string; pageNo: number; fileName: string }>;

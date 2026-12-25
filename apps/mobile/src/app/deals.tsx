@@ -1,9 +1,10 @@
-import type { DealItem } from '@nova/shared';
+import { reservationState, valueGap, type DealItem } from '@nova/shared';
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { memo, useMemo } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { localDay, ReservationEnd } from '@/features/deals/reservation';
 import { api, errorText } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { space } from '@/lib/theme';
@@ -56,6 +57,7 @@ export default function MyDeals() {
 const DealRow = memo(function DealRow({ d }: { d: DealItem }) {
   const c = useColors();
   const i = useI18n();
+  const gap = valueGap(d.value, d.listPrice);
   const tone =
     d.financeStatus === 'COLLECTED'
       ? [c.positiveSoft, c.positive]
@@ -80,6 +82,8 @@ const DealRow = memo(function DealRow({ d }: { d: DealItem }) {
         <Text variant="small" tone="muted">
           {i.dt(d.createdAt)}
         </Text>
+        {/* Its end still matters: a reservation Finance hasn't cancelled or collected on. */}
+        {d.expiresOn && reservationState(d, localDay()) ? <ReservationEnd expiresOn={d.expiresOn} /> : null}
         {d.reservations.map((r) => (
           <Text key={r.id} variant="small" tone="muted">
             {i.t('deals.reservedOn', { at: i.dt(r.createdAt), value: i.money(r.value) })}
@@ -91,6 +95,11 @@ const DealRow = memo(function DealRow({ d }: { d: DealItem }) {
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
         <Text variant="bodyStrong" tabular>{`${i.money(d.value)} ${i.t('common.egp')}`}</Text>
+        {gap !== null ? (
+          <Text variant="small" tone="clock" align="right" style={{ maxWidth: 140 }}>
+            {i.t(gap < 0 ? 'gap.below' : 'gap.above', { n: Math.abs(gap) })}
+          </Text>
+        ) : null}
         <Badge label={i.t(`finance.${d.financeStatus}`)} bg={tone[0]!} fg={tone[1]!} />
       </View>
     </Pressable>
