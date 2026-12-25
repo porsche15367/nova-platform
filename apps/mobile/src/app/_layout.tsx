@@ -1,7 +1,7 @@
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, LocaleProvider, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
@@ -9,7 +9,7 @@ import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '@/lib/api';
-import { applyDirection, useI18n } from '@/lib/i18n';
+import { applyDirection, useI18n, useRtl } from '@/lib/i18n';
 import { useLive } from '@/lib/live';
 import { usePushRegistration, usePushTaps } from '@/lib/push';
 import { usePrefs, usePrefsHydrated } from '@/lib/prefs';
@@ -73,6 +73,7 @@ function Navigation({ signedIn }: { signedIn: boolean }) {
   const scheme = useScheme();
   const c = useColors();
   const { t } = useI18n();
+  const rtl = useRtl();
   usePushRegistration(signedIn, t);
   usePushTaps(signedIn);
   const navTheme = useMemo(() => {
@@ -90,38 +91,41 @@ function Navigation({ signedIn }: { signedIn: boolean }) {
       },
     };
   }, [scheme, c]);
+  // LocaleProvider turns the header's back arrow around in Arabic.
   return (
-    <ThemeProvider value={navTheme}>
-      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerTitleStyle: { ...headerFont(600), color: c.ink },
-          headerLargeTitleStyle: { ...headerFont(700), color: c.ink },
-          headerTintColor: c.action,
-          headerStyle: { backgroundColor: c.surface },
-          headerShadowVisible: false,
-          contentStyle: { backgroundColor: c.ground },
-          headerBackButtonDisplayMode: 'minimal',
-          // Hidden on screen, but it's what VoiceOver and the long-press menu say (otherwise "(tabs)").
-          headerBackTitle: t('common.back'),
-        }}
-      >
-        <Stack.Protected guard={!signedIn}>
-          <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-        </Stack.Protected>
-        <Stack.Protected guard={signedIn}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="lead/[id]" options={{ title: t('mobile.lead') }} />
-          <Stack.Screen name="deals" options={{ title: t('nav.myDeals') }} />
-          <Stack.Screen name="deal/[id]" options={{ title: t('mobile.deal') }} />
-          <Stack.Screen name="meetings" options={{ title: t('meetings.title') }} />
-          <Stack.Screen name="campaigns/index" options={{ title: t('campaigns.insights.title') }} />
-          <Stack.Screen name="campaigns/[id]" options={{ title: t('campaigns.campaign') }} />
-          <Stack.Screen name="campaigns/leads" options={{ title: t('manage.leads') }} />
-          <Stack.Screen name="performance" options={{ title: t('nav.myPerformance') }} />
-          <Stack.Screen name="profile" options={{ title: t('mobile.profile') }} />
-        </Stack.Protected>
-      </Stack>
-    </ThemeProvider>
+    <LocaleProvider direction={rtl ? 'rtl' : 'ltr'}>
+      <ThemeProvider value={navTheme}>
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+        <Stack
+          screenOptions={{
+            headerTitleStyle: { ...headerFont(600), color: c.ink },
+            headerLargeTitleStyle: { ...headerFont(700), color: c.ink },
+            headerTintColor: c.action,
+            headerStyle: { backgroundColor: c.surface },
+            headerShadowVisible: false,
+            contentStyle: { backgroundColor: c.ground },
+            headerBackButtonDisplayMode: 'minimal',
+            // Hidden on screen, but it's what VoiceOver and the long-press menu say (otherwise "(tabs)").
+            headerBackTitle: t('common.back'),
+          }}
+        >
+          <Stack.Protected guard={!signedIn}>
+            <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+          </Stack.Protected>
+          <Stack.Protected guard={signedIn}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="lead/[id]" options={{ title: t('mobile.lead') }} />
+            <Stack.Screen name="deals" options={{ title: t('nav.myDeals') }} />
+            <Stack.Screen name="deal/[id]" options={{ title: t('mobile.deal') }} />
+            <Stack.Screen name="meetings" options={{ title: t('meetings.title') }} />
+            <Stack.Screen name="campaigns/index" options={{ title: t('campaigns.insights.title') }} />
+            <Stack.Screen name="campaigns/[id]" options={{ title: t('campaigns.campaign') }} />
+            <Stack.Screen name="campaigns/leads" options={{ title: t('manage.leads') }} />
+            <Stack.Screen name="performance" options={{ title: t('nav.myPerformance') }} />
+            <Stack.Screen name="profile" options={{ title: t('mobile.profile') }} />
+          </Stack.Protected>
+        </Stack>
+      </ThemeProvider>
+    </LocaleProvider>
   );
 }
