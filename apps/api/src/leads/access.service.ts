@@ -29,15 +29,16 @@ export class AccessService {
     return and(inCompany, or(...parts))!;
   }
 
-  dealScope(a: CompanyActor): SQL {
-    const inCompany = eq(deals.companyId, a.companyId);
+  /** t is another alias of the deals table, for a condition on a second deal in the same query. */
+  dealScope(a: CompanyActor, t: typeof deals = deals): SQL {
+    const inCompany = eq(t.companyId, a.companyId);
     if (isCompanyWide(a) || hasRole(a, 'FINANCE')) return inCompany;
     const parts: SQL[] = [];
     const units = unitsWithRole(a, 'SALES_MANAGER');
-    if (units.length) parts.push(inArray(deals.salesUnitId, units));
+    if (units.length) parts.push(inArray(t.salesUnitId, units));
     const teams = unitsWithRole(a, 'TEAM_LEADER');
-    if (teams.length) parts.push(inArray(deals.teamId, teams));
-    if (hasRole(a, 'SALESMAN')) parts.push(eq(deals.salesmanId, a.userId));
+    if (teams.length) parts.push(inArray(t.teamId, teams));
+    if (hasRole(a, 'SALESMAN')) parts.push(eq(t.salesmanId, a.userId));
     if (!parts.length) return sql`false`;
     return and(inCompany, or(...parts))!;
   }

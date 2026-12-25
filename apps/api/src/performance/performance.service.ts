@@ -22,6 +22,7 @@ import { businessDay } from '../common/time';
 import { hasRole, isCompanyWide, unitsWithRole, type Actor } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
 import { OrgService, type PlacedMember } from '../org/org.service';
+import { notReplaced } from '../deals/replaced';
 import { SettingsService } from '../settings/settings.service';
 import { selectLeadSummaries } from '../leads/lead-query';
 import { ACTION_COLUMN } from './columns';
@@ -334,7 +335,7 @@ export class PerformanceService {
         value: sql<number>`coalesce(sum(${deals.value}) filter (where ${deals.kind} = 'DONE_DEAL'), 0)::bigint`,
       })
       .from(deals)
-      .where(and(eq(deals.companyId, companyId), gte(deals.createdAt, monthStart), dealFilter));
+      .where(and(eq(deals.companyId, companyId), gte(deals.createdAt, monthStart), dealFilter, notReplaced()));
 
     return {
       funnel,

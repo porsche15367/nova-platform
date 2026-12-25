@@ -457,6 +457,8 @@ export class InventoryService {
       const finance = (await this.org.membersByRole(a.companyId, ['FINANCE'])).map((f) => f.userId);
       const reason = opts.releaseReason!.trim().replace(/[.!?؟]+$/u, '');
       for (const d of released) {
+        // One sale, one alert: a done deal speaks for the reservation behind it.
+        if (d.kind === 'RESERVATION' && released.some((x) => x.kind === 'DONE_DEAL' && x.leadId === d.leadId)) continue;
         await this.notify.send([...finance, d.salesmanId, d.teamLeaderId].filter((x): x is string => !!x), {
           companyId: a.companyId,
           type: 'UNIT_RELEASED',
@@ -505,7 +507,8 @@ export class InventoryService {
         salesmanName: seen.salesmanName,
       },
       elsewhere: false,
-      otherLiveDeals: live.filter((r) => r !== seen && this.access.canSeeDeal(a, r.d)).length,
+      // The reservation behind a done deal is the same sale, not another deal.
+      otherLiveDeals: live.filter((r) => r !== seen && this.access.canSeeDeal(a, r.d) && !(d.kind === 'DONE_DEAL' && r.d.leadId === d.leadId && r.d.kind === 'RESERVATION')).length,
     };
   }
 

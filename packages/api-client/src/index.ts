@@ -102,6 +102,8 @@ import type {
   PersonItem,
   ProjectInput,
   ProjectItem,
+  UnitImportResult,
+  UnitImportRow,
   PropertyInput,
   MyLeadCounts,
   MyLeadFilters,
@@ -341,6 +343,7 @@ export function createApiClient(opts: ClientOptions) {
         id: string,
         b: Partial<PropertyInput> & { releaseLiveDeal?: boolean; releaseReason?: string },
       ) => call('PATCH', `/inventory/properties/${id}`, b),
+      importUnits: (rows: UnitImportRow[], apply: boolean) => call<UnitImportResult>('POST', '/inventory/import', { rows, apply }),
       deleteProperty: (id: string) => call('DELETE', `/inventory/properties/${id}`),
     },
     finance: {

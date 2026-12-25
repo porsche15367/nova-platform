@@ -119,3 +119,51 @@ export interface InventorySummary {
   reserved: number;
   sold: number;
 }
+
+/** The most rows one import takes. */
+export const UNIT_IMPORT_MAX = 5000;
+
+/** One row of a price list. An empty cell is left out: a new unit goes without it, a known unit keeps what it has. */
+export interface UnitImportRow {
+  /** Its number as Excel shows it, for reporting back. */
+  row: number;
+  /** May be left out when only one developer has this project. */
+  developer?: string | null;
+  project?: string | null;
+  code?: string | null;
+  propertyType?: PropertyType | null;
+  building?: string | null;
+  floor?: number | null;
+  areaSqm?: number | null;
+  rooms?: number | null;
+  bathrooms?: number | null;
+  finishing?: Finishing | null;
+  /** Whole Egyptian pounds. */
+  price?: number | null;
+  status?: PropertyStatus | null;
+  notes?: string | null;
+}
+
+/** Why a row was left out. value is the cell, or for `duplicate` the row that already has this unit. */
+export type UnitImportProblemCode =
+  | 'type' | 'finishing' | 'status' | 'number' | 'long'
+  | 'noProject' | 'noCode' | 'noDeveloper' | 'whichDeveloper' | 'noType' | 'noPrice' | 'duplicate';
+
+export interface UnitImportProblem {
+  row: number;
+  code: UnitImportProblemCode;
+  value: string;
+}
+
+/** What an import would do (apply: false), or did (apply: true). */
+export interface UnitImportResult {
+  applied: boolean;
+  added: number;
+  updated: number;
+  unchanged: number;
+  newDevelopers: string[];
+  newProjects: Array<{ name: string; developer: string }>;
+  problems: UnitImportProblem[];
+  /** Units a live deal holds: the sheet's other cells are used, but the status stays. */
+  statusKept: Array<{ row: number; unit: string }>;
+}

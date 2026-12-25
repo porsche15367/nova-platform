@@ -200,6 +200,8 @@ export interface DealItem {
   financeStatus: FinanceStatus;
   planStatus: PlanStatus;
   contractPages: Array<{ id: string; pageNo: number; fileName: string }>;
+  /** The reservations this done deal grew from. They are shown here instead of as deals of their own. */
+  reservations: Array<{ id: string; value: number; createdAt: string; contractPages: Array<{ id: string; pageNo: number; fileName: string }> }>;
   createdAt: string;
   /** Inventory put this deal's unit back by hand while the deal was live. Finance should cancel or re-point the deal. */
   unitReleased: { by: string; at: string; reason: string } | null;

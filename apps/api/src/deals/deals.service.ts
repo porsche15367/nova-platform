@@ -9,6 +9,7 @@ import { attachments, clients, deals, leadEvents, orgUnits, properties, users } 
 import { hasRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
 import { AccessService } from '../leads/access.service';
+import { laterDeal, notReplaced, reservationsBehind, sameUnit } from './replaced';
 
 const team = alias(orgUnits, 'team');
 /** Offset paging gets slower the further it goes: beyond this, ask for a filter. */
@@ -26,7 +27,7 @@ export class DealsService {
   /**
    * Newest first, in numbered pages: the one list paged by offset (Finance works in batches and comes back to
    * "page 3"). The order (created_at, id) never changes for a row, and asOf freezes the set, so page 3 is the same
-   * rows after a reload. total is counted only when asked (once per filter change), and newer counts deals after asOf.
+   * rows after a reload. A reservation the client went on to buy is shown on its done deal, not as a line of its own. total is counted only when asked (once per filter change), and newer counts deals after asOf.
    */
   async list(
     a: CompanyActor,
@@ -39,7 +40,9 @@ export class DealsService {
     const scope: SQL[] = [this.access.dealScope(a)];
     if (f.mine) scope.push(eq(deals.salesmanId, a.userId));
     if (f.status) scope.push(eq(deals.financeStatus, f.status));
-    const conds = [...scope, lte(deals.createdAt, asOf)];
+    // A reservation gives way only to a done deal this same list shows.
+    const seen = and(this.access.dealScope(a, laterDeal), f.mine ? eq(laterDeal.salesmanId, a.userId) : undefined);
+    const conds = [...scope, lte(deals.createdAt, asOf), notReplaced({ asOf, seen })];
     const rows = await this.db
       .select({
         d: deals,
@@ -56,11 +59,12 @@ export class DealsService {
       .limit(limit)
       .offset((page - 1) * limit);
     const ids = rows.map((r) => r.d.id);
+    const behind = (await reservationsBehind(this.db, a.companyId, rows.map((r) => r.d))).filter((r) => this.access.canSeeDeal(a, r) && (!f.mine || r.salesmanId === a.userId));
     const pages = ids.length
       ? await this.db
           .select({ id: attachments.id, ownerId: attachments.ownerId, pageNo: attachments.pageNo, fileName: attachments.fileName })
           .from(attachments)
-          .where(and(eq(attachments.ownerType, 'deal'), inArray(attachments.ownerId, ids)))
+          .where(and(eq(attachments.ownerType, 'deal'), inArray(attachments.ownerId, [...ids, ...behind.map((r) => r.id)])))
       : [];
     // Units Inventory put back by hand while the deal was live, newest release per deal.
     const releases = ids.length
@@ -82,7 +86,7 @@ export class DealsService {
     const newerRows = this.db
       .select({ one: sql`1` })
       .from(deals)
-      .where(and(...scope, gt(deals.createdAt, asOf)))
+      .where(and(...scope, gt(deals.createdAt, asOf), notReplaced({ seen })))
       .limit(NEWER_CAP)
       .as('newer');
     const [nw] = await this.db.select({ n: sql<number>`count(*)::int` }).from(newerRows);
@@ -91,6 +95,11 @@ export class DealsService {
       ? await this.db.select({ n: sql<number>`count(*)::int` }).from(deals).where(and(...conds))
       : [null];
     const counts = { total: tot?.n ?? 0, newer: nw?.n ?? 0 };
+    const pagesOf = (dealId: string) =>
+      pages
+        .filter((p) => p.ownerId === dealId)
+        .sort((x, y) => (x.pageNo ?? 0) - (y.pageNo ?? 0))
+        .map((p) => ({ id: p.id, pageNo: p.pageNo ?? 0, fileName: p.fileName }));
     const items = rows.map((r) => ({
       id: r.d.id,
       kind: r.d.kind,
@@ -104,10 +113,11 @@ export class DealsService {
       value: r.d.value,
       financeStatus: r.d.financeStatus,
       planStatus: r.d.planStatus,
-      contractPages: pages
-        .filter((p) => p.ownerId === r.d.id)
-        .sort((x, y) => (x.pageNo ?? 0) - (y.pageNo ?? 0))
-        .map((p) => ({ id: p.id, pageNo: p.pageNo ?? 0, fileName: p.fileName })),
+      contractPages: pagesOf(r.d.id),
+      reservations:
+        r.d.kind === 'DONE_DEAL' && r.d.financeStatus !== 'CANCELLED'
+          ? behind.filter((x) => sameUnit(x, r.d)).map((x) => ({ id: x.id, value: x.value, createdAt: x.createdAt.toISOString(), contractPages: pagesOf(x.id) }))
+          : [],
       createdAt: r.d.createdAt.toISOString(),
       unitReleased: released.get(r.d.id) ?? null,
     }));
@@ -128,22 +138,22 @@ export class DealsService {
       const now = status === 'CANCELLED';
       if (d.propertyId && was !== now) {
         const mine = d.kind === 'DONE_DEAL' ? 'SOLD' : 'RESERVED';
+        const [held] = await tx
+          .select({ id: deals.id })
+          .from(deals)
+          .where(and(eq(deals.propertyId, d.propertyId), eq(deals.leadId, d.leadId), eq(deals.kind, 'RESERVATION'), ne(deals.financeStatus, 'CANCELLED'), ne(deals.id, d.id)));
         if (now) {
-          // Free the unit. A cancelled done deal falls back to its reservation, if that still stands.
-          const [held] = await tx
-            .select({ id: deals.id })
-            .from(deals)
-            .where(and(eq(deals.propertyId, d.propertyId), eq(deals.leadId, d.leadId), eq(deals.kind, 'RESERVATION'), ne(deals.financeStatus, 'CANCELLED'), ne(deals.id, d.id)));
+          // Free the unit. It falls back to another reservation by the same client, if one still stands.
           await tx
             .update(properties)
-            .set({ status: d.kind === 'DONE_DEAL' && held ? 'RESERVED' : 'AVAILABLE', updatedAt: new Date() })
+            .set({ status: held ? 'RESERVED' : 'AVAILABLE', updatedAt: new Date() })
             .where(and(eq(properties.id, d.propertyId), eq(properties.status, mine)));
         } else {
-          // Bringing a cancelled deal back needs its unit to be free again.
+          // Bringing a cancelled deal back needs its unit to be free again, or reserved by the same client.
           const [back] = await tx
             .update(properties)
             .set({ status: mine, updatedAt: new Date() })
-            .where(and(eq(properties.id, d.propertyId), eq(properties.status, 'AVAILABLE')))
+            .where(and(eq(properties.id, d.propertyId), inArray(properties.status, held ? ['AVAILABLE', 'RESERVED'] : ['AVAILABLE'])))
             .returning({ id: properties.id });
           if (!back) throw new ConflictException(`Unit ${d.unit} has been taken since this deal was cancelled`);
         }

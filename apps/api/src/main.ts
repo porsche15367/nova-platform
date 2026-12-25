@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import { json, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env';
 import { AppModule } from './app.module';
@@ -26,6 +27,10 @@ export async function createApp() {
   app.setGlobalPrefix('api');
   app.use(helmet());
   app.use(cookieParser());
+  // A sheet of units or leads is bigger than the 100 KB other requests get.
+  // Wrapped, because Nest leaves out its own JSON parser for every route when it finds one registered by name.
+  const large = json({ limit: '5mb' });
+  app.use(['/api/inventory/import', '/api/leads/bulk'], (req: Request, res: Response, next: NextFunction) => large(req, res, next));
   app.enableCors({ origin: e.WEB_ORIGIN.split(','), credentials: true });
   const io = new RedisIoAdapter(app);
   io.connect();

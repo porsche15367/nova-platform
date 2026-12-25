@@ -14,6 +14,7 @@ import { PerformanceController } from './performance/performance.controller';
 import { PerformanceService } from './performance/performance.service';
 import { InventoryController } from './inventory/inventory.controller';
 import { InventoryService } from './inventory/inventory.service';
+import { UnitImportService } from './inventory/unit-import.service';
 
 const providers = [
   LeadsService,
@@ -25,6 +26,7 @@ const providers = [
   StorageService,
   PerformanceService,
   InventoryService,
+  UnitImportService,
 ];
 
 /**

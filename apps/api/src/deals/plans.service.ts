@@ -25,6 +25,7 @@ import { attachments, clients, dealInstallments, dealPaymentPlans, deals, leads,
 import { AccessService } from '../leads/access.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrgService } from '../org/org.service';
+import { notReplaced } from './replaced';
 
 type DealRow = typeof deals.$inferSelect;
 type PlanRow = typeof projectPaymentPlans.$inferSelect;
@@ -191,7 +192,7 @@ export class PlansService {
   async list(a: CompanyActor, f: { todo: boolean; limit?: number; cursor?: string }): Promise<Page<DealPlanRow>> {
     this.assertEditor(a);
     const ks = keyset(LIST_KEYS, f, { c: a.companyId, todo: f.todo });
-    const where: (SQL | undefined)[] = [eq(deals.companyId, a.companyId), ne(deals.financeStatus, 'CANCELLED'), f.todo ? inArray(deals.planStatus, ['MISSING', 'RETURNED']) : undefined, notReplaced, ks.where];
+    const where: (SQL | undefined)[] = [eq(deals.companyId, a.companyId), ne(deals.financeStatus, 'CANCELLED'), f.todo ? inArray(deals.planStatus, ['MISSING', 'RETURNED']) : undefined, notReplaced(), ks.where];
     const rows = await this.db
       .select({ ...ks.select, d: deals, clientName: clients.name, salesmanName: users.name })
       .from(deals)
@@ -336,7 +337,3 @@ export class PlansService {
     });
   }
 }
-
-/** A reservation whose unit this lead went on to buy: the done deal carries the plan from there. */
-const notReplaced = sql`not (${deals.kind} = 'RESERVATION' and exists (select 1 from ${deals} later where later.lead_id = ${deals.leadId}
-  and later.property_id = ${deals.propertyId} and later.kind = 'DONE_DEAL' and later.finance_status <> 'CANCELLED'))`;
