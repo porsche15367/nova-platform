@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { api, useAuth } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
 import { useI18n } from '@/lib/i18n';
-import { isSalesman, rolesOf, useMe } from '@/lib/me';
+import { collectsFirst, isSalesman, rolesOf, seesCollections, useMe } from '@/lib/me';
 import { usePrefs, type Locale, type ThemePref } from '@/lib/prefs';
 import { queryClient } from '@/lib/query';
 import { space } from '@/lib/theme';
@@ -27,6 +27,8 @@ export default function More() {
   const me = useMe().data;
   const roles = rolesOf(me);
   const salesman = isSalesman(roles);
+  // The accountant has it as the first tab already.
+  const collect = seesCollections(me) && !collectsFirst(me);
   const theme = usePrefs((s) => s.theme);
   const company = me?.activeCompany?.name;
   return (
@@ -60,8 +62,16 @@ export default function More() {
             onPress={() => router.push('/performance')}
           />
         ) : null}
+        {collect ? (
+          <ListRow
+            first
+            icon="calendar"
+            label={i.t('nav.collect')}
+            onPress={() => router.push('/to-collect')}
+          />
+        ) : null}
         <ListRow
-          first={!salesman}
+          first={!salesman && !collect}
           icon="user"
           label={i.t('mobile.profile')}
           onPress={() => router.push('/profile')}

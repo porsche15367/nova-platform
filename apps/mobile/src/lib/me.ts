@@ -30,6 +30,19 @@ export function seesInsights(roles: AppRole[]) {
   return roles.some((r) => ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'].includes(r));
 }
 
+/** Who can open To collect: the CEO, the GM and the accountant, in a company that runs finance. */
+export function seesCollections(me: Me | undefined) {
+  return (
+    !!me?.activeCompany?.modules.includes('finance') &&
+    rolesOf(me).some((r) => ['CEO', 'GM', 'FINANCE'].includes(r))
+  );
+}
+
+/** An accountant with no sales role opens the app on To collect, in the first tab where others have leads. */
+export function collectsFirst(me: Me | undefined) {
+  return seesCollections(me) && rolesOf(me).every((r) => r === 'FINANCE');
+}
+
 /** The user's saved language and theme come from the server, so they match the web app. */
 export function useServerPrefs() {
   const me = useMe().data;

@@ -114,6 +114,8 @@ function Navigation({ signedIn }: { signedIn: boolean }) {
           <Stack.Screen name="lead/[id]" options={{ title: t('mobile.lead') }} />
           <Stack.Screen name="deals" options={{ title: t('nav.myDeals') }} />
           <Stack.Screen name="performance" options={{ title: t('nav.myPerformance') }} />
+          <Stack.Screen name="to-collect/index" options={{ title: t('nav.collect') }} />
+          <Stack.Screen name="to-collect/[id]" options={{ title: t('nav.collect') }} />
           <Stack.Screen name="profile" options={{ title: t('mobile.profile') }} />
         </Stack.Protected>
       </Stack>
