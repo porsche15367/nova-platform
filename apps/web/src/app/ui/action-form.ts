@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CONTRACT_PAGES_REQUIRED, planSummary, type DealPlanChoice, type PlanChoices, DEAL_ACTIONS, LEAD_ACTIONS, type LeadAction, type LeadSummary, type PropertyItem } from '@nova/shared';
+import { CONTRACT_PAGES_REQUIRED, planSummary, type DealPlanChoice, type PlanChoices, DEAL_ACTIONS, LEAD_ACTIONS, LOST_REASONS, MEETING_PLACES, MEETING_RESULTS, meetingResultNeeded, NOT_REACHABLE_LIMIT, type LeadAction, type LeadSummary, type LostReason, type MeetingPlace, type MeetingResult, type PropertyItem } from '@nova/shared';
 import { api, debounced, errorMessage, QueryRegistry } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Choice } from './choice';
 import { Icon } from './icons';
+import { nowSignal } from './lead-bits';
 import { Notice, type Msg } from './ui';
 import { Confirm } from './confirm';
 import { localDay } from './plan-bits';
@@ -11,18 +13,22 @@ import { Select, type SelectOption } from './select';
 
 type Page = { id: string; fileName: string } | null;
 
-/** The salesman's 7 outcomes. Callback needs a date and time; deals need the 5 contract pages. */
+/** The salesman's 7 outcomes. A callback and a meeting need a time, Not interested a reason, deals the 5 contract pages. */
 
 /** The deal unit picker lists at most this many matches; a search narrows the rest. */
 const UNIT_PICKER_MAX = 100;
 @Component({
   selector: 'nv-action-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Icon, Notice, Select],
+  imports: [Choice, FormsModule, Icon, Notice, Select],
   host: { class: 'flex flex-col gap-4' },
   template: `
+    @if (askResult()) {
+      <!-- The booked meeting's time has passed: its result goes with whatever happens next. -->
+      <nv-choice class="rounded-lg bg-sunken p-4" [legend]="i.t('meetings.asked', { at: i.dt(lead().meetingAt) })" [options]="resultOptions" [value]="result()" (valueChange)="result.set($any($event))" />
+    }
     <fieldset class="m-0 border-0 p-0">
-      <legend class="mb-3 p-0 text-lg leading-7 font-semibold">{{ i.t('leads.whatHappened') }}</legend>
+      <legend class="mb-3 p-0 text-lg leading-7 font-semibold">{{ i.t(askResult() ? 'leads.whatNext' : 'leads.whatHappened') }}</legend>
       <div class="grid grid-cols-4 gap-2 max-sm:grid-cols-2">
         @for (a of actions; track a) {
           <button
@@ -43,6 +49,23 @@ const UNIT_PICKER_MAX = 100;
         <label class="field flex-[1_1_180px]">{{ i.t('leads.callbackDate') }}<input class="input" type="date" [(ngModel)]="date" required /></label>
         <label class="field flex-[1_1_140px]">{{ i.t('leads.time') }}<input class="input" type="time" [(ngModel)]="time" required /></label>
       </div>
+    }
+
+    @if (action() === 'MEETING') {
+      <div class="flex flex-wrap gap-4">
+        <label class="field flex-[1_1_180px]">{{ i.t('meetings.date') }}<input class="input" type="date" [min]="today" [(ngModel)]="meetDate" required /></label>
+        <label class="field flex-[1_1_140px]">{{ i.t('meetings.time') }}<input class="input" type="time" [(ngModel)]="meetTime" required /></label>
+      </div>
+      <nv-choice [legend]="i.t('meetings.place')" [options]="placeOptions" [value]="place()" (valueChange)="place.set($any($event))" />
+      <p class="m-0 text-[13px] text-ink-muted">{{ i.t('meetings.reminder') }}</p>
+    }
+
+    @if (action() === 'NOT_INTERESTED') {
+      <nv-choice [legend]="i.t('lost.why')" [options]="reasonOptions" [value]="reason()" (valueChange)="reason.set($any($event))" />
+    }
+
+    @if (action() === 'NOT_REACHABLE') {
+      <p class="m-0 text-[13px] text-ink-muted">{{ i.t(attempt() === limit ? 'lost.limitHint' : 'lost.attemptHint', { n: attempt() }) }}</p>
     }
 
     @if (isDeal()) {
@@ -141,6 +164,20 @@ export class ActionForm {
   protected readonly action = signal<LeadAction | null>(null);
   protected readonly date = signal('');
   protected readonly time = signal('');
+  protected readonly today = localDay();
+  protected readonly meetDate = signal('');
+  protected readonly meetTime = signal('');
+  protected readonly place = signal<MeetingPlace | ''>('');
+  protected readonly placeOptions: SelectOption[] = MEETING_PLACES.map((p) => ({ value: p, label: this.i.t('meetings.places.' + p) }));
+  /** Whether the meeting booked before took place. Asked once its time has passed, whatever the next outcome is. */
+  protected readonly result = signal<MeetingResult | ''>('');
+  protected readonly resultOptions: SelectOption[] = MEETING_RESULTS.map((r) => ({ value: r, label: this.i.t('meetings.results.' + r) }));
+  private readonly now = nowSignal();
+  protected readonly askResult = computed(() => meetingResultNeeded(this.lead(), new Date(this.now())));
+  protected readonly reason = signal<LostReason | ''>('');
+  protected readonly reasonOptions: SelectOption[] = LOST_REASONS.map((r) => ({ value: r, label: this.i.t('lost.reasons.' + r) }));
+  protected readonly limit = NOT_REACHABLE_LIMIT;
+  protected readonly attempt = computed(() => this.lead().notReachableCount + 1);
   protected readonly propertyId = signal('');
   /** Units this lead's deal may use: available ones, and any it already reserved. null while loading. */
   protected readonly units = signal<PropertyItem[] | null>(null);
@@ -193,8 +230,18 @@ export class ActionForm {
   protected readonly missing = computed<string | null>(() => {
     const a = this.action();
     const t = this.i.t;
+    if (this.askResult() && !this.result()) return t('leads.needResult');
     if (!a) return t('leads.needOutcome');
     if (a === 'CALL_BACK' && !(this.date() && this.time())) return t('leads.needDateTime');
+    if (a === 'MEETING') {
+      if (!(this.meetDate() && this.meetTime())) return t('leads.needDateTime');
+      if (new Date(`${this.meetDate()}T${this.meetTime()}`).getTime() <= this.now()) return t('leads.needFuture');
+      if (!this.place()) return t('leads.needPlace');
+    }
+    if (a === 'NOT_INTERESTED') {
+      if (!this.reason()) return t('leads.needReason');
+      if (this.reason() === 'OTHER' && !this.note().trim()) return t('leads.needReasonNote');
+    }
     if (this.isDeal()) {
       if (!this.propertyId()) return t('leads.needUnit');
       if (!(this.amount() > 0)) return t('leads.needValue');
@@ -342,6 +389,10 @@ export class ActionForm {
         action,
         note: this.note() || null,
         callbackAt: action === 'CALL_BACK' && this.date() && this.time() ? new Date(`${this.date()}T${this.time()}`).toISOString() : null,
+        meetingAt: action === 'MEETING' ? new Date(`${this.meetDate()}T${this.meetTime()}`).toISOString() : null,
+        meetingPlace: action === 'MEETING' ? this.place() || null : null,
+        meetingResult: this.askResult() ? this.result() || null : null,
+        lostReason: action === 'NOT_INTERESTED' ? this.reason() || null : null,
         deal: this.isDeal() ? { propertyId: this.propertyId(), value: this.amount(), plan: this.planChoice() } : null,
         contractAttachmentIds: this.isDeal() ? this.pages().filter(Boolean).map((p) => p!.id) : undefined,
       });
@@ -352,6 +403,11 @@ export class ActionForm {
       this.msg.set({ tone: 'success', text: done });
       this.action.set(null);
       this.note.set('');
+      this.meetDate.set('');
+      this.meetTime.set('');
+      this.place.set('');
+      this.result.set('');
+      this.reason.set('');
       this.pages.set(Array(CONTRACT_PAGES_REQUIRED).fill(null));
       this.propertyId.set('');
       this.value.set('');

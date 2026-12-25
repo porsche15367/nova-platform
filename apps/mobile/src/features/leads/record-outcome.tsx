@@ -1,9 +1,17 @@
 import {
   DEAL_ACTIONS,
   LEAD_ACTIONS,
+  LOST_REASONS,
+  MEETING_PLACES,
+  MEETING_RESULTS,
+  meetingResultNeeded,
+  NOT_REACHABLE_LIMIT,
   planSummary,
   type LeadAction,
   type LeadSummary,
+  type LostReason,
+  type MeetingPlace,
+  type MeetingResult,
   type PropertyItem,
 } from '@nova/shared';
 import { useQuery } from '@tanstack/react-query';
@@ -36,7 +44,7 @@ interface Props {
 
 /**
  * Record outcome, as a bottom sheet over the lead. The same rules as the web form: Call back needs a date and
- * time; Reservation and Done deal need a unit from Inventory, the value and the first 5 contract pages, and go
+ * time, and Meeting a place too; Not interested needs a reason; Reservation and Done deal need a unit from Inventory, the value and the first 5 contract pages, and go
  * to Finance. Save stays pinned at the bottom with Cancel beside it.
  */
 export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
@@ -47,6 +55,12 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
   const [action, setAction] = useState<LeadAction | null>(null);
   const [note, setNote] = useState('');
   const [at, setAt] = useState<Date | null>(null);
+  const [meetAt, setMeetAt] = useState<Date | null>(null);
+  const [place, setPlace] = useState<MeetingPlace | null>(null);
+  const [result, setResult] = useState<MeetingResult | null>(null);
+  const [reason, setReason] = useState<LostReason | null>(null);
+  const askResult = meetingResultNeeded(lead);
+  const attempt = lead.notReachableCount + 1;
   const [unit, setUnit] = useState<PropertyItem | null>(null);
   const [value, setValue] = useState('');
   const [pages, setPages] = useState<Page[]>(emptyPages);
@@ -86,6 +100,10 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
     setAction(null);
     setNote('');
     setAt(null);
+    setMeetAt(null);
+    setPlace(null);
+    setResult(null);
+    setReason(null);
     setUnit(null);
     setValue('');
     setPages(emptyPages());
@@ -93,8 +111,22 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
   };
 
   const missing = useMemo(
-    () => missingReason(i, { action, at, unit, value: digits(value), pages, plan }),
-    [action, at, unit, value, pages, plan, i],
+    () =>
+      missingReason(i, {
+        action,
+        at,
+        unit,
+        value: digits(value),
+        pages,
+        plan,
+        meetAt,
+        place,
+        reason,
+        note,
+        askResult,
+        result,
+      }),
+    [action, at, unit, value, pages, plan, meetAt, place, reason, note, askResult, result, i],
   );
 
   async function save() {
@@ -127,6 +159,10 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
         action,
         note: note.trim() || null,
         callbackAt: action === 'CALL_BACK' && at ? at.toISOString() : null,
+        meetingAt: action === 'MEETING' && meetAt ? meetAt.toISOString() : null,
+        meetingPlace: action === 'MEETING' ? place : null,
+        meetingResult: askResult ? result : null,
+        lostReason: action === 'NOT_INTERESTED' ? reason : null,
         deal:
           isDeal && unit
             ? { propertyId: unit.id, value: digits(value), plan: planChoice(plan, contractDate) }
@@ -172,8 +208,16 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
       }
     >
       {error ? <Notice tone="error" text={error} onClose={() => setError(null)} /> : null}
+      {askResult ? (
+        <PickList
+          label={i.t('meetings.asked', { at: i.dt(lead.meetingAt) })}
+          value={result}
+          onChange={(r) => setResult(r)}
+          options={MEETING_RESULTS.map((r) => ({ key: r, label: i.t(`meetings.results.${r}`) }))}
+        />
+      ) : null}
       <PickList
-        label={i.t('leads.whatHappened')}
+        label={i.t(askResult ? 'leads.whatNext' : 'leads.whatHappened')}
         value={action}
         onChange={(a) => setAction(a)}
         options={LEAD_ACTIONS.map((a) => ({ key: a, label: i.t(`actions.${a}`) }))}
@@ -185,6 +229,38 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
           onChange={setAt}
           minimumDate={new Date()}
         />
+      ) : null}
+      {action === 'MEETING' ? (
+        <>
+          <DateTimeField
+            label={i.t('meetings.date')}
+            value={meetAt}
+            onChange={setMeetAt}
+            minimumDate={new Date()}
+          />
+          <PickList
+            label={i.t('meetings.place')}
+            value={place}
+            onChange={(p) => setPlace(p)}
+            options={MEETING_PLACES.map((p) => ({ key: p, label: i.t(`meetings.places.${p}`) }))}
+          />
+          <Text variant="small" tone="muted">
+            {i.t('meetings.reminder')}
+          </Text>
+        </>
+      ) : null}
+      {action === 'NOT_INTERESTED' ? (
+        <PickList
+          label={i.t('lost.why')}
+          value={reason}
+          onChange={(r) => setReason(r)}
+          options={LOST_REASONS.map((r) => ({ key: r, label: i.t(`lost.reasons.${r}`) }))}
+        />
+      ) : null}
+      {action === 'NOT_REACHABLE' ? (
+        <Text variant="small" tone="muted">
+          {i.t(attempt === NOT_REACHABLE_LIMIT ? 'lost.limitHint' : 'lost.attemptHint', { n: attempt })}
+        </Text>
       ) : null}
       {isDeal ? (
         <>

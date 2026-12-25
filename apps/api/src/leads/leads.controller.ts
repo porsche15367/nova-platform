@@ -1,17 +1,19 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { ASSIGNED_WINDOWS, LEAD_ACTIONS, LEAD_KINDS, LEAD_SOURCES, LEAD_STAGES, LEAD_STATUSES, PROPERTY_TYPES } from '@nova/shared';
+import { ASSIGNED_WINDOWS, LEAD_ACTIONS, LEAD_KINDS, LEAD_SOURCES, LEAD_STAGES, LEAD_STATUSES, LOST_REASONS, MEETING_PLACES, MEETING_RESULTS, MEETING_WINDOWS, PROPERTY_TYPES } from '@nova/shared';
 import { ZodPipe } from '../common/zod.pipe';
 import { pageQuery } from '../common/page';
 import { planDay } from '../deals/plan.schema';
-import { CurrentActor, type CompanyActor } from '../auth/decorators';
+import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { LeadsService } from './leads.service';
 
 const createSchema = z.object({
   phone: z.string().min(6).max(30),
   clientName: z.string().min(2).max(120),
   kind: z.enum(LEAD_KINDS).optional(),
-  source: z.enum(LEAD_SOURCES),
+  campaignId: z.string().uuid().nullish(),
+  campaign: z.string().max(200).nullish(),
+  source: z.enum(LEAD_SOURCES).optional(),
   propertyType: z.enum(PROPERTY_TYPES).nullish(),
   rooms: z.number().int().min(0).max(50).nullish(),
   bathrooms: z.number().int().min(0).max(50).nullish(),
@@ -28,7 +30,7 @@ const flag = z
   .optional()
   .transform((v) => v === 'true');
 const listSchema = z.object({
-  view: z.enum(['mine', 'myLeads', 'waiting', 'all', 'callbacks', 'overdue']).optional(),
+  view: z.enum(['mine', 'myLeads', 'waiting', 'all', 'callbacks', 'meetings', 'overdue']).optional(),
   kind: z.enum(LEAD_KINDS).optional(),
   status: z.enum(LEAD_STATUSES).optional(),
   stage: z.enum(LEAD_STAGES).optional(),
@@ -42,6 +44,10 @@ const listSchema = z.object({
   propertyType: z.enum(PROPERTY_TYPES).optional(),
   source: z.enum(LEAD_SOURCES).optional(),
   assigned: z.enum(ASSIGNED_WINDOWS).optional(),
+  /** A campaign, or NONE for the leads that came from no campaign. */
+  campaignId: z.union([z.string().uuid(), z.literal('NONE')]).optional(),
+  /** view=meetings only: today's, the ones after today, or those past their time with nothing recorded. */
+  when: z.enum(MEETING_WINDOWS).optional(),
 });
 const myFiltersSchema = listSchema.pick({ q: true, propertyType: true, source: true, assigned: true });
 const assignSchema = z.object({
@@ -54,6 +60,10 @@ const actionSchema = z.object({
   action: z.enum(LEAD_ACTIONS),
   note: z.string().max(2000).nullish(),
   callbackAt: z.string().datetime({ offset: true }).nullish(),
+  meetingAt: z.string().datetime({ offset: true }).nullish(),
+  meetingPlace: z.enum(MEETING_PLACES).nullish(),
+  meetingResult: z.enum(MEETING_RESULTS).nullish(),
+  lostReason: z.enum(LOST_REASONS).nullish(),
   deal: z
     .object({
       propertyId: z.string().uuid().nullish(),
@@ -98,6 +108,12 @@ export class LeadsController {
   @Get('waiting-count')
   waitingCount(@CurrentActor() a: CompanyActor) {
     return this.leads.waitingCount(a);
+  }
+
+  /** Booked meetings in the caller's reach: today's, coming up, and still waiting for a result. */
+  @Get('meeting-counts')
+  meetingCounts(@CurrentActor() a: CompanyActor) {
+    return this.leads.meetingCounts(a);
   }
 
   @Get('counts')
@@ -146,6 +162,17 @@ export class LeadsController {
     @Body(new ZodPipe(assignSchema)) b: z.infer<typeof assignSchema>,
   ) {
     return this.leads.assign(a, id, b.toUserId, b.reason, b.expectHolderId);
+  }
+
+  /** Correct which campaign brought a lead in. The change goes into the lead's history. */
+  @Roles('CEO', 'GM', 'OPERATIONS', 'ADMIN')
+  @Post(':id/campaign')
+  campaign(
+    @CurrentActor() a: CompanyActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(z.object({ campaignId: z.string().uuid().nullable() }))) b: { campaignId: string | null },
+  ) {
+    return this.leads.setCampaign(a, id, b.campaignId);
   }
 
   @Post(':id/recycle')

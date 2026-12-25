@@ -1,9 +1,10 @@
 import type { INestApplicationContext } from '@nestjs/common';
 import { and, count, eq } from 'drizzle-orm';
+import { MEETING_PLACES, meetingResultNeeded, type LostReason } from '@nova/shared';
 import type { CreateLeadInput, FinanceStatus, LeadAction, LeadSource, PropertyType, RecordActionInput } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db } from '../database/db';
-import { attachments, companies, companySettings, deals as dealsTable, leadActions, leads, memberships, users } from '../database/schema';
+import { attachments, campaigns, companies, companySettings, deals as dealsTable, leadActions, leads, memberships, users } from '../database/schema';
 import type { CompanyActor } from '../auth/decorators';
 import { LeadsService } from '../leads/leads.service';
 import { EscalationService } from '../leads/escalation.service';
@@ -54,11 +55,22 @@ const NOTES: Partial<Record<LeadAction, string[]>> = {
   CALL_BACK: ['Busy at work, call after 5', 'Asked to call tomorrow morning', 'Driving, call back later', 'Wants to check with spouse first'],
   INTERESTED: ['Likes the layout, wants prices', 'Interested, sent the brochure on WhatsApp', 'Wants a ground floor with garden', 'Asked about installments over 8 years'],
   MEETING: ['Site visit booked', 'Meeting at the sales center', 'Zoom call with the family', 'Visit with the developer team'],
-  NOT_INTERESTED: ['Budget too low for the area', 'Already bought elsewhere', 'Wants ready-to-move only', 'Not looking anymore'],
   NOT_REACHABLE: ['Phone switched off', 'No answer twice', 'Wrong number on first try', 'Rang out'],
   RESERVATION: ['Paid the reservation fee'],
   DONE_DEAL: ['Contract signed'],
 };
+
+/** Why clients say no, with the note a salesman would write. */
+const LOST: Array<[LostReason, string]> = [
+  ['PRICE', 'Budget too low for the area'],
+  ['PRICE', 'Prices went up since they last asked'],
+  ['BOUGHT_ELSEWHERE', 'Already bought elsewhere'],
+  ['DELIVERY_DATE', 'Wants ready-to-move only'],
+  ['NOT_LOOKING', 'Not looking anymore'],
+  ['LOCATION', 'Too far from work'],
+  ['PAYMENT_PLAN', 'Wants longer installments'],
+  ['WRONG_NUMBER', 'Someone else answers this number'],
+];
 
 /** Salesmen by team, and who leads each team, as in the demo org. */
 const TEAMS = {
@@ -101,6 +113,7 @@ class Sim {
   private actors = new Map<string, CompanyActor>();
   private ids = new Map<string, string>();
   private companyId = '';
+  private campaigns: Array<{ id: string; channel: LeadSource }> = [];
   private stats = { leads: 0, actions: 0, deals: 0, autoSwitches: 0, alerts: 0 };
 
   constructor(app: INestApplicationContext) {
@@ -162,6 +175,11 @@ class Sim {
     this.companyId = companyId;
     await this.loadPeople();
     await this.useDemoRules();
+    this.campaigns = await this.db
+      .select({ id: campaigns.id, channel: campaigns.channel })
+      .from(campaigns)
+      .where(and(eq(campaigns.companyId, companyId), eq(campaigns.status, 'ACTIVE')));
+    if (!this.campaigns.length) throw new Error('Demo activity needs campaigns: run seedCampaigns first');
     const end = RealDate.now();
 
     // Plan the leads: weekdays (Sun–Thu in Cairo) get more than Fri/Sat; today stops at the current hour.
@@ -279,6 +297,8 @@ class Sim {
   // ---------- stories ----------
 
   private input(kind: 'FRESH' | 'COLD' = 'FRESH'): CreateLeadInput {
+    const source = kind === 'COLD' ? 'OTHER' : this.pick(SOURCES);
+    const fits = this.campaigns.filter((c) => c.channel === source);
     const [project, developer, types, lo, hi] = this.pick(PROJECTS);
     const type = this.pick(types);
     const rooms = type === 'OFFICE' || type === 'RETAIL' || type === 'CLINIC' ? null : 2 + Math.floor(this.rand() * 3);
@@ -286,7 +306,8 @@ class Sim {
     return {
       clientName: `${this.pick(FIRST)} ${this.pick(LAST)}`,
       phone: `01${this.pick(['0', '1', '2', '5'])}${String(Math.floor(this.rand() * 1e8)).padStart(8, '0')}`,
-      source: kind === 'COLD' ? 'OTHER' : this.pick(SOURCES),
+      source,
+      campaignId: kind === 'COLD' ? undefined : this.pick(fits.length ? fits : this.campaigns).id,
       kind,
       propertyType: kind === 'COLD' ? undefined : type,
       rooms: kind === 'COLD' ? undefined : rooms,
@@ -356,6 +377,8 @@ class Sim {
     if (!action) return;
     const input: RecordActionInput = { action, note: this.rand() < 0.75 ? this.pick(NOTES[action] ?? ['']) || undefined : undefined };
     let next: number | null = null;
+    if (meetingResultNeeded(lead)) input.meetingResult = action === 'CALL_BACK' && this.rand() < 0.6 ? 'NO_SHOW' : 'HELD';
+    if (action === 'NOT_INTERESTED') [input.lostReason, input.note] = this.pick(LOST);
     if (action === 'CALL_BACK') {
       const hours = this.pick([2, 3, 5, 20, 24, 44]);
       const cb = this.now + hours * 3600_000;
@@ -364,7 +387,13 @@ class Sim {
       if (this.rand() < 0.8) next = (cb - this.now) / MIN + 2 + this.rand() * 8;
     } else if (action === 'NOT_REACHABLE') next = (3 + this.rand() * 40) * 60;
     else if (action === 'INTERESTED') next = (6 + this.rand() * 60) * 60;
-    else if (action === 'MEETING') next = (24 + this.rand() * 72) * 60;
+    else if (action === 'MEETING') {
+      // A meeting on one of the next days, between 11:00 and 18:00, and its result an hour or so after it.
+      const at = startOfCairoDay(this.now + (1 + Math.floor(this.rand() * 4)) * 86_400_000) + (11 + Math.floor(this.rand() * 14) / 2) * 3600_000;
+      input.meetingAt = new RealDate(at).toISOString();
+      input.meetingPlace = this.pick(MEETING_PLACES);
+      next = (at - this.now) / MIN + 50 + this.rand() * 40;
+    }
     if (action === 'RESERVATION' || action === 'DONE_DEAL') {
       const value = Math.max(lead.budgetMin ?? 3_000_000, Math.round(((lead.budgetMin ?? 3e6) + this.rand() * ((lead.budgetMax ?? 5e6) - (lead.budgetMin ?? 3e6))) / 50_000) * 50_000);
       input.deal = { unit: `${this.pick(['A', 'B', 'C', 'D'])}${Math.floor(1 + this.rand() * 9)}-${Math.floor(100 + this.rand() * 800)}`, value, project: lead.project ?? undefined, developer: lead.developer ?? undefined };

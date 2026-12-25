@@ -1,4 +1,12 @@
-import { DEAL_ACTIONS, type DealPlanChoice, type LeadAction, type PropertyItem } from '@nova/shared';
+import {
+  DEAL_ACTIONS,
+  type DealPlanChoice,
+  type LeadAction,
+  type LostReason,
+  type MeetingPlace,
+  type MeetingResult,
+  type PropertyItem,
+} from '@nova/shared';
 import type { I18n } from '@/lib/i18n';
 import type { Page } from './contract-pages';
 
@@ -26,10 +34,29 @@ export function missingReason(
     pages: Page[];
     /** The plan picked for the unit, when its project has any to pick from. */
     plan?: PlanPick;
+    /** Meeting: when and where. */
+    meetAt?: Date | null;
+    place?: MeetingPlace | null;
+    /** Not interested: why. Other needs the note. */
+    reason?: LostReason | null;
+    note?: string;
+    /** A booked meeting's time has passed, so its result comes with this outcome. */
+    askResult?: boolean;
+    result?: MeetingResult | null;
   },
 ): string | null {
+  if (f.askResult && !f.result) return i.t('leads.needResult');
   if (!f.action) return i.t('leads.needOutcome');
   if (f.action === 'CALL_BACK' && !f.at) return i.t('leads.needDateTime');
+  if (f.action === 'MEETING') {
+    if (!f.meetAt) return i.t('leads.needDateTime');
+    if (f.meetAt.getTime() <= Date.now()) return i.t('leads.needFuture');
+    if (!f.place) return i.t('leads.needPlace');
+  }
+  if (f.action === 'NOT_INTERESTED') {
+    if (!f.reason) return i.t('leads.needReason');
+    if (f.reason === 'OTHER' && !f.note?.trim()) return i.t('leads.needReasonNote');
+  }
   if (DEAL_ACTIONS.includes(f.action)) {
     if (!f.unit) return i.t('leads.needUnit');
     if (!(f.value > 0)) return i.t('leads.needValue');

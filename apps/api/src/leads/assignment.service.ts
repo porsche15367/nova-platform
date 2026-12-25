@@ -46,7 +46,14 @@ export class AssignmentService {
     tx: DbOrTx,
     lead: LeadRow,
     toUserId: string,
-    opts: { mode: AssignmentMode; byUserId: string | null; reason?: string | null; autoSwitchLevel?: number },
+    opts: {
+      mode: AssignmentMode;
+      byUserId: string | null;
+      reason?: string | null;
+      autoSwitchLevel?: number;
+      /** False: no clock for the new holder, for work already under way that is handed over in bulk. */
+      timed?: boolean;
+    },
   ): Promise<AssignResult> {
     const pos = await this.org.position(lead.companyId, toUserId, tx);
     const stage = pos && STAGE_FOR_ROLE[pos.role];
@@ -54,7 +61,7 @@ export class AssignmentService {
     if (toUserId === lead.holderUserId) throw new BadRequestException('This person already holds the lead');
 
     const rules = await this.settings.rules(lead.companyId, tx);
-    const timed = lead.kind === 'FRESH' || rules.coldCallsUseClock;
+    const timed = opts.timed ?? (lead.kind === 'FRESH' || rules.coldCallsUseClock);
     const now = new Date();
     const deadline = timed ? minutesFromNow(rules.clockMinutes, now) : null;
     const seq = lead.clockSeq + 1;
@@ -78,7 +85,8 @@ export class AssignmentService {
         status: opts.mode === 'RECYCLE' ? 'NEW' : lead.status,
         callbackAt: opts.mode === 'RECYCLE' ? null : lead.callbackAt,
         autoSwitchDueAt: null,
-        ...(opts.mode === 'RECYCLE' ? { callbackRemindAt: null, callbackMissAt: null } : {}),
+        notReachableCount: 0,
+        ...(opts.mode === 'RECYCLE' ? { callbackRemindAt: null, callbackMissAt: null, meetingAt: null, meetingPlace: null, lostReason: null } : {}),
         updatedAt: now,
       })
       .where(eq(leads.id, lead.id))

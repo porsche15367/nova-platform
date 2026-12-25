@@ -26,6 +26,10 @@ const lead: LeadSummary = {
   clockDeadline: new Date(Date.now() + 10 * 60_000).toISOString(),
   clockExpiredAt: null,
   callbackAt: null,
+  meetingAt: null,
+  meetingPlace: null,
+  lostReason: null,
+  notReachableCount: 0,
   lastActionAt: null,
   createdAt: new Date().toISOString(),
 };
@@ -47,6 +51,21 @@ describe('LeadRow', () => {
     );
     expect(screen.getByText('Interested')).toBeTruthy();
     expect(screen.queryByText(/left$/)).toBeNull();
+  });
+
+  it('says where and when the meeting is, and why a lost lead was lost', async () => {
+    const closed = { ...lead, clockDeadline: null };
+    await render(
+      <LeadRow
+        lead={{ ...closed, status: 'MEETING', meetingAt: '2026-12-28T15:00:00Z', meetingPlace: 'SITE' }}
+        onOpen={jest.fn()}
+      />,
+    );
+    expect(screen.getByText(/Meeting 28 Dec.* · On site/)).toBeTruthy();
+    await render(
+      <LeadRow lead={{ ...closed, status: 'NOT_INTERESTED', lostReason: 'PRICE' }} onOpen={jest.fn()} />,
+    );
+    expect(screen.getByText(/Price is too high/)).toBeTruthy();
   });
 
   it('shows the fresh clock and the kept status on a moved lead', async () => {

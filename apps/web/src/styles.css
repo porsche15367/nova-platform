@@ -128,6 +128,8 @@ body {
   .btn-sm { @apply h-9 px-3; }
   .field { @apply flex min-w-0 flex-col gap-1 text-[13px] font-medium; }
   .input { @apply h-10 rounded-lg border border-line-strong bg-surface px-3 text-sm font-normal text-ink transition-[border-color,box-shadow] duration-150 placeholder:text-ink-muted hover:border-ink-muted focus-visible:border-action; }
+  /* The browser draws the calendar and clock buttons: dark ones vanish on a dark field. */
+  .dark .input:is([type='date'], [type='time']) { color-scheme: dark; }
   textarea.input { @apply h-auto min-h-20 py-2; }
   .panel { @apply rounded-[14px] border border-line bg-surface; }
   .chip { @apply inline-block rounded-[4px] bg-sunken px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-ink-muted; }

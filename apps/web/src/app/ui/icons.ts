@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-export type IconName = 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | 'list' | 'bell' | 'sliders' | 'wallet' | 'globe' | 'moon' | 'sun' | 'phone' | 'clock' | 'logout' | 'upload' | 'check' | 'org' | 'home' | 'user' | 'key' | 'chevron' | 'mail' | 'menu' | 'x' | 'search' | 'arrow-left' | 'message' | 'filter' | 'info' | 'book' | 'money-in' | 'money-out' | 'bank';
+export type IconName = 'megaphone' | 'handshake' | 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | 'list' | 'bell' | 'sliders' | 'wallet' | 'globe' | 'moon' | 'sun' | 'phone' | 'clock' | 'logout' | 'upload' | 'check' | 'org' | 'home' | 'user' | 'key' | 'chevron' | 'mail' | 'menu' | 'x' | 'search' | 'arrow-left' | 'message' | 'filter' | 'info' | 'book' | 'money-in' | 'money-out' | 'bank';
 
 /** Stroke icons, inheriting text colour. Decorative unless labelled by their button. */
 @Component({
@@ -29,6 +29,12 @@ export type IconName = 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | '
       }
       @case ('info') {
         <svg [attr.width]="size() ?? 16" [attr.height]="size() ?? 16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5h.01" /></svg>
+      }
+      @case ('megaphone') {
+        <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></svg>
+      }
+      @case ('handshake') {
+        <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 17 2 2a1 1 0 1 0 3-3" /><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4" /><path d="m21 3 1 11h-2" /><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3" /><path d="M3 4h8" /></svg>
       }
       @case ('home') {
         <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9v12h14V9" /><path d="M10 21v-6h4v6" /></svg>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAmount, parseCsv, parseRows } from './csv';
+import { parseAmount, parseCsv, parseRows, templateCsv } from './csv';
 
 describe('parseCsv', () => {
   it('reads an Excel CSV with quotes, and holds back a row whose source it does not know', () => {
@@ -24,6 +24,20 @@ describe('parseCsv', () => {
       { source: 'FACEBOOK', kind: 'COLD', propertyType: 'APARTMENT' },
       { source: 'HOTLINE', kind: 'FRESH', propertyType: null },
     ]);
+  });
+
+  it('reads the campaign, which then gives the source', () => {
+    const rows = parseRows([
+      ['الاسم', 'الهاتف', 'الحملة', 'المصدر'],
+      ['A', '01000000001', 'North Coast, June', 'tiktok'],
+      ['B', '01000000002', '', 'Hotline'],
+    ]);
+    expect(rows.map((r) => r.data)).toMatchObject([{ campaign: 'North Coast, June', source: undefined }, { source: 'HOTLINE' }]);
+    expect(rows[1].data).toHaveProperty('campaign', undefined);
+  });
+
+  it('gives a template that reads back, with a campaign name that has a comma', () => {
+    expect(parseCsv(templateCsv('North Coast, June'))[0].data).toMatchObject({ clientName: 'Mariam Adel', campaign: 'North Coast, June', kind: 'FRESH', budgetMax: 6_500_000 });
   });
 
   it('numbers rows as Excel does, counting blank rows', () => {

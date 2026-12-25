@@ -26,7 +26,7 @@ interface NavItem {
   label: string;
   icon: IconName;
   roles: AnyRole[];
-  badge?: 'callbacks' | 'alerts' | 'myLeads';
+  badge?: 'callbacks' | 'meetings' | 'alerts' | 'myLeads';
   /** Shown only when the active company runs this module. */
   module?: 'brokerage' | 'finance';
 }
@@ -37,8 +37,10 @@ const NAV: NavItem[] = [
   { href: '/unit', module: 'brokerage', label: 'nav.unit', icon: 'chart', roles: ['SALES_MANAGER'] },
   { href: '/team', module: 'brokerage', label: 'nav.team', icon: 'chart', roles: ['TEAM_LEADER'] },
   { href: '/intake', module: 'brokerage', label: 'nav.intake', icon: 'inbox', roles: ['CEO', 'OPERATIONS', 'GM', 'ADMIN'] },
+  { href: '/campaigns', module: 'brokerage', label: 'nav.campaigns', icon: 'megaphone', roles: ['CEO', 'OPERATIONS', 'GM', 'ADMIN'] },
   { href: '/leads', module: 'brokerage', label: 'nav.myLeads', icon: 'users', roles: ['SALESMAN'], badge: 'myLeads' },
   { href: '/callbacks', module: 'brokerage', label: 'nav.callbacks', icon: 'calendar', roles: ['SALESMAN'], badge: 'callbacks' },
+  { href: '/meetings', module: 'brokerage', label: 'nav.meetings', icon: 'handshake', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'SALESMAN'], badge: 'meetings' },
   { href: '/my-deals', module: 'brokerage', label: 'nav.myDeals', icon: 'building', roles: ['SALESMAN'] },
   { href: '/performance', module: 'brokerage', label: 'nav.myPerformance', icon: 'chart', roles: ['SALESMAN'] },
   { href: '/all-leads', module: 'brokerage', label: 'nav.allLeads', icon: 'list', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN'] },
@@ -130,7 +132,7 @@ export class Toasts {
               <nv-icon [name]="n.icon" />
               {{ i.t(n.label) }}
               @if (badge(n); as b) {
-                <span class="ms-auto rounded-full px-2 text-xs font-semibold" [class]="n.badge === 'callbacks' ? 'bg-clock-soft text-clock-ink' : 'bg-urgent text-urgent-ink'">{{ b }}</span>
+                <span class="ms-auto rounded-full px-2 text-xs font-semibold" [class]="n.badge === 'callbacks' || n.badge === 'meetings' ? 'bg-clock-soft text-clock-ink' : 'bg-urgent text-urgent-ink'">{{ b }}</span>
               }
             </a>
           }
@@ -354,6 +356,7 @@ export class Shell implements OnInit, OnDestroy {
 
   protected badge(n: NavItem): number | undefined {
     if (n.badge === 'callbacks') return this.counts.data()?.callbacks || undefined;
+    if (n.badge === 'meetings') return this.counts.data()?.meetings || undefined;
     if (n.badge === 'alerts') return this.unread() || undefined;
     if (n.badge === 'myLeads') return this.needsAction() || undefined;
     return undefined;

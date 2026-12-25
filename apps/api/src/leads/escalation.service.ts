@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt } from 'drizzle-orm';
-import type { CompanyRules, LeadStage, Role } from '@nova/shared';
+import { MEETING_MISS_MINUTES, type CompanyRules, type LeadStage, type Role } from '@nova/shared';
 import { DB } from '../common/tokens';
 import type { Db, Tx } from '../database/db';
 import { leadAssignments, leadActions, leadEvents, leads, orgUnits, users } from '../database/schema';
@@ -138,7 +138,7 @@ export class EscalationService {
     return 'switched';
   }
 
-  /** At the callback time, remind the salesman if the callback is still the latest action. */
+  /** At the callback time, or shortly before a meeting, remind the salesman if that is still the latest action. */
   async callbackDue(leadId: string, actionId: string) {
     const [lead] = await this.db.select().from(leads).where(eq(leads.id, leadId));
     const [latest] = await this.db
@@ -147,7 +147,9 @@ export class EscalationService {
       .where(eq(leadActions.leadId, leadId))
       .orderBy(desc(leadActions.createdAt))
       .limit(1);
-    if (!lead || lead.status !== 'CALL_BACK' || !lead.holderUserId || latest?.id !== actionId) return 'stale';
+    if (!lead || !lead.holderUserId || latest?.id !== actionId) return 'stale';
+    if (lead.status === 'MEETING' && lead.meetingAt) return this.meetingDue(lead, actionId);
+    if (lead.status !== 'CALL_BACK') return 'stale';
     // Once per callback: the queued job and the sweeper may both get here.
     if (await this.hasEventSince(leadId, 'CALLBACK_DUE', await this.actionTime(actionId))) return 'stale';
     const label = await this.assignment.leadLabel(this.db, lead);
@@ -186,7 +188,9 @@ export class EscalationService {
       .where(eq(leadActions.leadId, leadId))
       .orderBy(desc(leadActions.createdAt))
       .limit(1);
-    if (!lead || lead.status !== 'CALL_BACK' || !lead.holderUserId || latest?.id !== actionId) return 'stale';
+    if (!lead || !lead.holderUserId || latest?.id !== actionId) return 'stale';
+    if (lead.status === 'MEETING' && lead.meetingAt) return this.meetingMissed(lead, actionId);
+    if (lead.status !== 'CALL_BACK') return 'stale';
     if (await this.hasEventSince(leadId, 'CALLBACK_MISSED', await this.actionTime(actionId))) return 'stale';
     const rules = await this.settings.rules(lead.companyId);
     const to = new Set<string>([lead.holderUserId]);
@@ -212,6 +216,60 @@ export class EscalationService {
     });
     await this.db.update(leads).set({ callbackMissAt: null }).where(eq(leads.id, leadId));
     return 'sent';
+  }
+
+  /** An hour before the meeting (or at its time, if it was booked for sooner): remind whoever holds the lead. */
+  private async meetingDue(lead: LeadRow, actionId: string) {
+    const at = lead.meetingAt!;
+    if (await this.hasEventSince(lead.id, 'MEETING_DUE', await this.actionTime(actionId))) return 'stale';
+    const label = await this.assignment.leadLabel(this.db, lead);
+    const info = await this.assignment.leadInfo(this.db, lead);
+    await this.notify.send([lead.holderUserId!], {
+      companyId: lead.companyId,
+      type: 'MEETING_DUE',
+      title: `Meeting soon: ${info.client}`,
+      body: label,
+      leadId: lead.id,
+      data: { ...info, meetingAt: at.toISOString(), meetingPlace: lead.meetingPlace },
+    });
+    await logEvent(this.db, {
+      companyId: lead.companyId,
+      leadId: lead.id,
+      type: 'MEETING_DUE',
+      actorUserId: null,
+      data: { holderUserId: lead.holderUserId, meetingAt: at.toISOString() },
+    });
+    // A meeting takes a while, so its result has longer than a callback before it counts as missing.
+    const missAt = new Date(at.getTime() + MEETING_MISS_MINUTES * 60_000);
+    await this.db.update(leads).set({ callbackRemindAt: null, callbackMissAt: missAt }).where(eq(leads.id, lead.id));
+    await this.clock.scheduleCallbackMissed(lead.id, actionId, Math.max(0, (missAt.getTime() - Date.now()) / 60_000));
+    return 'sent' as const;
+  }
+
+  /** Two hours after the meeting's start with nothing recorded: tell the salesman, TL, SM and GM. */
+  private async meetingMissed(lead: LeadRow, actionId: string) {
+    if (await this.hasEventSince(lead.id, 'MEETING_MISSED', await this.actionTime(actionId))) return 'stale';
+    const to = new Set([lead.holderUserId, lead.teamLeaderId, lead.salesManagerId].filter((x): x is string => !!x));
+    for (const m of await this.org.membersByRole(lead.companyId, ['GM'])) to.add(m.userId);
+    const info = await this.assignment.leadInfo(this.db, lead);
+    const [holder] = await this.db.select({ name: users.name }).from(users).where(eq(users.id, lead.holderUserId!));
+    await this.notify.send([...to], {
+      companyId: lead.companyId,
+      type: 'MEETING_MISSED',
+      title: `No result for the meeting: ${info.client}`,
+      body: `${holder?.name ?? 'The salesman'} hasn't recorded what happened.`,
+      leadId: lead.id,
+      data: { ...info, holder: holder?.name ?? null, meetingAt: lead.meetingAt!.toISOString() },
+    });
+    await logEvent(this.db, {
+      companyId: lead.companyId,
+      leadId: lead.id,
+      type: 'MEETING_MISSED',
+      actorUserId: null,
+      data: { holderUserId: lead.holderUserId, meetingAt: lead.meetingAt!.toISOString() },
+    });
+    await this.db.update(leads).set({ callbackMissAt: null }).where(eq(leads.id, lead.id));
+    return 'sent' as const;
   }
 
   /** On worker start, make sure every running clock has its job (jobs are idempotent by id). */
@@ -257,7 +315,7 @@ export class EscalationService {
       await this.clearIfUnchanged(l.id, 'autoSwitchDueAt', l.due!);
     }
 
-    // 3. Callback reminders, then missed-callback alerts, that are due. Sending moves the lead on; a stale one is cleared.
+    // 3. Callback and meeting reminders, then the alerts for missed ones, that are due. Sending moves the lead on; a stale one is cleared.
     const reminders = await this.db
       .select({ id: leads.id, due: leads.callbackRemindAt })
       .from(leads)

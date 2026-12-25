@@ -21,6 +21,9 @@ export const MANAGER_ROLES: readonly Role[] = ['GM', 'DIRECTOR', 'SALES_MANAGER'
 /** Roles that see every lead in the company. */
 export const COMPANY_WIDE_ROLES: readonly Role[] = ['GM', 'DIRECTOR', 'OPERATIONS', 'ADMIN'];
 
+/** The chain a lead goes down. Only these roles hold leads through their place in the org. */
+export const SALES_ROLES: readonly Role[] = ['SALES_MANAGER', 'TEAM_LEADER', 'SALESMAN'];
+
 export const ORG_UNIT_KINDS = ['COMPANY', 'DEPARTMENT', 'SALES_UNIT', 'TEAM'] as const;
 export type OrgUnitKind = (typeof ORG_UNIT_KINDS)[number];
 

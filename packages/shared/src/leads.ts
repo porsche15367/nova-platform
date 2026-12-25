@@ -20,6 +20,47 @@ export const RECYCLABLE_STATUSES: readonly LeadStatus[] = ['NOT_INTERESTED', 'NO
 export const LEAD_STATUSES = ['NEW', ...LEAD_ACTIONS] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
+/** Where a meeting with a client takes place. */
+export const MEETING_PLACES = ['OFFICE', 'SITE', 'ONLINE'] as const;
+export type MeetingPlace = (typeof MEETING_PLACES)[number];
+
+/** What came of a booked meeting. Asked with the next outcome, once the meeting's time has passed. */
+export const MEETING_RESULTS = ['HELD', 'NO_SHOW'] as const;
+export type MeetingResult = (typeof MEETING_RESULTS)[number];
+
+/** The salesman is reminded this long before a meeting, so there is time to get there. */
+export const MEETING_REMIND_MINUTES = 60;
+/** With nothing recorded this long after the meeting's start, the salesman and the managers are told. */
+export const MEETING_MISS_MINUTES = 120;
+
+/** When to remind about a meeting: an hour before, or at its time when it is booked for sooner than that. */
+export function meetingRemindAt(meetingAt: Date, now: Date = new Date()): Date {
+  const early = new Date(meetingAt.getTime() - MEETING_REMIND_MINUTES * 60_000);
+  return early.getTime() > now.getTime() ? early : meetingAt;
+}
+
+/** Whether the next outcome must say what came of the booked meeting. The apps and the server share this rule. */
+export function meetingResultNeeded(lead: { status: LeadStatus; meetingAt: string | Date | null }, now: Date = new Date()): boolean {
+  return lead.status === 'MEETING' && !!lead.meetingAt && new Date(lead.meetingAt).getTime() <= now.getTime();
+}
+
+/** Why a client isn't interested. Required with Not interested; Other needs a note. */
+export const LOST_REASONS = [
+  'PRICE',
+  'PAYMENT_PLAN',
+  'LOCATION',
+  'UNIT_TYPE',
+  'DELIVERY_DATE',
+  'BOUGHT_ELSEWHERE',
+  'NOT_LOOKING',
+  'WRONG_NUMBER',
+  'OTHER',
+] as const;
+export type LostReason = (typeof LOST_REASONS)[number];
+
+/** After this many Not reachable attempts in a row, the lead is offered to its managers for recycling. */
+export const NOT_REACHABLE_LIMIT = 3;
+
 /** Where a lead sits in the chain: Operations, then a sales manager, a team leader, a salesman. */
 export const LEAD_STAGES = ['OPERATIONS', 'SALES_MANAGER', 'TEAM_LEADER', 'SALESMAN'] as const;
 export type LeadStage = (typeof LEAD_STAGES)[number];
@@ -64,6 +105,10 @@ export const LEAD_EVENT_TYPES = [
   'NOTE',
   /** An inventory editor moved the deal's unit off Reserved or Sold by hand while the deal was still live. */
   'UNIT_RELEASED',
+  'MEETING_DUE',
+  'MEETING_MISSED',
+  /** Someone corrected which campaign brought the lead in. */
+  'CAMPAIGN_CHANGED',
 ] as const;
 export type LeadEventType = (typeof LEAD_EVENT_TYPES)[number];
 

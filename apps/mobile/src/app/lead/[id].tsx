@@ -1,4 +1,4 @@
-import type { LeadDetail } from '@nova/shared';
+import type { LeadDetail, MeetingPlace } from '@nova/shared';
 import { useQuery } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -10,7 +10,16 @@ import { MoveLead } from '@/features/leads/move-lead';
 import { RECYCLABLE_STATUSES } from '@nova/shared';
 import { space } from '@/lib/theme';
 import { useColors } from '@/lib/use-theme';
-import { budget, fmtPhone, isolate, telLink, waLink, want } from '@/features/leads/lead-text';
+import {
+  budget,
+  fmtPhone,
+  isolate,
+  meetingLine,
+  nextLine,
+  telLink,
+  waLink,
+  want,
+} from '@/features/leads/lead-text';
 import { RecordOutcome } from '@/features/leads/record-outcome';
 import { InfoList, ltr, Panel, ResponseClock, SectionTitle, StateView, StatusBadge } from '@/ui/bits';
 import { Button } from '@/ui/button';
@@ -72,6 +81,9 @@ export default function LeadScreen() {
     [i.t('mobile.assignedToYou'), l.assignedAt ? i.dt(l.assignedAt) : '—'],
   ];
   if (l.holder && !holds) rows.push([i.t('common.holder'), l.holder.name]);
+  if (l.campaign) rows.push([i.t('campaigns.campaign'), isolate(l.campaign.name)]);
+  if (l.notReachableCount) rows.push([i.t('lost.attemptsLabel'), String(l.notReachableCount)]);
+  if (l.lostReason) rows.push([i.t('lost.reason'), i.t(`lost.reasons.${l.lostReason}`)]);
   if (l.note) rows.push([i.t('leads.note'), l.note]);
 
   return (
@@ -101,11 +113,11 @@ export default function LeadScreen() {
             {l.clockDeadline ? <ResponseClock deadline={l.clockDeadline} assignedAt={l.assignedAt} /> : null}
           </View>
         </View>
-        {l.callbackAt && l.status === 'CALL_BACK' ? (
+        {(l.status === 'CALL_BACK' || l.status === 'MEETING') && nextLine(i, l) ? (
           <View style={s.pad}>
             <Panel style={{ padding: space.md, backgroundColor: c.clockSoft, borderColor: c.clockSoft }}>
               <Text variant="bodyStrong" tone="clock">
-                {i.t('leads.callbackAt', { at: i.dt(l.callbackAt) })}
+                {nextLine(i, l)}
               </Text>
             </Panel>
           </View>
@@ -237,6 +249,7 @@ function LastAction({ lead }: { lead: LeadDetail }) {
           {i.dt(a.createdAt)}
         </Text>
       </View>
+      {a.lostReason ? <Text>{i.t(`lost.reasons.${a.lostReason}`)}</Text> : null}
       {a.note ? <Text>{a.note}</Text> : null}
     </Panel>
   );
@@ -250,8 +263,23 @@ function historyLine(i: ReturnType<typeof useI18n>, e: NonNullable<LeadDetail['h
     n: Number(d.minutes ?? 15),
     code: String(d.code ?? ''),
     status: String(d.status ?? ''),
+    campaign: String(d.to ?? i.t('campaigns.none')),
   });
-  return e.actor ? `${text} · ${e.actor.name}` : text;
+  return [
+    text,
+    d.meetingResult ? i.t(`meetings.result.${d.meetingResult}`) : null,
+    e.type === 'ACTION' && d.meetingAt
+      ? meetingLine(i, {
+          meetingAt: String(d.meetingAt),
+          meetingPlace: (d.meetingPlace ?? null) as MeetingPlace | null,
+        })
+      : null,
+    d.lostReason ? i.t(`lost.reasons.${d.lostReason}`) : null,
+    d.attempt ? i.t('history.attempt', { n: d.attempt }) : null,
+    e.actor?.name,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 const s = StyleSheet.create({
