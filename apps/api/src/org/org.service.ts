@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
-import { SALES_ROLES, type HandoverChoice, type HandoverPlan, type OrgUnitKind, type Page, type Role } from '@nova/shared';
+import { auditChanges, SALES_ROLES, type HandoverChoice, type HandoverPlan, type OrgUnitKind, type Page, type Role } from '@nova/shared';
+import { logAudit, logLoginChange } from '../audit/audit';
 import { DB } from '../common/tokens';
 import { keyset, STRUCTURE_MAX, warnIfCapped, type Key } from '../common/page';
 import type { Db, DbOrTx, Tx } from '../database/db';
@@ -8,6 +9,7 @@ import { companies, leads, memberships, orgUnits, sectors, sessions, users } fro
 import { LiveSockets } from '../redis/live-sockets';
 import { hashPassword } from '../auth/password';
 import { hasRole, type Actor } from '../auth/actor';
+import type { CompanyActor } from '../auth/decorators';
 import { askWhoTakesThem, nothingAfter, type AfterCommit, type Leaving, type LeavingHandler } from './leaving';
 
 export interface PlacedMember {
@@ -181,13 +183,16 @@ export class OrgService {
     return ids.length ? q().where(inArray(companies.id, ids)).orderBy(...order) : [];
   }
 
-  async createSector(name: string) {
-    const [s] = await this.db.insert(sectors).values({ name }).returning();
-    return s;
+  async createSector(actor: Actor, name: string) {
+    return this.db.transaction(async (tx) => {
+      const [s] = await tx.insert(sectors).values({ name }).returning();
+      await logAudit(tx, { companyId: null, actorId: actor.userId, type: 'SECTOR_ADDED', data: { unit: name } });
+      return s;
+    });
   }
 
   /** Creates a company and its root org unit. */
-  async createCompany(input: { name: string; slug: string; sectorId?: string | null; modules?: string[] }) {
+  async createCompany(actor: Actor, input: { name: string; slug: string; sectorId?: string | null; modules?: string[] }) {
     return this.db.transaction(async (tx) => {
       const [c] = await tx
         .insert(companies)
@@ -199,6 +204,7 @@ export class OrgService {
         })
         .returning();
       await tx.insert(orgUnits).values({ companyId: c.id, parentId: null, kind: 'COMPANY', name: input.name });
+      await logAudit(tx, { companyId: null, actorId: actor.userId, type: 'COMPANY_ADDED', data: { unit: input.name } });
       return c;
     });
   }
@@ -228,7 +234,8 @@ export class OrgService {
     return { units, people };
   }
 
-  async createUnit(companyId: string, input: { parentId: string; kind: OrgUnitKind; name: string }) {
+  async createUnit(actor: CompanyActor, input: { parentId: string; kind: OrgUnitKind; name: string }) {
+    const { companyId } = actor;
     const parent = await this.unit(companyId, input.parentId);
     if (!parent) throw new NotFoundException('Parent unit not found');
     const allowed: Record<OrgUnitKind, OrgUnitKind[]> = {
@@ -240,8 +247,12 @@ export class OrgService {
     if (!allowed[parent.kind].includes(input.kind)) {
       throw new BadRequestException(`A ${input.kind} can't sit under a ${parent.kind}`);
     }
-    const [u] = await this.db.insert(orgUnits).values({ companyId, ...input }).returning();
-    return u;
+    return this.db.transaction(async (tx) => {
+      const [u] = await tx.insert(orgUnits).values({ companyId, ...input }).returning();
+      const data = { unit: u.name, kind: u.kind, under: parent.name };
+      await logAudit(tx, { companyId, actorId: actor.userId, type: 'UNIT_ADDED', data });
+      return u;
+    });
   }
 
   async rootUnit(companyId: string) {
@@ -252,43 +263,51 @@ export class OrgService {
     return u;
   }
 
-  async createUser(input: { name: string; email: string; phone?: string | null; password: string; groupRole?: 'CEO' | null }) {
+  private async createUser(tx: Tx, input: { name: string; email: string; phone?: string | null; password: string }) {
     const email = input.email.trim().toLowerCase();
-    const [exists] = await this.db.select({ id: users.id }).from(users).where(eq(users.email, email));
+    const [exists] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
     if (exists) throw new ConflictException('A user with this email already exists');
-    const [u] = await this.db
+    const [u] = await tx
       .insert(users)
       .values({
         name: input.name,
         email,
         phone: input.phone ?? null,
         passwordHash: await hashPassword(input.password),
-        groupRole: input.groupRole ?? null,
       })
       .returning({ id: users.id, name: users.name, email: users.email });
     return u;
   }
 
-  /** Creates a login and places it in one step. If the placement is refused, the new login is removed again. */
+  /** Creates a login and places it in one transaction: if the placement is refused, there is no login either. */
   async createPlacedUser(
     actor: Actor,
     input: { name: string; email: string; phone?: string | null; password: string; companyId: string; orgUnitId: string; role: Role },
   ) {
-    const u = await this.createUser(input);
-    try {
-      await this.addMembership(actor, { userId: u.id, companyId: input.companyId, orgUnitId: input.orgUnitId, role: input.role });
-    } catch (e) {
-      await this.db.delete(users).where(eq(users.id, u.id));
-      throw e;
-    }
-    return u;
+    const { companyId, orgUnitId, role } = input;
+    return this.db.transaction(async (tx) => {
+      const u = await this.createUser(tx, input);
+      const { unit } = await this.place(tx, actor, { userId: u.id, companyId, orgUnitId, role });
+      await logAudit(tx, { companyId, actorId: actor.userId, subjectId: u.id, type: 'LOGIN_CREATED', data: { role, unit } });
+      return u;
+    });
   }
 
-  /**
-   * Give a user a role in a company's org unit. Only the CEO can place someone in a second company.
-   */
+  /** Give a user a role in a company's org unit. */
   async addMembership(actor: Actor, input: { userId: string; companyId: string; orgUnitId: string; role: Role }) {
-    const unit = await this.unit(input.companyId, input.orgUnitId);
+    return this.db.transaction(async (tx) => {
+      const { membership, unit, isNew } = await this.place(tx, actor, input);
+      if (isNew) {
+        const data = { role: input.role, unit };
+        await logAudit(tx, { companyId: input.companyId, actorId: actor.userId, subjectId: input.userId, type: 'ROLE_GIVEN', data });
+      }
+      return membership;
+    });
+  }
+
+  /** Checks and makes a placement. Only the CEO can place someone in a second company. The caller records it. */
+  private async place(tx: Tx, actor: Actor, input: { userId: string; companyId: string; orgUnitId: string; role: Role }) {
+    const unit = await this.unit(input.companyId, input.orgUnitId, tx);
     if (!unit) throw new NotFoundException('Org unit not found in that company');
     const roleUnit: Partial<Record<Role, OrgUnitKind[]>> = {
       SALESMAN: ['TEAM'],
@@ -303,7 +322,7 @@ export class OrgService {
       if (input.companyId !== actor.companyId || !hasRole(actor, 'GM', 'ADMIN')) {
         throw new ForbiddenException('Only the GM or an admin can place people in this company');
       }
-      const other = await this.db
+      const other = await tx
         .select({ c: memberships.companyId })
         .from(memberships)
         .where(and(eq(memberships.userId, input.userId), eq(memberships.isActive, true)));
@@ -314,17 +333,29 @@ export class OrgService {
       if (input.userId === actor.userId) throw new ForbiddenException('You can’t change your own roles');
       const mine = actorRank(actor);
       if (ROLE_RANK[input.role] >= mine) throw new ForbiddenException('You can only give roles below your own');
-      if ((await this.rankIn(input.companyId, input.userId)) >= mine) {
+      if ((await this.rankIn(input.companyId, input.userId, tx)) >= mine) {
         throw new ForbiddenException('You can only manage people below you');
       }
     }
     if (input.role === 'TEAM_LEADER' || input.role === 'SALES_MANAGER') {
-      const head = await this.headOf(input.companyId, input.orgUnitId, input.role);
+      const head = await this.headOf(input.companyId, input.orgUnitId, input.role, tx);
       if (head && head.userId !== input.userId) {
         throw new ConflictException(`${unit.name} already has a ${input.role === 'TEAM_LEADER' ? 'team leader' : 'sales manager'}`);
       }
     }
-    const [m] = await this.db
+    const [held] = await tx
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.userId, input.userId),
+          eq(memberships.companyId, input.companyId),
+          eq(memberships.orgUnitId, input.orgUnitId),
+          eq(memberships.role, input.role),
+          eq(memberships.isActive, true),
+        ),
+      );
+    const [membership] = await tx
       .insert(memberships)
       .values(input)
       .onConflictDoUpdate({
@@ -332,7 +363,7 @@ export class OrgService {
         set: { isActive: true },
       })
       .returning();
-    return m;
+    return { membership, unit: unit.name, isNew: !held };
   }
 
   /** Ends a place. Open leads the person holds through it go to whoever `handover` says, in the same step. */
@@ -342,6 +373,8 @@ export class OrgService {
     const after = await this.db.transaction(async (tx) => {
       await this.assertTakers(tx, placeOf(m), handover);
       await tx.update(memberships).set({ isActive: false }).where(eq(memberships.id, m.id));
+      const data = { role: m.role, unit: (await this.unit(companyId, m.orgUnitId, tx))?.name };
+      await logAudit(tx, { companyId, actorId: actor.userId, subjectId: m.userId, type: 'ROLE_REMOVED', data });
       return this.passOn(tx, placeOf(m), handover, actor.userId);
     });
     await after();
@@ -515,19 +548,19 @@ export class OrgService {
   }
 
   /** Someone's highest people-admin rank among their active roles in a company. */
-  private async rankIn(companyId: string, userId: string) {
-    const rows = await this.db
+  private async rankIn(companyId: string, userId: string, db: DbOrTx = this.db) {
+    const rows = await db
       .select({ role: memberships.role })
       .from(memberships)
       .where(and(eq(memberships.companyId, companyId), eq(memberships.userId, userId), eq(memberships.isActive, true)));
-    const [u] = await this.db.select({ g: users.groupRole }).from(users).where(eq(users.id, userId));
+    const [u] = await db.select({ g: users.groupRole }).from(users).where(eq(users.id, userId));
     if (u?.g === 'CEO') return CEO_RANK;
     return Math.max(0, ...rows.map((r) => ROLE_RANK[r.role]));
   }
 
   async updateUser(actor: Actor, userId: string, input: { name?: string; email?: string; phone?: string | null }) {
     await this.assertCanManage(actor, userId);
-    const patch: Partial<typeof users.$inferInsert> = {};
+    const patch: { name?: string; email?: string; phone?: string | null } = {};
     if (input.name !== undefined) patch.name = input.name.trim();
     if (input.phone !== undefined) patch.phone = input.phone?.trim() || null;
     if (input.email !== undefined) {
@@ -537,7 +570,13 @@ export class OrgService {
       patch.email = email;
     }
     if (!Object.keys(patch).length) return { ok: true };
-    await this.db.update(users).set(patch).where(eq(users.id, userId));
+    await this.db.transaction(async (tx) => {
+      const [was] = await tx.select({ name: users.name, email: users.email, phone: users.phone }).from(users).where(eq(users.id, userId)).for('update');
+      const changes = auditChanges(was, patch as Partial<typeof was> & Record<string, string | null>);
+      if (!changes.length) return;
+      await tx.update(users).set(patch).where(eq(users.id, userId));
+      await logLoginChange(tx, actor, userId, 'LOGIN_CHANGED', { changes });
+    });
     return { ok: true };
   }
 
@@ -552,6 +591,7 @@ export class OrgService {
         .set({ passwordHash: await hashPassword(password), failedLogins: 0, lockedUntil: null })
         .where(eq(users.id, userId));
       await tx.delete(sessions).where(eq(sessions.userId, userId));
+      await logLoginChange(tx, actor, userId, 'PASSWORD_RESET');
     });
     this.live.dropUser(userId);
     return { ok: true };
@@ -565,11 +605,13 @@ export class OrgService {
     if (userId === actor.userId) throw new BadRequestException('You can’t turn off your own login');
     await this.assertCanManage(actor, userId);
     const after = await this.db.transaction(async (tx) => {
+      const [was] = await tx.select({ isActive: users.isActive }).from(users).where(eq(users.id, userId)).for('update');
       if (!active) await this.assertTakers(tx, { userId }, handover);
       await tx
         .update(users)
         .set(active ? { isActive: true, failedLogins: 0, lockedUntil: null } : { isActive: false })
         .where(eq(users.id, userId));
+      if (was.isActive !== active) await logLoginChange(tx, actor, userId, active ? 'LOGIN_ON' : 'LOGIN_OFF');
       if (active) return nothingAfter;
       await tx.delete(sessions).where(eq(sessions.userId, userId));
       return this.passOn(tx, { userId }, handover, actor.userId);
@@ -594,28 +636,35 @@ export class OrgService {
     await this.endablePlace(actor, companyId, membershipId);
     const passOn = m.role !== input.role;
     if (passOn) await this.assertTakers(this.db, placeOf(m), input.handover);
-    const next = await this.addMembership(actor, { userId: m.userId, companyId, orgUnitId: input.orgUnitId, role: input.role });
-    const after = await this.db.transaction(async (tx) => {
+    const { next, after } = await this.db.transaction(async (tx) => {
+      const { membership, unit } = await this.place(tx, actor, { userId: m.userId, companyId, orgUnitId: input.orgUnitId, role: input.role });
       await tx.update(memberships).set({ isActive: false }).where(eq(memberships.id, membershipId));
-      return passOn ? this.passOn(tx, placeOf(m), input.handover, actor.userId) : nothingAfter;
+      const data = { role: input.role, unit, fromRole: m.role, fromUnit: (await this.unit(companyId, m.orgUnitId, tx))?.name };
+      await logAudit(tx, { companyId, actorId: actor.userId, subjectId: m.userId, type: 'ROLE_MOVED', data });
+      return { next: membership, after: passOn ? await this.passOn(tx, placeOf(m), input.handover, actor.userId) : nothingAfter };
     });
     await after();
     return next;
   }
 
-  async renameUnit(companyId: string, id: string, name: string) {
-    const [u] = await this.db
-      .update(orgUnits)
-      .set({ name })
-      .where(and(eq(orgUnits.id, id), eq(orgUnits.companyId, companyId)))
-      .returning();
-    if (!u) throw new NotFoundException('Org unit not found');
-    if (!u.parentId) await this.db.update(companies).set({ name }).where(eq(companies.id, companyId));
-    return u;
+  async renameUnit(actor: CompanyActor, id: string, name: string) {
+    const { companyId } = actor;
+    return this.db.transaction(async (tx) => {
+      const mine = and(eq(orgUnits.id, id), eq(orgUnits.companyId, companyId));
+      const [was] = await tx.select().from(orgUnits).where(mine).for('update');
+      if (!was) throw new NotFoundException('Org unit not found');
+      if (was.name === name) return was;
+      const [u] = await tx.update(orgUnits).set({ name }).where(mine).returning();
+      if (!u.parentId) await tx.update(companies).set({ name }).where(eq(companies.id, companyId));
+      const data = { unit: name, fromUnit: was.name, kind: u.kind };
+      await logAudit(tx, { companyId, actorId: actor.userId, type: 'UNIT_RENAMED', data });
+      return u;
+    });
   }
 
   /** Only an empty unit can go: no sub-units, no one placed there now or before, and no leads that point at it. */
-  async deleteUnit(companyId: string, id: string) {
+  async deleteUnit(actor: CompanyActor, id: string) {
+    const { companyId } = actor;
     const unit = await this.unit(companyId, id);
     if (!unit) throw new NotFoundException('Org unit not found');
     if (!unit.parentId) throw new BadRequestException('The company itself can’t be removed');
@@ -629,7 +678,10 @@ export class OrgService {
       .where(sql`${leads.salesUnitId} = ${id} or ${leads.teamId} = ${id}`)
       .limit(1);
     if (lead) throw new ConflictException('Leads have passed through here, so it stays for the history. Rename it instead');
-    await this.db.delete(orgUnits).where(eq(orgUnits.id, id));
+    await this.db.transaction(async (tx) => {
+      await tx.delete(orgUnits).where(eq(orgUnits.id, id));
+      await logAudit(tx, { companyId, actorId: actor.userId, type: 'UNIT_REMOVED', data: { unit: unit.name, kind: unit.kind } });
+    });
     return { ok: true };
   }
 }

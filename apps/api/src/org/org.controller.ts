@@ -55,15 +55,15 @@ export class OrgController {
   @NoCompanyNeeded()
   @Roles('CEO')
   @Post('sectors')
-  sector(@Body(new ZodPipe(z.object({ name: z.string().min(2) }))) b: { name: string }) {
-    return this.org.createSector(b.name);
+  sector(@CurrentActor() actor: Actor, @Body(new ZodPipe(z.object({ name: z.string().min(2) }))) b: { name: string }) {
+    return this.org.createSector(actor, b.name);
   }
 
   @NoCompanyNeeded()
   @Roles('CEO')
   @Post('companies')
-  createCompany(@Body(new ZodPipe(companySchema)) b: z.infer<typeof companySchema>) {
-    return this.org.createCompany(b);
+  createCompany(@CurrentActor() actor: Actor, @Body(new ZodPipe(companySchema)) b: z.infer<typeof companySchema>) {
+    return this.org.createCompany(actor, b);
   }
 
   /** The CEO can read another company's tree, e.g. to place someone there. */
@@ -103,13 +103,13 @@ export class OrgController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodPipe(renameSchema)) b: z.infer<typeof renameSchema>,
   ) {
-    return this.org.renameUnit(actor.companyId, id, b.name);
+    return this.org.renameUnit(actor, id, b.name);
   }
 
   @Roles('CEO', 'GM', 'ADMIN')
   @Delete('units/:id')
   deleteUnit(@CurrentActor() actor: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
-    return this.org.deleteUnit(actor.companyId, id);
+    return this.org.deleteUnit(actor, id);
   }
 
   @Roles('CEO', 'GM', 'ADMIN')
@@ -166,7 +166,7 @@ export class OrgController {
   @Roles('CEO', 'GM', 'ADMIN')
   @Post('units')
   unit(@CurrentActor() actor: CompanyActor, @Body(new ZodPipe(unitSchema)) b: z.infer<typeof unitSchema>) {
-    return this.org.createUnit(actor.companyId, b);
+    return this.org.createUnit(actor, b);
   }
 
   /** Creates a login and places it in the active company in one step. */

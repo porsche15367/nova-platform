@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { DatabaseModule } from './database/database.module';
 import { RedisModule } from './redis/redis.module';
 import { AuthModule } from './auth/auth.module';
+import { AuditModule } from './audit/audit.module';
 import { OrgModule } from './org/org.module';
 import { SettingsModule } from './settings/settings.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -17,6 +18,7 @@ import { HealthController } from './health/health.controller';
     RedisModule,
     AuthModule,
     OrgModule,
+    AuditModule,
     SettingsModule,
     NotificationsModule,
     ClockModule,
