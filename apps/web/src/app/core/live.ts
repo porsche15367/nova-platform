@@ -1,7 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { alertText, type NotificationItem } from '@nova/shared';
 import { io, type Socket } from 'socket.io-client';
-import { api, QueryRegistry } from './api';
+import { api, ApiError, QueryRegistry } from './api';
 import { I18n } from './i18n';
 import { NotificationsStore } from './notifications';
 
@@ -11,6 +11,8 @@ const CATCH_UP_MS = 24 * 60 * 60 * 1000;
 const LATER_MS = 5 * 60 * 1000;
 /** How long an urgent alert waits for a "lead moved" right behind it before it rings. */
 const SETTLE_MS = 1500;
+/** How long to wait before connecting again after the server closed the connection on a sign-in that still works. */
+const RETRY_MS = 5000;
 
 /**
  * Live alerts over Socket.IO. Each one refreshes the bell and any lead lists on screen.
@@ -50,6 +52,10 @@ export class Live {
     // The bell's counts: loaded once here, then kept up by events. No polling.
     void this.store.load();
     this.sock.io.on('reconnect', () => void this.store.load());
+    // The server closes the connection itself only when the sign-in has ended. Socket.IO doesn't retry after that.
+    this.sock.on('disconnect', (reason) => {
+      if (reason === 'io server disconnect') void this.checkSignIn();
+    });
     document.addEventListener('visibilitychange', this.onVisible);
     window.addEventListener('online', this.onOnline);
     this.sock.on('notifications:state', (st: { companyId: string; unread: number; unseen: number }) => this.store.synced(st));
@@ -74,6 +80,20 @@ export class Live {
     });
     void this.catchUp();
   }
+
+  /** Signed out elsewhere, turned off or expired: back to the sign-in page. Anything else: connect again shortly. */
+  private async checkSignIn() {
+    try {
+      await api.auth.me();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
+    }
+    this.retryTimer = setTimeout(() => this.sock?.connect(), RETRY_MS);
+  }
+  private retryTimer?: ReturnType<typeof setTimeout>;
 
   /** Urgent alerts that arrived while the app was closed still pop up, once, until acknowledged. */
   private async catchUp() {
@@ -151,6 +171,7 @@ export class Live {
     this.channel = null;
     this.snoozed = [];
     clearTimeout(this.laterTimer);
+    clearTimeout(this.retryTimer);
     this.urgent.set([]);
   }
 }

@@ -5,6 +5,7 @@ import { DB } from '../common/tokens';
 import { keyset, STRUCTURE_MAX, warnIfCapped, type Key } from '../common/page';
 import type { Db, DbOrTx } from '../database/db';
 import { companies, leads, memberships, orgUnits, sectors, sessions, users } from '../database/schema';
+import { LiveSockets } from '../redis/live-sockets';
 import { hashPassword } from '../auth/password';
 import { hasRole, type Actor } from '../auth/actor';
 
@@ -32,7 +33,10 @@ const PEOPLE_KEYS: Key[] = [
 
 @Injectable()
 export class OrgService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly live: LiveSockets,
+  ) {}
 
   // ---------- reads used by the sales module ----------
 
@@ -501,6 +505,7 @@ export class OrgService {
         .where(eq(users.id, userId));
       await tx.delete(sessions).where(eq(sessions.userId, userId));
     });
+    this.live.dropUser(userId);
     return { ok: true };
   }
 
@@ -515,6 +520,7 @@ export class OrgService {
         .where(eq(users.id, userId));
       if (!active) await tx.delete(sessions).where(eq(sessions.userId, userId));
     });
+    if (!active) this.live.dropUser(userId);
     return { ok: true };
   }
 

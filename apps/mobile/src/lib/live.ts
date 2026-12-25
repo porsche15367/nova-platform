@@ -18,6 +18,9 @@ export const useUrgent = create<UrgentState>()((set) => ({
   set: (current) => set({ current }),
 }));
 
+/** How long to wait before connecting again after the server closed the connection on a sign-in that still works. */
+const RETRY_MS = 5000;
+
 /** The bell's counts, kept current by the socket. */
 export const NOTIF_STATE_KEY = ['notifications', 'state'] as const;
 
@@ -59,12 +62,25 @@ export function useLive(signedIn: boolean) {
       }
     });
     sock.io.on('reconnect', () => refreshLeads());
+    // The server closes the connection itself only when the sign-in has ended. Asking who we are settles it: a 401
+    // goes back to the sign-in screen, anything else connects again shortly.
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    sock.on('disconnect', (reason) => {
+      if (reason !== 'io server disconnect') return;
+      void api.auth
+        .me()
+        .catch(() => undefined)
+        .then(() => {
+          if (useAuth.getState().token === token) retry = setTimeout(() => sock.connect(), RETRY_MS);
+        });
+    });
     // Sockets sleep in the background; reconnect and catch up when the app is opened again.
     const app = AppState.addEventListener('change', (s) => {
       if (s === 'active' && !sock.connected) sock.connect();
     });
     return () => {
       app.remove();
+      clearTimeout(retry);
       sock.removeAllListeners();
       sock.disconnect();
     };
