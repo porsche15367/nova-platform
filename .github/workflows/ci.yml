@@ -65,6 +65,7 @@ jobs:
         -e SEED_ACTIVITY=false
         -e STORAGE_DRIVER=local
         -e STORAGE_DIR=/tmp/storage
+        -e BACKUP_DIR=/tmp/storage-backup
         -e BACKUP_ENABLED=false
         -e PORT=4000
     steps:
@@ -91,6 +92,7 @@ jobs:
           docker exec api node dist/backup.js now
           docker run --rm --network host -e PGPASSWORD=nova postgres:18 createdb -h localhost -U nova nova_restored
           docker exec -e RESTORE_DATABASE_URL=postgres://nova:nova@localhost:5432/nova_restored api node dist/backup.js restore latest
+          docker exec api node dist/backup.js files
       - name: Start the web app and load the login page
         run: |
           docker run -d --name web -e PORT=8080 -e API_URL=http://localhost:4000 --network host nova-web
