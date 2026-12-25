@@ -15,6 +15,8 @@ export const ACTION_TYPES: ReadonlySet<NotificationItem['type']> = new Set([
   'CLOCK_EXPIRED',
   'CALLBACK_DUE',
   'CALLBACK_MISSED',
+  'MEETING_DUE',
+  'MEETING_MISSED',
   'AUTO_SWITCH_FAILED',
 ]);
 /** Alerts that ring for everyone they are sent to: the accountant's reminders, which belong to no lead. */

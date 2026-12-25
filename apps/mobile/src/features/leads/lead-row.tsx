@@ -7,7 +7,7 @@ import { useColors } from '@/lib/use-theme';
 import { ResponseClock, StatusBadge } from '@/ui/bits';
 import { Icon } from '@/ui/icon';
 import { Text } from '@/ui/text';
-import { budget, plain, want } from './lead-text';
+import { budget, nextLine, plain, want } from './lead-text';
 
 interface Props {
   lead: LeadSummary;
@@ -24,10 +24,7 @@ export const LeadRow = memo(function LeadRow({ lead, onOpen, showHolder }: Props
   // Any lead on the clock shows it, like the web: a moved lead keeps its status (Interested, Call back)
   // and gets a fresh clock. Its status shows under the clock, unless it's still New.
   const onClock = !!lead.clockDeadline;
-  const when =
-    lead.callbackAt && lead.status === 'CALL_BACK'
-      ? i.t('leads.callbackAt', { at: i.dt(lead.callbackAt) })
-      : i.ago(lead.assignedAt ?? lead.createdAt);
+  const when = nextLine(i, lead) ?? i.ago(lead.assignedAt ?? lead.createdAt);
   const meta = [i.t(`sources.${lead.source}`), when, showHolder && lead.holder ? lead.holder.name : null]
     .filter(Boolean)
     .join(' · ');

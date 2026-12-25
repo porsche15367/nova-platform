@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
-import { LEAD_KINDS, LEAD_SOURCES, PROPERTY_TYPES, type CreateLeadInput, type DuplicateCheck, type LeadKind, type LeadSource, type PropertyType } from '@nova/shared';
+import { LEAD_KINDS, LEAD_SOURCES, PROPERTY_TYPES, type CampaignItem, type CampaignOption, type CreateLeadInput, type DuplicateCheck, type LeadKind, type LeadSource, type PropertyType } from '@nova/shared';
 import { api, debounced, errorMessage, query } from '../core/api';
 import { RouterLink } from '@angular/router';
 import { readLeadFile, templateCsv } from '../core/csv';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
+import { CampaignDialog, campaignError } from '../ui/campaign-dialog';
+import { CampaignPicker } from '../ui/campaign-picker';
 import { Select, type SelectOption } from '../ui/select';
 import { LeadText, ResponseClock } from '../ui/lead-bits';
 import { Empty, Notice, OutcomeBadge, PageHeader, PanelTitle, Stat, type Msg } from '../ui/ui';
@@ -16,7 +18,7 @@ const WAITING_TOP = 10;
 function blankLead() {
   return {
     clientName: '',
-    source: 'FACEBOOK' as LeadSource,
+    source: 'OTHER' as LeadSource,
     kind: 'FRESH' as LeadKind,
     propertyType: '' as PropertyType | '',
     rooms: null as number | null,
@@ -33,7 +35,7 @@ function blankLead() {
 @Component({
   selector: 'nv-add-lead',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Notice, OutcomeBadge, Select],
+  imports: [CampaignDialog, CampaignPicker, FormsModule, Notice, OutcomeBadge, Select],
   host: { class: 'panel flex min-w-0 flex-[1_1_380px] flex-col gap-4 p-6' },
   template: `
     <h2 class="m-0 text-lg font-semibold">{{ i.t('intake.add') }}</h2>
@@ -64,12 +66,25 @@ function blankLead() {
         <label class="field">{{ i.t('intake.clientName') }}<input class="input" name="clientName" required minlength="2" [(ngModel)]="f.clientName" /></label>
       }
       <div class="grid grid-cols-2 gap-4">
-        <label class="field">{{ i.t('intake.leadSource') }}
-          <nv-select name="source" required [options]="sourceOptions" [(ngModel)]="f.source" />
-        </label>
+        <div class="field col-span-2">
+          <div class="flex items-center justify-between gap-2">
+            <span>{{ i.t('campaigns.campaign') }}@if (f.kind === 'COLD') { <span class="font-normal text-ink-muted"> ({{ i.t('campaigns.optional') }})</span> }</span>
+            <button type="button" class="link min-h-9 text-[13px]" (click)="adding.set(true)">+ {{ i.t('campaigns.add') }}</button>
+          </div>
+          <nv-campaign-picker [optional]="f.kind === 'COLD'" [(value)]="campaign" />
+        </div>
         <label class="field">{{ i.t('intake.kind') }}
           <nv-select name="kind" [options]="kindOptions" [(ngModel)]="f.kind" />
         </label>
+        <div class="field">
+          <span>{{ i.t('intake.leadSource') }}</span>
+          @if (campaign() || f.kind === 'FRESH') {
+            <!-- The campaign decides the source, so the two never disagree. -->
+            <span class="input flex items-center bg-sunken text-ink-muted" [title]="i.t('campaigns.pickHint')">{{ campaign() ? i.t('sources.' + campaign()!.channel) : '—' }}</span>
+          } @else {
+            <nv-select [ariaLabel]="i.t('intake.leadSource')" [options]="sourceOptions" [value]="f.source" (valueChange)="f.source = $any($event)" />
+          }
+        </div>
         <label class="field">{{ i.t('intake.lookingFor') }}
           <nv-select name="propertyType" [options]="typeOptions" [(ngModel)]="f.propertyType" />
         </label>
@@ -99,6 +114,9 @@ function blankLead() {
       }
       <div><button type="submit" class="btn btn-primary" [disabled]="busy()">{{ i.t('intake.submit') }}</button></div>
     </form>
+    @if (adding()) {
+      <nv-campaign-dialog (saved)="campaignAdded($event)" (closed)="adding.set(false)" />
+    }
   `,
 })
 export class AddLead {
@@ -113,6 +131,13 @@ export class AddLead {
     { value: '', label: '—' },
     ...PROPERTY_TYPES.map((p) => ({ value: p, label: this.i.t('types.' + p) })),
   ];
+  /** Stays picked after a lead is added: Operations usually works through one campaign's leads in a row. */
+  protected readonly campaign = signal<CampaignOption | null>(null);
+  protected readonly adding = signal(false);
+  protected campaignAdded(c: CampaignItem) {
+    this.campaign.set({ id: c.id, name: c.name, channel: c.channel, status: c.status });
+    this.adding.set(false);
+  }
   protected phone = '';
   protected f = blankLead();
   // Suggestions search the server as you type: the 20 closest names, never the whole inventory.
@@ -151,6 +176,11 @@ export class AddLead {
 
   async submit(form: NgForm) {
     if (form.invalid) return;
+    const campaign = this.campaign();
+    if (!campaign && this.f.kind === 'FRESH') {
+      this.msg.set({ tone: 'error', text: this.i.t('campaigns.err.CAMPAIGN_REQUIRED') });
+      return;
+    }
     const num = (v: string | number | null) => (v === null || v === '' ? null : Number(String(v).replace(/[^\d]/g, '')));
     const f = this.f;
     this.busy.set(true);
@@ -159,7 +189,8 @@ export class AddLead {
         phone: this.phone,
         clientName: this.check()?.client?.name ?? f.clientName,
         kind: f.kind,
-        source: f.source,
+        campaignId: campaign?.id ?? null,
+        source: campaign ? undefined : f.source,
         propertyType: f.propertyType || null,
         rooms: num(f.rooms),
         bathrooms: num(f.bathrooms),
@@ -178,7 +209,7 @@ export class AddLead {
       this.sendTo.set(null);
       this.added.emit();
     } catch (e) {
-      this.msg.set({ tone: 'error', text: errorMessage(e) });
+      this.msg.set({ tone: 'error', text: campaignError(this.i, e) });
     } finally {
       this.busy.set(false);
     }
@@ -194,7 +225,7 @@ export class AddLead {
       @if (canAdd()) {
       <div class="flex flex-col items-end gap-1">
         <div class="flex items-center gap-3">
-          <a class="link text-[13px]" [href]="templateHref" download="nova-leads-template.csv">{{ i.t('intake.template') }}</a>
+          <a class="link text-[13px]" [href]="templateHref()" download="nova-leads-template.csv">{{ i.t('intake.template') }}</a>
           <label class="btn btn-secondary" [title]="i.t('intake.importHint')">
             {{ i.t('intake.importCsv') }}
             <input type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="sr-only" (change)="importCsv($event)" />
@@ -232,7 +263,7 @@ export class AddLead {
           <nv-empty>{{ i.t('common.noData') }}</nv-empty>
         } @else {
           <div class="overflow-x-auto">
-            <table class="table-std">
+            <table class="table-std [&_td]:px-2 [&_th]:px-2 [&_:is(td,th):first-child]:ps-5">
               <thead>
                 <tr>
                   <th>{{ i.t('common.client') }}</th>
@@ -258,7 +289,7 @@ export class AddLead {
                     </td>
                     <td>
                       <form class="flex gap-2" (submit)="$event.preventDefault(); pick.selected && route(l.id, pick.selected)">
-                        <nv-select #pick class="min-w-44" [ariaLabel]="i.t('intake.sendTo')" [placeholder]="i.t('intake.sendTo')" [options]="smOptions()" />
+                        <nv-select #pick class="w-36" [ariaLabel]="i.t('intake.sendTo')" [placeholder]="i.t('intake.sendTo')" [options]="smOptions()" />
                         <button type="submit" class="btn btn-primary">{{ i.t('common.send') }}</button>
                       </form>
                     </td>
@@ -303,7 +334,14 @@ export class IntakePage {
     }
   }
 
-  protected readonly templateHref = 'data:text/csv;charset=utf-8,' + encodeURIComponent(templateCsv());
+  /** The example row names a campaign that exists, so the template imports as it is. */
+  private readonly newest = query(() => (this.canAdd() ? ['campaigns', 'newest'] : null), () => api.campaigns.options({ status: 'ACTIVE' }));
+  protected readonly templateHref = computed(() => 'data:text/csv;charset=utf-8,' + encodeURIComponent(templateCsv(this.newest.data()?.[0]?.name)));
+
+  private rowError(r: { error?: string; code?: string }, row: CreateLeadInput) {
+    const known = r.code && this.i.raw<string>(`campaigns.err.row.${r.code}`);
+    return known ? known.replace('{name}', row.campaign ?? '') : (r.error ?? '');
+  }
 
   protected readonly importErrors = signal<string[]>([]);
 
@@ -323,7 +361,7 @@ export class IntakePage {
       const res = good.length ? await api.leads.bulk(good.map((r) => r.data)) : [];
       const errors = [
         ...rows.flatMap((r) => ('problem' in r.data ? [{ n: r.row, error: this.i.t('intake.bad.' + r.data.problem, { value: r.data.value }) }] : [])),
-        ...res.flatMap((r, k) => (r.error ? [{ n: good[k].row, error: r.error }] : [])),
+        ...res.flatMap((r, k) => (r.error ? [{ n: good[k].row, error: this.rowError(r, good[k].data) }] : [])),
       ].sort((x, y) => x.n - y.n);
       this.csvMsg.set(this.i.t('intake.imported', { ok: res.filter((r) => r.id).length, bad: errors.length }));
       // Row numbers as the person sees them in Excel: the header is row 1.

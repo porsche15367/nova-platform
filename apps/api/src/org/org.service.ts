@@ -1,12 +1,13 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
-import type { OrgUnitKind, Page, Role } from '@nova/shared';
+import { SALES_ROLES, type HandoverChoice, type HandoverPlan, type OrgUnitKind, type Page, type Role } from '@nova/shared';
 import { DB } from '../common/tokens';
 import { keyset, STRUCTURE_MAX, warnIfCapped, type Key } from '../common/page';
-import type { Db, DbOrTx } from '../database/db';
+import type { Db, DbOrTx, Tx } from '../database/db';
 import { companies, leads, memberships, orgUnits, sectors, sessions, users } from '../database/schema';
 import { hashPassword } from '../auth/password';
 import { hasRole, type Actor } from '../auth/actor';
+import { askWhoTakesThem, nothingAfter, type AfterCommit, type Leaving, type LeavingHandler } from './leaving';
 
 export interface PlacedMember {
   userId: string;
@@ -32,7 +33,14 @@ const PEOPLE_KEYS: Key[] = [
 
 @Injectable()
 export class OrgService {
+  private leaving?: LeavingHandler;
+
   constructor(@Inject(DB) private readonly db: Db) {}
+
+  /** The sales module passes on open leads when someone leaves. Without it, there is nothing to pass on. */
+  onLeaving(handler: LeavingHandler) {
+    this.leaving = handler;
+  }
 
   // ---------- reads used by the sales module ----------
 
@@ -323,24 +331,64 @@ export class OrgService {
     return m;
   }
 
-  async deactivateMembership(actor: Actor, companyId: string, membershipId: string) {
+  /** Ends a place. Open leads the person holds through it go to whoever `handover` says, in the same step. */
+  async deactivateMembership(actor: Actor, companyId: string, membershipId: string, handover?: HandoverChoice) {
+    const m = await this.endablePlace(actor, companyId, membershipId);
+    if (!m.isActive) return;
+    const after = await this.db.transaction(async (tx) => {
+      await this.assertTakers(tx, placeOf(m), handover);
+      await tx.update(memberships).set({ isActive: false }).where(eq(memberships.id, m.id));
+      return this.passOn(tx, placeOf(m), handover, actor.userId);
+    });
+    await after();
+  }
+
+  /** What this person would leave behind: everywhere if their login goes, or through one place. */
+  async handoverPlan(actor: Actor & { companyId: string }, userId: string, membershipId?: string): Promise<HandoverPlan> {
+    if (membershipId) {
+      const m = await this.endablePlace(actor, actor.companyId, membershipId);
+      if (m.userId !== userId) throw new NotFoundException('Placement not found');
+      return this.planFor(this.db, placeOf(m));
+    }
+    await this.assertCanManage(actor, userId);
+    return this.planFor(this.db, { userId });
+  }
+
+  private async planFor(db: DbOrTx, who: Leaving): Promise<HandoverPlan> {
+    // Only the sales roles hold leads through a place.
+    if (!this.leaving || (who.place && !SALES_ROLES.includes(who.place.role))) return { openLeads: 0, manager: null, teammates: 0 };
+    return this.leaving.plan(db, who);
+  }
+
+  /** With open leads and someone to take them, the caller must say who. With nobody to take them, leaving is never blocked. */
+  private async assertTakers(db: DbOrTx, who: Leaving, handover?: HandoverChoice) {
+    if (handover) return;
+    const plan = await this.planFor(db, who);
+    if (plan.openLeads && (plan.manager || plan.teammates)) throw askWhoTakesThem(plan);
+  }
+
+  private async passOn(tx: Tx, who: Leaving, handover: HandoverChoice | undefined, byUserId: string): Promise<AfterCommit> {
+    if (!handover || !this.leaving || (who.place && !SALES_ROLES.includes(who.place.role))) return nothingAfter;
+    return this.leaving.handOver(tx, who, handover, byUserId);
+  }
+
+  /** The placement, if this person may end it. */
+  private async endablePlace(actor: Actor, companyId: string, membershipId: string) {
+    const [m] = await this.db
+      .select()
+      .from(memberships)
+      .where(and(eq(memberships.id, membershipId), eq(memberships.companyId, companyId)));
+    if (!m) throw new NotFoundException('Placement not found');
     if (actor.groupRole !== 'CEO') {
-      const [m] = await this.db
-        .select({ userId: memberships.userId, role: memberships.role })
-        .from(memberships)
-        .where(and(eq(memberships.id, membershipId), eq(memberships.companyId, companyId)));
-      if (!m) throw new NotFoundException('Placement not found');
       if (m.userId === actor.userId) throw new ForbiddenException('You can’t change your own roles');
       const mine = actorRank(actor);
       if (ROLE_RANK[m.role] >= mine || (await this.rankIn(companyId, m.userId)) >= mine) {
         throw new ForbiddenException('You can only manage people below you');
       }
     }
-    await this.db
-      .update(memberships)
-      .set({ isActive: false })
-      .where(and(eq(memberships.id, membershipId), eq(memberships.companyId, companyId)));
+    return m;
   }
+
   // ---------- people admin ----------
 
   /** Everyone placed in a company, with login status, their roles there and how many open leads they hold. */
@@ -504,30 +552,48 @@ export class OrgService {
     return { ok: true };
   }
 
-  /** Turning a login off signs the person out at once. Their open leads stay put until someone moves them. */
-  async setActive(actor: Actor, userId: string, active: boolean) {
+  /**
+   * Turning a login off signs the person out at once and, in the same step, passes their open leads to whoever
+   * `handover` says. Without an answer it is refused with OPEN_LEADS, unless nobody could take them.
+   */
+  async setActive(actor: Actor, userId: string, active: boolean, handover?: HandoverChoice) {
     if (userId === actor.userId) throw new BadRequestException('You can’t turn off your own login');
     await this.assertCanManage(actor, userId);
-    await this.db.transaction(async (tx) => {
+    const after = await this.db.transaction(async (tx) => {
+      if (!active) await this.assertTakers(tx, { userId }, handover);
       await tx
         .update(users)
         .set(active ? { isActive: true, failedLogins: 0, lockedUntil: null } : { isActive: false })
         .where(eq(users.id, userId));
-      if (!active) await tx.delete(sessions).where(eq(sessions.userId, userId));
+      if (active) return nothingAfter;
+      await tx.delete(sessions).where(eq(sessions.userId, userId));
+      return this.passOn(tx, { userId }, handover, actor.userId);
     });
+    await after();
     return { ok: true };
   }
 
-  /** Move someone to another unit or role in the same company. The new place is checked before the old one ends. */
-  async moveMembership(actor: Actor, companyId: string, membershipId: string, input: { orgUnitId: string; role: Role }) {
+  /**
+   * Move someone to another unit or role in the same company. The new place is checked before the old one ends.
+   * A salesman who changes team keeps their clients. Someone who changes role can't work the old role's leads
+   * any more, so those are passed on.
+   */
+  async moveMembership(actor: Actor, companyId: string, membershipId: string, input: { orgUnitId: string; role: Role; handover?: HandoverChoice }) {
     const [m] = await this.db
       .select()
       .from(memberships)
       .where(and(eq(memberships.id, membershipId), eq(memberships.companyId, companyId)));
     if (!m) throw new NotFoundException('Placement not found');
     if (m.orgUnitId === input.orgUnitId && m.role === input.role) return m;
+    await this.endablePlace(actor, companyId, membershipId);
+    const passOn = m.role !== input.role;
+    if (passOn) await this.assertTakers(this.db, placeOf(m), input.handover);
     const next = await this.addMembership(actor, { userId: m.userId, companyId, orgUnitId: input.orgUnitId, role: input.role });
-    await this.deactivateMembership(actor, companyId, membershipId);
+    const after = await this.db.transaction(async (tx) => {
+      await tx.update(memberships).set({ isActive: false }).where(eq(memberships.id, membershipId));
+      return passOn ? this.passOn(tx, placeOf(m), input.handover, actor.userId) : nothingAfter;
+    });
+    await after();
     return next;
   }
 
@@ -561,6 +627,11 @@ export class OrgService {
     return { ok: true };
   }
 }
+
+const placeOf = (m: typeof memberships.$inferSelect): Leaving => ({
+  userId: m.userId,
+  place: { companyId: m.companyId, orgUnitId: m.orgUnitId, role: m.role },
+});
 
 export interface PersonRow {
   userId: string;

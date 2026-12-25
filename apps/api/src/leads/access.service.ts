@@ -56,6 +56,11 @@ export class AccessService {
     return a.memberships.some((m) => canSeeLeadHistory(m.role));
   }
 
+  /** Which campaign brought a lead in: for everyone who may read its history, so never for salesmen. */
+  canSeeCampaign(a: Actor): boolean {
+    return this.canSeeHistory(a);
+  }
+
   canSeeDeal(a: CompanyActor, d: DealRow): boolean {
     if (d.companyId !== a.companyId) return false;
     if (isCompanyWide(a) || hasRole(a, 'FINANCE')) return true;

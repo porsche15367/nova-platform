@@ -7,6 +7,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { and, eq } from 'drizzle-orm';
 import { resetInfra } from './setup';
+import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
@@ -35,7 +36,7 @@ async function as(who: string) {
 let phoneSeq = 0;
 const nextPhone = () => `0108${String(1000000 + ++phoneSeq).slice(-7)}`;
 async function newLead() {
-  const r = await (await as('ops')).post('/api/leads').send({ phone: nextPhone(), clientName: 'Urgent QA', source: 'FACEBOOK', propertyType: 'APARTMENT' });
+  const r = await (await as('ops')).post('/api/leads').send({ phone: nextPhone(), clientName: 'Urgent QA', campaignId: await campaign('FACEBOOK'), propertyType: 'APARTMENT' });
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   return r.body.id as string;
 }

@@ -11,6 +11,7 @@ import request from 'supertest';
 import { eq, sql } from 'drizzle-orm';
 import { DEFAULT_RULES, type CompanyRules } from '@nova/shared';
 import { resetInfra } from './setup';
+import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
@@ -48,7 +49,7 @@ function nextPhone() {
 async function newLead(extra: Record<string, unknown> = {}, by = 'ops') {
   const r = await (await as(by))
     .post('/api/leads')
-    .send({ phone: nextPhone(), clientName: 'QA Client', source: 'FACEBOOK', propertyType: 'APARTMENT', ...extra });
+    .send({ phone: nextPhone(), clientName: 'QA Client', campaignId: await campaign('FACEBOOK'), propertyType: 'APARTMENT', ...extra });
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   return r.body.id as string;
 }
@@ -121,20 +122,20 @@ describe('1. Intake', () => {
 
   it('IN-02/03 refuses missing fields and a reversed budget', async () => {
     const ops = await as('ops');
-    await ops.post('/api/leads').send({ clientName: 'No Phone', source: 'FACEBOOK' }).expect(400);
-    await ops.post('/api/leads').send({ phone: nextPhone(), source: 'FACEBOOK' }).expect(400);
+    await ops.post('/api/leads').send({ clientName: 'No Phone', campaignId: await campaign('FACEBOOK') }).expect(400);
+    await ops.post('/api/leads').send({ phone: nextPhone(), campaignId: await campaign('FACEBOOK') }).expect(400);
     await ops.post('/api/leads').send({ phone: nextPhone(), clientName: 'No Source' }).expect(400);
-    await ops.post('/api/leads').send({ phone: nextPhone(), clientName: 'Budget', source: 'OTHER', budgetMin: 9, budgetMax: 1 }).expect(400);
+    await ops.post('/api/leads').send({ phone: nextPhone(), clientName: 'Budget', campaignId: await campaign('OTHER'), budgetMin: 9, budgetMax: 1 }).expect(400);
   });
 
   it('IN-04/05 one client per phone in any format; a second request is a new lead on the same client', async () => {
     const ops = await as('ops');
-    const a = await ops.post('/api/leads').send({ phone: '01001234567', clientName: 'Hala Fathy', source: 'FACEBOOK', propertyType: 'APARTMENT' }).expect(201);
+    const a = await ops.post('/api/leads').send({ phone: '01001234567', clientName: 'Hala Fathy', campaignId: await campaign('FACEBOOK'), propertyType: 'APARTMENT' }).expect(201);
     for (const p of ['+20 100 123 4567', '00201001234567', '٠١٠٠١٢٣٤٥٦٧']) {
       const c = await ops.get(`/api/leads/check-phone?phone=${encodeURIComponent(p)}`).expect(200);
       expect(c.body.client?.name, p).toBe('Hala Fathy');
     }
-    const b = await ops.post('/api/leads').send({ phone: '+201001234567', clientName: 'Hala', source: 'HOTLINE', propertyType: 'VILLA' }).expect(201);
+    const b = await ops.post('/api/leads').send({ phone: '+201001234567', clientName: 'Hala', campaignId: await campaign('HOTLINE'), propertyType: 'VILLA' }).expect(201);
     expect(b.body.existingClient).toBe(true);
     expect(b.body.id).not.toBe(a.body.id);
     const rows = await db.select().from(clients).where(eq(clients.phone, '201001234567'));
@@ -144,8 +145,8 @@ describe('1. Intake', () => {
   it('IN-07 refuses "send to the same salesman" when that salesman does not handle the client', async () => {
     const ops = await as('ops');
     const phone = nextPhone();
-    await ops.post('/api/leads').send({ phone, clientName: 'Repeat', source: 'FACEBOOK' }).expect(201);
-    await ops.post('/api/leads').send({ phone, clientName: 'Repeat', source: 'FACEBOOK', sendToSalesmanId: U('karim') }).expect(400);
+    await ops.post('/api/leads').send({ phone, clientName: 'Repeat', campaignId: await campaign('FACEBOOK') }).expect(201);
+    await ops.post('/api/leads').send({ phone, clientName: 'Repeat', campaignId: await campaign('FACEBOOK'), sendToSalesmanId: U('karim') }).expect(400);
   });
 
   it('IN-08 a salesman cannot look up any phone number and see the client and who handles them', async () => {
@@ -160,21 +161,21 @@ describe('1. Intake', () => {
 
   it('IN-09 salesman and Finance cannot add leads', async () => {
     for (const who of ['youssef', 'finance']) {
-      await (await as(who)).post('/api/leads').send({ phone: nextPhone(), clientName: 'X Y', source: 'OTHER' }).expect(403);
+      await (await as(who)).post('/api/leads').send({ phone: nextPhone(), clientName: 'X Y', campaignId: await campaign('OTHER') }).expect(403);
     }
   });
 
   it('IN-09b only Operations adds or imports leads; managers and the CEO get 403', async () => {
     for (const who of ['ceo', 'gm', 'director', 'omar', 'hady']) {
-      await (await as(who)).post('/api/leads').send({ phone: nextPhone(), clientName: 'X Y', source: 'OTHER' }).expect(403);
-      await (await as(who)).post('/api/leads/bulk').send({ rows: [{ phone: nextPhone(), clientName: 'X Y', source: 'OTHER' }] }).expect(403);
+      await (await as(who)).post('/api/leads').send({ phone: nextPhone(), clientName: 'X Y', campaignId: await campaign('OTHER') }).expect(403);
+      await (await as(who)).post('/api/leads/bulk').send({ rows: [{ phone: nextPhone(), clientName: 'X Y', campaignId: await campaign('OTHER') }] }).expect(403);
     }
     // Managers can still look a client up by phone.
     await (await as('gm')).get('/api/leads/check-phone?phone=01001234567').expect(200);
   });
 
   it('IN-09c a phone whose leading 0 Excel dropped is shown and dialled with the 0 back', async () => {
-    const r = await (await as('ops')).post('/api/leads/bulk').send({ rows: [{ phone: '1022223399', clientName: 'Zero Back', source: 'OTHER' }] }).expect(201);
+    const r = await (await as('ops')).post('/api/leads/bulk').send({ rows: [{ phone: '1022223399', clientName: 'Zero Back', campaignId: await campaign('OTHER') }] }).expect(201);
     expect(r.body[0].error ?? null).toBeNull();
     const [c] = await db.select().from(clients).where(eq(clients.name, 'Zero Back'));
     expect(c).toMatchObject({ phone: '201022223399', phoneDisplay: '01022223399' });
@@ -184,9 +185,9 @@ describe('1. Intake', () => {
     const r = await (await as('ops'))
       .post('/api/leads/bulk')
       .send({ rows: [
-        { phone: nextPhone(), clientName: 'Bulk One', source: 'EVENT' },
-        { phone: '0101', clientName: 'Bulk Short', source: 'EVENT' }, // too short: should be reported for row 2 only
-        { phone: nextPhone(), clientName: 'Bulk Three', source: 'EVENT' },
+        { phone: nextPhone(), clientName: 'Bulk One', campaignId: await campaign('EVENT') },
+        { phone: '0101', clientName: 'Bulk Short', campaignId: await campaign('EVENT') }, // too short: should be reported for row 2 only
+        { phone: nextPhone(), clientName: 'Bulk Three', campaignId: await campaign('EVENT') },
       ] })
       .expect(201);
     expect(r.body.map((x: { error?: string }) => !!x.error)).toEqual([false, true, false]);
@@ -291,7 +292,7 @@ describe('2. Lifecycle and routing', () => {
     await routeDown(id);
     await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'INTERESTED' }).expect(201);
     await (await as('mahmoud')).post(`/api/leads/${id}/recycle`).send({ toUserId: U('mona') }).expect(400);
-    await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'NOT_INTERESTED' }).expect(201);
+    await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'NOT_INTERESTED', lostReason: 'PRICE' }).expect(201);
     await (await as('youssef')).post(`/api/leads/${id}/recycle`).send({ toUserId: U('mona') }).expect(403);
     await (await as('mahmoud')).post(`/api/leads/${id}/recycle`).send({ toUserId: U('mona') }).expect(201);
     expect(await lead(id)).toMatchObject({ holderUserId: U('mona'), status: 'NEW' });
@@ -301,7 +302,7 @@ describe('2. Lifecycle and routing', () => {
     for (const action of ['NOT_INTERESTED', 'NOT_REACHABLE'] as const) {
       const id = await newLead();
       await routeDown(id);
-      await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action }).expect(201);
+      await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action, lostReason: action === 'NOT_INTERESTED' ? 'PRICE' : undefined }).expect(201);
       const before = await lead(id);
       const r = await (await as('gm')).post(`/api/leads/${id}/assign`).send({ toUserId: U('mona'), reason: 'try again' });
       expect(r.status, action).toBe(409);
@@ -313,7 +314,7 @@ describe('2. Lifecycle and routing', () => {
   it('LC-13 a notification shows the lead status only while the reader can still see the lead', async () => {
     const id = await newLead();
     await routeDown(id);
-    await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'NOT_INTERESTED' }).expect(201);
+    await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'NOT_INTERESTED', lostReason: 'PRICE' }).expect(201);
     const statusFor = async (who: string) => {
       const r = await (await as(who)).get('/api/notifications?limit=100').expect(200);
       const mine = (r.body.items as Array<{ leadId: string; leadStatus?: string | null }>).filter((n) => n.leadId === id);
@@ -330,7 +331,7 @@ describe('2. Lifecycle and routing', () => {
   it('LC-12b someone who cannot move the lead at all gets 403, not USE_RECYCLE', async () => {
     const id = await newLead();
     await routeDown(id);
-    await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'NOT_INTERESTED' }).expect(201);
+    await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'NOT_INTERESTED', lostReason: 'PRICE' }).expect(201);
     const r = await (await as('youssef')).post(`/api/leads/${id}/assign`).send({ toUserId: U('mona'), reason: 'x' });
     expect(r.status).toBe(403);
   });
@@ -344,7 +345,12 @@ describe('3. Salesman actions', () => {
       await routeDown(id, 'ahmed.samir');
       const r = await (await as('ahmed.samir'))
         .post(`/api/leads/${id}/actions`)
-        .send({ action, callbackAt: action === 'CALL_BACK' ? inAnHour() : undefined });
+        .send({
+          action,
+          callbackAt: action === 'CALL_BACK' ? inAnHour() : undefined,
+          ...(action === 'MEETING' ? { meetingAt: inAnHour(), meetingPlace: 'SITE' } : {}),
+          ...(action === 'NOT_INTERESTED' ? { lostReason: 'PRICE' } : {}),
+        });
       expect(r.status, `${action}: ${JSON.stringify(r.body)}`).toBe(201);
       const l = await lead(id);
       expect(l.status).toBe(action);
@@ -476,7 +482,7 @@ describe('3. Salesman actions', () => {
     await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'INTERESTED' }).expect(201);
     expect(await app.get(ClockService).queue.getJob(jobId.expire(id, seq))).toBeFalsy();
     expect(await app.get(EscalationService).expire(id, seq)).toBe('stale');
-    await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'MEETING' }).expect(201);
+    await (await as('youssef')).post(`/api/leads/${id}/actions`).send({ action: 'MEETING', meetingAt: new Date(Date.now() + 86_400_000).toISOString(), meetingPlace: 'OFFICE' }).expect(201);
     expect((await lead(id)).clockDeadline).toBeNull();
   });
 
@@ -890,7 +896,7 @@ describe('8. Targets and roll-ups', () => {
     const before = await get();
     const id = await newLead();
     await routeDown(id, 'mona');
-    await (await as('mona')).post(`/api/leads/${id}/actions`).send({ action: 'MEETING' }).expect(201);
+    await (await as('mona')).post(`/api/leads/${id}/actions`).send({ action: 'MEETING', meetingAt: new Date(Date.now() + 86_400_000).toISOString(), meetingPlace: 'OFFICE' }).expect(201);
     const after = await get();
     expect(after).toEqual({ me: before.me + 1, team: before.team + 1, unit: before.unit + 1, co: before.co + 1 });
   });

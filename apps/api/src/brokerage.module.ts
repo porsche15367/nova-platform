@@ -4,6 +4,9 @@ import { LeadsService } from './leads/leads.service';
 import { AccessService } from './leads/access.service';
 import { AssignmentService } from './leads/assignment.service';
 import { EscalationService } from './leads/escalation.service';
+import { HandoverService } from './leads/handover.service';
+import { CampaignsController } from './campaigns/campaigns.controller';
+import { CampaignsService } from './campaigns/campaigns.service';
 import { DealsController } from './deals/deals.controller';
 import { DealPlansController, ProjectPlansController } from './deals/plans.controller';
 import { PlansService } from './deals/plans.service';
@@ -20,6 +23,8 @@ const providers = [
   AccessService,
   AssignmentService,
   EscalationService,
+  HandoverService,
+  CampaignsService,
   DealsService,
   PlansService,
   StorageService,
@@ -32,7 +37,7 @@ const providers = [
  * notifications, clock), never on HR or Finance, so it can be sold on its own.
  */
 @Module({
-  controllers: [LeadsController, DealPlansController, ProjectPlansController, DealsController, AttachmentsController, PerformanceController, InventoryController],
+  controllers: [LeadsController, CampaignsController, DealPlansController, ProjectPlansController, DealsController, AttachmentsController, PerformanceController, InventoryController],
   providers,
   exports: providers,
 })

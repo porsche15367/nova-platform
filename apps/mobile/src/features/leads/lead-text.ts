@@ -42,3 +42,25 @@ export function waLink(phone: string) {
 export function telLink(phone: string) {
   return `tel:+${normalizePhone(phone)}`;
 }
+
+/** "26 Dec, 5:00 pm · Our office" */
+export const meetingLine = (i: I18n, l: Pick<LeadSummary, 'meetingAt' | 'meetingPlace'>) =>
+  [i.dt(l.meetingAt), l.meetingPlace ? i.t(`meetings.places.${l.meetingPlace}`) : null]
+    .filter(Boolean)
+    .join(' · ');
+
+/** What comes next, or why it stopped: the callback, the meeting, the attempts or the reason. Null when there is none. */
+export function nextLine(
+  i: I18n,
+  l: Pick<
+    LeadSummary,
+    'status' | 'callbackAt' | 'meetingAt' | 'meetingPlace' | 'notReachableCount' | 'lostReason'
+  >,
+): string | null {
+  if (l.status === 'CALL_BACK' && l.callbackAt) return i.t('leads.callbackAt', { at: i.dt(l.callbackAt) });
+  if (l.status === 'MEETING' && l.meetingAt) return i.t('meetings.at', { at: meetingLine(i, l) });
+  if (l.status === 'NOT_REACHABLE' && l.notReachableCount > 1)
+    return i.t('lost.attempts', { n: l.notReachableCount });
+  if (l.status === 'NOT_INTERESTED' && l.lostReason) return i.t(`lost.reasons.${l.lostReason}`);
+  return null;
+}

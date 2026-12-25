@@ -22,6 +22,37 @@ describe('Record outcome rules', () => {
     ).toBeNull();
   });
 
+  it('needs a time still ahead and a place for a meeting', () => {
+    const base = { action: 'MEETING' as const, at: null, unit: null, value: 0, pages: [] };
+    const soon = new Date(Date.now() + 3_600_000);
+    expect(missingReason(en, base)).toBe('Pick a date and time');
+    expect(missingReason(en, { ...base, meetAt: new Date(Date.now() - 60_000), place: 'OFFICE' })).toBe(
+      'Pick a time that is still ahead',
+    );
+    expect(missingReason(en, { ...base, meetAt: soon })).toBe('Pick where you meet');
+    expect(missingReason(en, { ...base, meetAt: soon, place: 'OFFICE' })).toBeNull();
+  });
+
+  it('needs a reason for Not interested, and a note when it is Other', () => {
+    const base = { action: 'NOT_INTERESTED' as const, at: null, unit: null, value: 0, pages: [] };
+    expect(missingReason(en, base)).toBe('Pick the reason');
+    expect(missingReason(en, { ...base, reason: 'PRICE' })).toBeNull();
+    expect(missingReason(en, { ...base, reason: 'OTHER', note: ' ' })).toBe('Write the reason in the note');
+  });
+
+  it('asks what came of a past meeting before anything else', () => {
+    const base = {
+      action: 'INTERESTED' as const,
+      at: null,
+      unit: null,
+      value: 0,
+      pages: [],
+      askResult: true,
+    };
+    expect(missingReason(en, base)).toBe('Say whether the meeting took place');
+    expect(missingReason(en, { ...base, result: 'NO_SHOW' })).toBeNull();
+  });
+
   it('needs a unit, a value and all 5 contract pages for a deal', () => {
     const base = { action: 'RESERVATION' as const, at: null };
     expect(missingReason(en, { ...base, unit: null, value: 0, pages: [] })).toBe('Pick a unit');

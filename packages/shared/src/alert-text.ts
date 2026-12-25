@@ -1,7 +1,7 @@
 import { ar, en, type Dict } from './dict';
 import type { NotificationItem } from './api-types';
 import { fmtEgp } from './finance';
-import { fmtDay, fmtMonth, type Locale } from './format';
+import { fmtDateTime, fmtDay, fmtMonth, type Locale } from './format';
 
 /** What alertText needs from a translator: the I18n of the web and mobile apps fits. */
 export interface Words {
@@ -65,6 +65,8 @@ export function alertText(
     amount: fmtEgp(Number(d.amount ?? 0)),
     from: d.from ? fmtDay(String(d.from), i.locale) : '',
     until: d.until ? fmtDay(String(d.until), i.locale) : '',
+    at: d.meetingAt ? fmtDateTime(String(d.meetingAt), i.locale) : '',
+    place: d.meetingPlace ? ` · ${i.t(`meetings.places.${d.meetingPlace}`)}` : '',
     reason: String(d.reason ?? '').replace(/[.。!?؟]+$/u, ''),
   };
   const fill = (s: string) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));

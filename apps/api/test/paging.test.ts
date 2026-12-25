@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { resetInfra } from './setup';
+import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 
@@ -35,7 +36,7 @@ beforeAll(async () => {
   for (let i = 0; i < LEADS; i++) {
     const r = await ops
       .post('/api/leads')
-      .send({ phone: `0109${String(3000000 + i * 53).slice(-7)}`, clientName: `Page ${i}`, source: 'FACEBOOK', propertyType: 'APARTMENT' });
+      .send({ phone: `0109${String(3000000 + i * 53).slice(-7)}`, clientName: `Page ${i}`, campaignId: await campaign('FACEBOOK'), propertyType: 'APARTMENT' });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     for (const [by, who] of [['ops', 'omar'], ['omar', 'mahmoud'], ['mahmoud', 'youssef']] as const) {
       await (await as(by)).post(`/api/leads/${r.body.id}/assign`).send({ toUserId: U(who) }).expect(201);

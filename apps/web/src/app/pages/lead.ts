@@ -1,9 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { RECYCLABLE_STATUSES, type LeadEvent } from '@nova/shared';
-import { api, errorMessage, query } from '../core/api';
+import { RECYCLABLE_STATUSES, type CampaignOption, type LeadEvent, type MeetingPlace } from '@nova/shared';
+import { api, errorMessage, query, QueryRegistry } from '../core/api';
+import { en } from '../core/dict';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
+import { campaignError } from '../ui/campaign-dialog';
+import { CampaignPicker } from '../ui/campaign-picker';
+import { Flash } from '../ui/flash';
 import { LeadText, ResponseClock } from '../ui/lead-bits';
 import { MoveLeadDialog } from '../ui/move-lead-dialog';
 import { Empty, Notice, OutcomeBadge, PageHeader, PanelTitle } from '../ui/ui';
@@ -13,7 +17,7 @@ const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'
 /** One lead with its whole lifecycle. Salesmen get the details only: the API leaves history out for them. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, Notice, OutcomeBadge, PageHeader, PanelTitle, ResponseClock],
+  imports: [RouterLink, CampaignPicker, Empty, Notice, OutcomeBadge, PageHeader, PanelTitle, ResponseClock],
   host: { class: 'contents' },
   template: `
     @if (q.error() && !q.data()) {
@@ -46,7 +50,32 @@ const PATH_EVENTS = ['CREATED', 'ASSIGNED', 'MOVED', 'AUTO_SWITCHED', 'RECYCLED'
                 <dd class="m-0 font-semibold">{{ row[1] }}</dd>
               </div>
             }
+            @if (l.campaign !== undefined) {
+              <div>
+                <dt class="text-[13px] text-ink-muted">{{ i.t('campaigns.campaign') }}</dt>
+                <dd class="m-0 font-semibold">
+                  {{ l.campaign?.name ?? i.t('campaigns.none') }}
+                  @if (canSetCampaign() && !changing()) {
+                    <button type="button" class="link ms-1 min-h-8 text-[13px]" (click)="startCampaign()">{{ i.t('campaigns.change') }}</button>
+                  }
+                </dd>
+              </div>
+            }
           </dl>
+          @if (changing()) {
+            <form class="flex flex-col gap-3 rounded-lg border border-line p-4" (submit)="$event.preventDefault(); saveCampaign()">
+              <h3 class="m-0 text-sm font-semibold">{{ i.t('campaigns.changeTitle') }}</h3>
+              <nv-campaign-picker [optional]="l.kind === 'COLD'" [(value)]="campaign" />
+              <p class="m-0 text-[13px] text-ink-muted">{{ i.t('campaigns.changeNote') }}</p>
+              @if (campaignMsg()) {
+                <nv-notice tone="error">{{ campaignMsg() }}</nv-notice>
+              }
+              <div class="flex gap-2">
+                <button type="submit" class="btn btn-primary" [disabled]="saving() || (!campaign() && l.kind !== 'COLD')">{{ i.t('common.save') }}</button>
+                <button type="button" class="btn btn-ghost" (click)="changing.set(false)">{{ i.t('common.cancel') }}</button>
+              </div>
+            </form>
+          }
           @if (l.note) {
             <p class="m-0 text-ink-muted">{{ l.note }}</p>
           }
@@ -146,6 +175,34 @@ export class LeadPage {
     const l = this.q.data();
     return !!l && RECYCLABLE_STATUSES.includes(l.status) && this.s.has('CEO', ...(this.rules.data()?.recycleRoles ?? []));
   });
+  /** The people who run campaigns correct a lead's campaign; everyone else just reads it. */
+  protected readonly canSetCampaign = computed(() => this.s.has('CEO', 'GM', 'OPERATIONS', 'ADMIN'));
+  private readonly registry = inject(QueryRegistry);
+  private readonly flash = inject(Flash);
+  protected readonly changing = signal(false);
+  protected readonly campaign = signal<CampaignOption | null>(null);
+  protected readonly campaignMsg = signal('');
+  protected readonly saving = signal(false);
+  protected startCampaign() {
+    const l = this.q.data();
+    this.campaign.set(l?.campaign ? { ...l.campaign, channel: l.source, status: 'ACTIVE' } : null);
+    this.campaignMsg.set('');
+    this.changing.set(true);
+  }
+  protected async saveCampaign() {
+    this.saving.set(true);
+    this.campaignMsg.set('');
+    try {
+      await api.leads.setCampaign(this.id(), this.campaign()?.id ?? null);
+      this.changing.set(false);
+      this.registry.invalidate('lead', 'leads', 'campaigns');
+      this.flash.show(this.i.t('campaigns.changed'));
+    } catch (e) {
+      this.campaignMsg.set(campaignError(this.i, e));
+    } finally {
+      this.saving.set(false);
+    }
+  }
   /** The lead carries its newest 50 events; "Show older" adds earlier pages on top, oldest first. */
   private readonly older = signal<LeadEvent[]>([]);
   private readonly moreCursor = signal<string | null | undefined>(undefined);
@@ -164,6 +221,7 @@ export class LeadPage {
       this.older.set([]);
       this.moreCursor.set(undefined);
       this.olderError.set(null);
+      this.changing.set(false);
     });
   }
   protected async showOlder() {
@@ -197,6 +255,7 @@ export class LeadPage {
       [t('common.holder'), `${l.holder?.name ?? '—'} (${t(`stages.${l.stage}`)})`],
       [t('common.team'), l.team?.name ?? '—'],
       [t('common.salesManager'), l.salesManager?.name ?? '—'],
+      ...this.txt.progress(l),
     ];
   });
 
@@ -207,6 +266,13 @@ export class LeadPage {
   }
   protected str = (v: unknown) => String(v ?? '');
 
+  /** Reasons Nova writes itself are saved in English; everything else is as the manager typed it. */
+  private reason(r: string | undefined) {
+    if (!r || this.i.locale === 'en') return r;
+    const key = Object.entries(en.history.system).find(([, v]) => v === r)?.[0];
+    return key ? this.i.t(`history.system.${key}`) : r;
+  }
+
   protected describe(e: LeadEvent) {
     const t = this.i.t;
     const d = e.data as Record<string, string | number | null | string[] | undefined>;
@@ -215,10 +281,17 @@ export class LeadPage {
       n: Number(d['minutes'] ?? 15),
       action: d['action'] ? t(`actions.${d['action']}`) : '',
       code: String(d['code'] ?? ''),
-      status: d['to'] ? t(`propStatus.${d['to']}`) : '',
+      status: e.type === 'UNIT_RELEASED' && d['to'] ? t(`propStatus.${d['to']}`) : '',
+      campaign: String(d['to'] ?? t('campaigns.none')),
     });
     const detail = [
-      d['reason'] as string | undefined,
+      // What came of the meeting booked before, then what was planned or decided now.
+      d['meetingResult'] ? t(`meetings.result.${d['meetingResult']}`) : undefined,
+      e.type === 'ACTION' && d['meetingAt'] ? `${t('meetings.meeting')}: ${this.txt.meeting({ meetingAt: String(d['meetingAt']), meetingPlace: (d['meetingPlace'] ?? null) as MeetingPlace | null })}` : undefined,
+      d['lostReason'] ? t(`lost.reasons.${d['lostReason']}`) : undefined,
+      d['attempt'] ? t('history.attempt', { n: Number(d['attempt']) }) : undefined,
+      e.type === 'CAMPAIGN_CHANGED' ? t('history.was', { name: String(d['from'] ?? t('campaigns.none')) }) : undefined,
+      this.reason(d['reason'] as string | undefined),
       d['note'] as string | undefined,
       d['callbackAt'] ? `${t('leads.callbackDate')}: ${this.i.dt(String(d['callbackAt']))}` : undefined,
       d['minutesToAction'] != null ? this.i.dur(Number(d['minutesToAction'])) : undefined,

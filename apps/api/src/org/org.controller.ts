@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { ORG_UNIT_KINDS, ROLES } from '@nova/shared';
+import { HANDOVER_CHOICES, ORG_UNIT_KINDS, ROLES, type HandoverChoice } from '@nova/shared';
 import { ZodPipe } from '../common/zod.pipe';
 import { pageQuery } from '../common/page';
 import { CurrentActor, NoCompanyNeeded, Roles, type CompanyActor } from '../auth/decorators';
@@ -30,8 +30,10 @@ const updateUserSchema = z.object({
   phone: z.string().nullish(),
 });
 const passwordSchema = z.object({ password: z.string().min(10, 'At least 10 characters') });
-const activeSchema = z.object({ active: z.boolean() });
-const moveSchema = z.object({ orgUnitId: z.string().uuid(), role: z.enum(ROLES) });
+/** Who takes the open leads of someone who leaves. Needed only when there are some and someone can take them. */
+const handover = z.enum(HANDOVER_CHOICES).optional();
+const activeSchema = z.object({ active: z.boolean(), handover });
+const moveSchema = z.object({ orgUnitId: z.string().uuid(), role: z.enum(ROLES), handover });
 const renameSchema = z.object({ name: z.string().min(1).max(80) });
 const membershipSchema = z.object({
   userId: z.string().uuid(),
@@ -137,7 +139,18 @@ export class OrgController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodPipe(activeSchema)) b: z.infer<typeof activeSchema>,
   ) {
-    return this.org.setActive(actor, id, b.active);
+    return this.org.setActive(actor, id, b.active, b.handover);
+  }
+
+  /** How many open leads this person would leave behind, and who could take them. */
+  @Roles('CEO', 'GM', 'ADMIN')
+  @Get('users/:id/handover')
+  handoverPlan(
+    @CurrentActor() actor: CompanyActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodPipe(z.object({ membershipId: z.string().uuid().optional() }))) q: { membershipId?: string },
+  ) {
+    return this.org.handoverPlan(actor, id, q.membershipId);
   }
 
   @Roles('CEO', 'GM', 'ADMIN')
@@ -174,8 +187,12 @@ export class OrgController {
 
   @Roles('CEO', 'GM', 'ADMIN')
   @Delete('memberships/:id')
-  async removeMembership(@CurrentActor() actor: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
-    await this.org.deactivateMembership(actor, actor.companyId, id);
+  async removeMembership(
+    @CurrentActor() actor: CompanyActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodPipe(z.object({ handover }))) q: { handover?: HandoverChoice },
+  ) {
+    await this.org.deactivateMembership(actor, actor.companyId, id, q.handover);
     return { ok: true };
   }
 }
