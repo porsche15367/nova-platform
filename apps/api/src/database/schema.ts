@@ -50,6 +50,8 @@ import {
   PROPERTY_TYPES,
   ROLES,
   type AccountPurpose,
+  type AuditData,
+  type AuditType,
   type CollectionEvent,
   type CompanyRules,
   type FinanceEventItem,
@@ -185,6 +187,27 @@ export const sessions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('sessions_user_idx').on(t.userId)],
+);
+
+/**
+ * Admin changes: logins, roles, the org chart, rules and targets. Append-only: a database trigger refuses updates
+ * and deletes. Null company: a change to the group itself, which only the CEO sees.
+ */
+export const auditEvents = pgTable(
+  'audit_events',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    companyId: uuid('company_id').references(() => companies.id),
+    type: text('type').$type<AuditType>().notNull(),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => users.id),
+    /** Whose login, role or target changed. */
+    subjectId: uuid('subject_id').references(() => users.id),
+    data: jsonb('data').$type<AuditData>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index('audit_events_page_idx').on(t.companyId, t.id.desc().nullsLast())],
 );
 
 // ---------- Rules and targets ----------

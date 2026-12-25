@@ -578,6 +578,31 @@ export const en = {
     signOutTitle: 'Sign out of Nova Properties?', signOutBody: 'You stop getting alerts on this phone until you sign in again.',
     role: 'Role', reportsTo: 'Reports to', assignedToYou: 'Assigned to you', markAllRead: 'Mark all read', oneRoom: '1 room', pushUrgent: 'Urgent lead alerts', insights: 'Insights', tabLeads: 'Leads', tabAlerts: 'Alerts', pushOther: 'Other alerts',
   },
+  audit: {
+    title: 'Changes', subtitle: 'Who changed logins, roles, rules and the org chart in {company}, newest first. Nobody can edit or delete this.',
+    search: 'Search by person', kind: 'Kind of change', by: 'by {name}', was: 'was', on: 'On', off: 'Off', empty: 'Empty', nobody: 'Nobody',
+    none: 'No changes recorded yet. Every change from now on shows here.', noMatch: 'No changes match.',
+    groups: { LOGINS: 'Logins and passwords', ROLES: 'Roles', RULES: 'Rules and targets', ORG: 'Org chart' },
+    ev: {
+      LOGIN_CREATED: '{name} was added as {role} in {unit}', LOGIN_CHANGED: 'Details of {name} were changed',
+      PASSWORD_RESET: 'A new password was set for {name}', PASSWORD_CHANGED: '{name} changed their own password',
+      LOGIN_OFF: 'The login of {name} was turned off', LOGIN_ON: 'The login of {name} was turned back on',
+      ROLE_GIVEN: '{name} was given a role: {role} in {unit}', ROLE_REMOVED: '{name} lost a role: {role} in {unit}',
+      ROLE_MOVED: '{name} was moved from {fromRole} in {fromUnit} to {role} in {unit}',
+      RULES_CHANGED: 'The rules were changed', TARGET_SET: 'A personal target was set for {name}', TARGET_REMOVED: 'The personal target of {name} was removed',
+      UNIT_ADDED: '{unit} ({kind}) was added under {under}', UNIT_RENAMED: '{fromUnit} was renamed to {unit}', UNIT_REMOVED: '{unit} ({kind}) was removed',
+      COMPANY_ADDED: 'The company {unit} was added', SECTOR_ADDED: 'The sector {unit} was added',
+    },
+    fields: {
+      name: 'Name', email: 'Email', phone: 'Phone', reason: 'Reason',
+      clockMinutes: 'First action within (minutes)', coldCallsUseClock: 'Cold calls use the clock', alertRoles: 'Who gets the alert',
+      sameTeam: { enabled: 'Auto-switch to the same team', afterMinutes: 'Same team, after (minutes)', maxSalesmen: 'Same team, teammates to try' },
+      sameUnit: { enabled: 'Auto-switch to another team', afterMinutes: 'Another team, after (minutes)' },
+      otherUnit: { enabled: 'Auto-switch to another sales manager', afterMinutes: 'Another sales manager, after (minutes)' },
+      interestedPerDay: 'Interested per day', meetingsPerWeek: 'Meetings per week',
+      recycleRoles: 'Who can recycle', recycleSuggestAfterDays: 'Suggest recycling after (days)', reservationDays: 'A reservation holds for (days)',
+    },
+  },
 };
 
 type Shape<T> = { [K in keyof T]: T[K] extends string ? string : T[K] extends readonly string[] ? string[] : Shape<T[K]> };
@@ -1162,5 +1187,30 @@ export const ar: Dict = {
     themeSystem: 'إعداد الهاتف', themeLight: 'فاتح', themeDark: 'داكن',
     signOutTitle: 'تسجيل الخروج من نوفا العقارية؟', signOutBody: 'لن تصلك التنبيهات على هذا الهاتف حتى تسجّل الدخول مرة أخرى.',
     role: 'الدور', reportsTo: 'يتبع', assignedToYou: 'وصلك في', markAllRead: 'قراءة الكل', oneRoom: 'غرفة واحدة', pushUrgent: 'تنبيهات العملاء العاجلة', insights: 'المؤشرات', tabLeads: 'العملاء', tabAlerts: 'التنبيهات', pushOther: 'تنبيهات أخرى',
+  },
+  audit: {
+    title: 'التغييرات', subtitle: 'من غيّر الحسابات والأدوار والقواعد والهيكل في {company}، الأحدث أولًا. لا يمكن لأحد تعديل هذا السجل أو حذفه.',
+    search: 'ابحث باسم الشخص', kind: 'نوع التغيير', by: 'بواسطة {name}', was: 'كان', on: 'مفعّل', off: 'متوقف', empty: 'فارغ', nobody: 'لا أحد',
+    none: 'لا توجد تغييرات مسجّلة بعد. كل تغيير من الآن يظهر هنا.', noMatch: 'لا توجد تغييرات مطابقة.',
+    groups: { LOGINS: 'الحسابات وكلمات المرور', ROLES: 'الأدوار', RULES: 'القواعد والأهداف', ORG: 'الهيكل التنظيمي' },
+    ev: {
+      LOGIN_CREATED: 'تمت إضافة {name} بدور {role} في {unit}', LOGIN_CHANGED: 'تم تغيير بيانات {name}',
+      PASSWORD_RESET: 'تم تعيين كلمة مرور جديدة لـ {name}', PASSWORD_CHANGED: 'تغيير كلمة المرور من صاحب الحساب: {name}',
+      LOGIN_OFF: 'تم إيقاف حساب {name}', LOGIN_ON: 'تمت إعادة تشغيل حساب {name}',
+      ROLE_GIVEN: 'تم إعطاء {name} دورًا: {role} في {unit}', ROLE_REMOVED: 'تمت إزالة دور من {name}: {role} في {unit}',
+      ROLE_MOVED: 'تم نقل {name} من {fromRole} في {fromUnit} إلى {role} في {unit}',
+      RULES_CHANGED: 'تم تغيير القواعد', TARGET_SET: 'تم تحديد هدف شخصي لـ {name}', TARGET_REMOVED: 'تمت إزالة الهدف الشخصي لـ {name}',
+      UNIT_ADDED: 'تمت إضافة {unit} ({kind}) تحت {under}', UNIT_RENAMED: 'تم تغيير اسم {fromUnit} إلى {unit}', UNIT_REMOVED: 'تم حذف {unit} ({kind})',
+      COMPANY_ADDED: 'تمت إضافة شركة {unit}', SECTOR_ADDED: 'تمت إضافة قطاع {unit}',
+    },
+    fields: {
+      name: 'الاسم', email: 'البريد الإلكتروني', phone: 'الهاتف', reason: 'السبب',
+      clockMinutes: 'أول إجراء خلال (دقائق)', coldCallsUseClock: 'المكالمات الباردة تستخدم المؤقت', alertRoles: 'من يصله التنبيه',
+      sameTeam: { enabled: 'النقل التلقائي داخل الفريق', afterMinutes: 'داخل الفريق، بعد (دقيقة)', maxSalesmen: 'داخل الفريق، عدد الزملاء المجرَّبين' },
+      sameUnit: { enabled: 'النقل التلقائي لفريق آخر', afterMinutes: 'فريق آخر، بعد (دقيقة)' },
+      otherUnit: { enabled: 'النقل التلقائي لمدير مبيعات آخر', afterMinutes: 'مدير مبيعات آخر، بعد (دقيقة)' },
+      interestedPerDay: 'مهتمون يوميًا', meetingsPerWeek: 'مقابلات أسبوعيًا',
+      recycleRoles: 'من يمكنه إعادة التوزيع', recycleSuggestAfterDays: 'اقتراح إعادة التوزيع بعد (أيام)', reservationDays: 'مدة الحجز (أيام)',
+    },
   },
 };

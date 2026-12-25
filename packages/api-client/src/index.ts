@@ -3,6 +3,8 @@ import type {
   PersonRef,
   ReferrerInput,
   UnitMatches,
+  AuditGroup,
+  AuditItem,
   AccountInput,
   AccountItem,
   AccountStatement,
@@ -510,6 +512,10 @@ export function createApiClient(opts: ClientOptions) {
         reason?: string | null;
       }) => call('PUT', '/settings/targets', t),
       removeTarget: (userId: string) => call('DELETE', `/settings/targets/${userId}`),
+    },
+    audit: {
+      /** Admin changes, newest first. GM and CEO only. */
+      list: (q: { group?: AuditGroup; q?: string; limit?: number; cursor?: string } = {}) => call<Page<AuditItem>>('GET', '/audit', undefined, q),
     },
     org: {
       companies: () => call<CompanyItem[]>('GET', '/org/companies'),

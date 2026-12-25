@@ -115,6 +115,10 @@ The CEO, the GM and admins manage people from **People and teams**:
   narrow. Pick a box to see everyone in it, add a department, sales unit or team under it, rename it, or
   remove it while it is empty and no lead has passed through it, so history stays whole.
 - **Companies** (CEO only): add a group company and switch into it to build its chart and add its GM.
+- **Changes** (CEO and GM): who changed what and when, with old and new values: logins, passwords (never the password
+  itself), roles, the org chart, rules and targets. Each line is written to `audit_events` in the same transaction as the
+  change, by `logAudit` in `apps/api/src/audit/audit.ts`; a new admin action must call it too. A login shared by two
+  companies shows in both. Finance keeps its own History.
 
 ## Run it locally
 
@@ -170,7 +174,7 @@ private network, so the login cookie stays first-party and there is no CORS to m
 - Sessions are server-side, behind an httpOnly SameSite cookie (bearer token for mobile), sliding 7 days and never
   over 30 (`SESSION_MAX_DAYS`). Signing out, a password reset or turning a login off also cuts its live alert connections at once.
 - Every query is scoped by company and by the caller's place in the org chart.
-- Lead history is append-only at the database level.
+- Lead history and the record of admin changes are append-only at the database level.
 - Contract files are private and only reachable through short-lived signed links, for people who can see the deal.
 
 ## Backups and error tracking

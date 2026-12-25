@@ -1,5 +1,5 @@
 {
-  "id": "c4482a64-c2d9-49bb-a26c-f591a19cc8c4",
+  "id": "bae6927a-43e6-40d9-bc6a-c9f00df49c28",
   "prevId": "2b72c5d3-ca7e-436f-a44f-23f51245b3eb",
   "version": "7",
   "dialect": "postgresql",
@@ -127,6 +127,125 @@
           "tableTo": "users",
           "columnsFrom": [
             "uploaded_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.audit_events": {
+      "name": "audit_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigserial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject_id": {
+          "name": "subject_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "data": {
+          "name": "data",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "audit_events_page_idx": {
+          "name": "audit_events_page_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "audit_events_company_id_companies_id_fk": {
+          "name": "audit_events_company_id_companies_id_fk",
+          "tableFrom": "audit_events",
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "audit_events_actor_id_users_id_fk": {
+          "name": "audit_events_actor_id_users_id_fk",
+          "tableFrom": "audit_events",
+          "tableTo": "users",
+          "columnsFrom": [
+            "actor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "audit_events_subject_id_users_id_fk": {
+          "name": "audit_events_subject_id_users_id_fk",
+          "tableFrom": "audit_events",
+          "tableTo": "users",
+          "columnsFrom": [
+            "subject_id"
           ],
           "columnsTo": [
             "id"
@@ -2415,30 +2534,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "list_price": {
-          "name": "list_price",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_on": {
-          "name": "expires_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expiry_warned_on": {
-          "name": "expiry_warned_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expiry_told_on": {
-          "name": "expiry_told_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2540,37 +2635,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "deals_lead_idx": {
-          "name": "deals_lead_idx",
-          "columns": [
-            {
-              "expression": "lead_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "deals_expiry_idx": {
-          "name": "deals_expiry_idx",
-          "columns": [
-            {
-              "expression": "expires_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"deals\".\"kind\" = 'RESERVATION' and \"deals\".\"expires_on\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -7263,24 +7327,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "referred_by_client_id": {
-          "name": "referred_by_client_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "referred_by_user_id": {
-          "name": "referred_by_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "referred_by_name": {
-          "name": "referred_by_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "project": {
           "name": "project",
           "type": "text",
@@ -7928,32 +7974,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "leads_referred_by_client_id_clients_id_fk": {
-          "name": "leads_referred_by_client_id_clients_id_fk",
-          "tableFrom": "leads",
-          "tableTo": "clients",
-          "columnsFrom": [
-            "referred_by_client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "leads_referred_by_user_id_users_id_fk": {
-          "name": "leads_referred_by_user_id_users_id_fk",
-          "tableFrom": "leads",
-          "tableTo": "users",
-          "columnsFrom": [
-            "referred_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "leads_holder_user_id_users_id_fk": {
           "name": "leads_holder_user_id_users_id_fk",
           "tableFrom": "leads",
@@ -8049,12 +8069,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "leads_one_referrer_ck": {
-          "name": "leads_one_referrer_ck",
-          "value": "num_nonnulls(\"leads\".\"referred_by_client_id\", \"leads\".\"referred_by_user_id\", \"leads\".\"referred_by_name\") <= 1"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.memberships": {
@@ -10137,10 +10152,7 @@
         "UNIT_RELEASED",
         "MEETING_DUE",
         "MEETING_MISSED",
-        "CAMPAIGN_CHANGED",
-        "RESERVATION_EXTENDED",
-        "RESERVATION_ENDED",
-        "REFERRAL_CHANGED"
+        "CAMPAIGN_CHANGED"
       ]
     },
     "public.lead_kind": {

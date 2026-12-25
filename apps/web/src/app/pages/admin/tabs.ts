@@ -8,13 +8,13 @@ import { Session } from '../../core/session';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, RouterLinkActive],
   template: `
-    <nav [attr.aria-label]="i.t('nav.admin')" class="flex gap-1 border-b border-line">
+    <nav [attr.aria-label]="i.t('nav.admin')" class="flex gap-1 overflow-x-auto border-b border-line">
       @for (tab of tabs(); track tab.href) {
         <a
           [routerLink]="tab.href"
           routerLinkActive="border-action! text-action!"
           ariaCurrentWhenActive="page"
-          class="-mb-px border-b-2 border-transparent px-4 py-2.5 text-sm font-semibold text-ink-muted no-underline hover:text-ink"
+          class="border-b-2 whitespace-nowrap border-transparent px-4 max-sm:px-2.5 py-2.5 text-sm font-semibold text-ink-muted no-underline hover:text-ink"
         >
           {{ tab.label }}
         </a>
@@ -29,5 +29,6 @@ export class AdminTabs {
     { href: '/admin/people', label: this.i.t('admin.people') },
     { href: '/admin/org', label: this.i.t('admin.org') },
     ...(this.s.has('CEO') ? [{ href: '/admin/companies', label: this.i.t('admin.companies') }] : []),
+    ...(this.s.has('CEO', 'GM') ? [{ href: '/admin/changes', label: this.i.t('audit.title') }] : []),
   ]);
 }
