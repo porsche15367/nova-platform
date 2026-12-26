@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, Router, type UrlTree } from '@angular/router';
 import type { Me, Role } from '@nova/shared';
 import { api, ApiError } from './api';
 import { FINANCE_HOME } from './finance-nav';
@@ -10,6 +10,7 @@ const ROLE_ORDER: AnyRole[] = ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_L
 /** Who is signed in, and their roles in the active company. */
 @Injectable({ providedIn: 'root' })
 export class Session {
+  private readonly router = inject(Router);
   readonly me = signal<Me | null>(null);
   readonly unreachable = signal(false);
 
@@ -29,10 +30,10 @@ export class Session {
   readonly modules = computed(() => new Set(this.me()?.activeCompany?.modules ?? []));
   readonly unitName = computed(() => this.mine()[0]?.orgUnitName ?? '');
 
-  /** Where a lead link goes for this user: the lead page for those who can open it, a salesman's own list otherwise, or nowhere. */
-  leadLink(leadId: string): string[] | null {
-    if (this.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN')) return ['/lead', leadId];
-    if (this.has('SALESMAN')) return ['/leads'];
+  /** Where a lead link goes for this user: the lead page for those who can open it, a salesman's own list with that lead open, or nowhere. */
+  leadLink(leadId: string): UrlTree | null {
+    if (this.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN')) return this.router.createUrlTree(['/lead', leadId]);
+    if (this.has('SALESMAN')) return this.router.createUrlTree(['/leads'], { queryParams: { lead: leadId } });
     return null;
   }
 
