@@ -9,6 +9,7 @@ import { CommissionFiller } from '../finance/commissions.service';
 import { StaffCashReminders } from '../finance/staff-cash.service';
 import { MonthlyAlerts } from '../finance/summary.service';
 import { AttendanceClock } from '../hr/attendance-clock.service';
+import { HiringReminders } from '../hr/hiring-reminders.service';
 import { LeavingReminders } from '../hr/leaving-reminders.service';
 import { PayrollReminders } from '../hr/payroll-reminders.service';
 import { FileReminders } from '../hr/file-reminders.service';
@@ -35,6 +36,7 @@ export class CollectionWorker implements OnApplicationBootstrap, OnApplicationSh
     private readonly attendance: AttendanceClock,
     private readonly payroll: PayrollReminders,
     private readonly leaving: LeavingReminders,
+    private readonly hiring: HiringReminders,
   ) {}
 
   onApplicationBootstrap() {
@@ -45,7 +47,7 @@ export class CollectionWorker implements OnApplicationBootstrap, OnApplicationSh
   async run() {
     if (this.busy) return;
     this.busy = true;
-    for (const [name, list] of [['Collection', this.reminders], ['Cheque', this.cheques], ['Staff cash', this.staff], ['Regular payment', this.regulars], ['Commission', this.commissions], ['Commission due', this.earned], ['Monthly', this.monthly], ['Reservation', this.reservations], ['Employee file', this.files], ['Attendance', this.attendance], ['Payroll', this.payroll], ['Leaving', this.leaving]] as const) {
+    for (const [name, list] of [['Collection', this.reminders], ['Cheque', this.cheques], ['Staff cash', this.staff], ['Regular payment', this.regulars], ['Commission', this.commissions], ['Commission due', this.earned], ['Monthly', this.monthly], ['Reservation', this.reservations], ['Employee file', this.files], ['Attendance', this.attendance], ['Payroll', this.payroll], ['Leaving', this.leaving], ['Hiring', this.hiring]] as const) {
       try {
         await list.sweep();
       } catch (e) {

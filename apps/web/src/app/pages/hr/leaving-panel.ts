@@ -114,6 +114,7 @@ export class LeavingForm {
           <p class="m-0 text-[13px] text-ink-muted">{{ i.t('hr.moves.withdrawUntil', { day: day(x) }) }}</p>
         }
         <nv-leave-steps [steps]="l.steps" />
+        <a class="link self-start text-[13px] font-semibold" routerLink="/hiring" [queryParams]="{ job: e().jobTitle, place: e().places[0]?.unit, reason: i.t('hr.hiring.replaceReason', { name: e().name }) }">{{ i.t('hr.hiring.replace') }}</a>
       }
       @if (saving.error(); as x) {
         <nv-notice tone="error">{{ x }}</nv-notice>

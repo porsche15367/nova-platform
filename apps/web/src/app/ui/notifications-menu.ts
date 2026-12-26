@@ -55,6 +55,19 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   ADVANCE_AGREED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
   ADVANCE_REJECTED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
   ADVANCE_TO_PAY: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
+  HIRE_ASKED: { icon: 'users', tint: 'bg-clock-soft text-clock-ink' },
+  HIRE_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
+  HIRE_REFUSED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
+  CANDIDATE_SENT: { icon: 'user', tint: 'bg-clock-soft text-clock-ink' },
+  INTERVIEW_SET: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
+  INTERVIEW_OFF: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
+  INTERVIEW_SOON: { icon: 'clock', tint: 'bg-clock-soft text-clock-ink' },
+  INTERVIEW_ANSWER: { icon: 'message', tint: 'bg-clock-soft text-clock-ink' },
+  INTERVIEW_ANSWERED: { icon: 'message', tint: 'bg-positive-soft text-positive' },
+  OFFER_ASKED: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
+  OFFER_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
+  OFFER_REFUSED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
+  FRIEND_HIRED: { icon: 'handshake', tint: 'bg-positive-soft text-positive' },
   EMPLOYEE_JOINED: { icon: 'user', tint: 'bg-action-soft text-action' },
   RESIGNED: { icon: 'logout', tint: 'bg-clock-soft text-clock-ink' },
   RESIGNATION_WITHDRAWN: { icon: 'check', tint: 'bg-positive-soft text-positive' },
@@ -94,6 +107,12 @@ export const notificationLook = (n: NotificationItem): Look => LOOK[n.type] ?? {
 /** Where a notification leads: deal news opens Deals (or My deals for a salesman), the rest opens the lead. */
 export function notificationLink(s: Session, n: NotificationItem): string[] | UrlTree | null {
   if (n.data['myWork']) return s.modules().has('hr') ? ['/my-work'] : null;
+  if (n.data['interview']) return s.modules().has('hr') ? (s.has('CEO') ? ['/hiring'] : ['/my-work']) : null;
+  if (n.data['candidateId']) return s.modules().has('hr') && s.has('CEO', 'HR') ? ['/hiring/candidates', String(n.data['candidateId'])] : null;
+  if (n.data['hiring']) {
+    if (!s.modules().has('hr') || !s.has('CEO', 'HR', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER')) return null;
+    return n.data['openingId'] && s.has('CEO', 'HR') ? ['/hiring/jobs', String(n.data['openingId'])] : ['/hiring'];
+  }
   if (n.data['moves']) return s.modules().has('hr') && s.has('CEO', 'HR') ? ['/moves'] : null;
   // Whoever turns logins on and off meets the person among the logins; HR lands on the file.
   if (n.type === 'EMPLOYEE_JOINED') return s.has('CEO', 'GM', 'ADMIN') ? ['/admin/org'] : null;

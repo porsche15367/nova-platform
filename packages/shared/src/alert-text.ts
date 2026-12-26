@@ -41,7 +41,7 @@ export function alertText(
   const mine = !!meId && d.holderUserId === meId && n.type === 'CLOCK_EXPIRED';
   const pair = i.raw<string[]>(mine ? 'alerts.text.CLOCK_EXPIRED_MINE' : `alerts.text.${n.type}`);
   // Older alerts, and an approval handed over for good, read as they were written.
-  const about = n.type === 'APPROVAL_HANDED' ? d.until : n.type.endsWith('_MANY') ? d.n : (d.client ?? d.payee ?? d.month ?? d.developer ?? d.shareRole ?? d.name ?? d.leaveKind ?? d.letter ?? d.item ?? (n.type.startsWith('RESIGNATION_') ? d.day : null));
+  const about = n.type === 'APPROVAL_HANDED' ? d.until : n.type.endsWith('_MANY') ? d.n : (d.client ?? d.payee ?? d.month ?? d.developer ?? d.shareRole ?? d.name ?? d.job ?? d.leaveKind ?? d.letter ?? d.item ?? (n.type.startsWith('RESIGNATION_') ? d.day : null));
   if (!pair || !about) return { title: n.title, body: n.body };
   const vars: Record<string, string | number> = {
     client: String(d.client),
@@ -65,6 +65,9 @@ export function alertText(
     leave: d.leaveKind ? i.t(`hr.time.kind.${d.leaveKind}`).toLowerCase() : '',
     letter: d.letter ? i.t(`hr.moves.letter.${d.letter}`) : '',
     item: String(d.item ?? ''),
+    job: String(d.job ?? ''),
+    room: String(d.room ?? ''),
+    verdict: d.verdict ? i.t(`hr.hiring.verdict.${d.verdict}`) : '',
     memo: String(d.memo ?? ''),
     number: String(d.number ?? ''),
     amount: fmtEgp(Number(d.amount ?? 0)),
