@@ -21,7 +21,8 @@ import {
 import { addDays, businessDay } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx } from '../database/db';
-import { attendanceDays, attendanceFixes, attendanceRules, clients, commissionApprovals, commissionParts, commissionShares, deals, employees, employeeSalaries, leaveRequests, payrollExtras, payrollRuns, payrollSettings, payrollSlips } from '../database/schema';
+import { attendanceDays, attendanceFixes, attendanceRules, clients, commissionApprovals, commissionParts, commissionShares, deals, employeeLeavings, employees, employeeSalaries, leaveRequests, payrollExtras, payrollRuns, payrollSettings, payrollSlips } from '../database/schema';
+import { unusedDays } from './leave.service';
 
 type Employee = typeof employees.$inferSelect;
 type Salary = typeof employeeSalaries.$inferSelect;
@@ -43,6 +44,8 @@ export interface Draft {
   flags: PayFlag[];
   repayments: Array<{ advanceId: string; amount: number }>;
   approvalIds: string[];
+  /** Their last salary: how they leave, and the unused days of leave it pays, in hundredths. */
+  last: { leavingId: string; days: number } | null;
 }
 /** A month and the days whose attendance it counts. */
 interface Period {
@@ -125,6 +128,7 @@ export class PayrollCalc {
       .innerJoin(clients, eq(clients.id, deals.clientId))
       .where(and(eq(commissionApprovals.companyId, companyId), isNull(commissionApprovals.runId), lt(commissionApprovals.approvedOn, start)))
       .orderBy(asc(commissionApprovals.approvedOn), asc(commissionApprovals.id));
+    const leavings = groupBy(await db.select().from(employeeLeavings).where(and(eq(employeeLeavings.companyId, companyId), inArray(employeeLeavings.status, ['ACCEPTED', 'DONE']))).orderBy(desc(employeeLeavings.createdAt)), (l) => l.employeeId);
     const advances = await this.advances(db, companyId, period.through);
 
     const of = <T extends { employeeId: string }>(rows: T[]) => groupBy(rows, (r) => r.employeeId);
@@ -134,7 +138,10 @@ export class PayrollCalc {
     const law: Omit<InsuranceLaw, 'from'> = s.law ?? insuranceLaw(month);
 
     const people: Draft[] = [];
-    for (const e of list) {
+    for (const file of list) {
+      const leaving = leavings.get(file.id)?.[0];
+      // Someone who gave notice is paid until the agreed last day, even before their file is closed.
+      const e = { ...file, leftOn: file.leftOn ?? leaving?.lastDay ?? null };
       const mine = bySalary.get(e.id) ?? [];
       const old = bySlip.get(e.id) ?? [];
       const flags: PayFlag[] = [];
@@ -164,12 +171,18 @@ export class PayrollCalc {
       }
 
       // What later corrections, a late raise or an early leaving changed in the payrolls before.
-      let room = now.earned;
+      const month0 = e.leftOn?.slice(0, 7);
+      const last = leaving && !leaving.settledRunId && leaving.lastDay <= monthEnd(month) && leaving.lastDay >= `${s.firstMonth}-01` ? { leavingId: leaving.id, days: await unusedDays(db, e, leaving.lastDay) } : null;
+      const unused = last ? Math.round((this.salary(e, mine, month0!).monthly * last.days) / 100 / PAY_DAYS) : 0;
+      if (last) add({ kind: 'LEAVE_DAYS', amount: unused, count: last.days / 100 });
+      let room = now.earned + unused;
       const corrections: PayLine[] = [];
       for (const p of before) {
         const paid = sumOf(old.map((x) => x.s.time.earned[p.month] ?? 0));
         const slip = old.find((x) => x.month === p.month)?.s;
-        const should = works(p) ? pay(p, slip?.time.dayMinutes ?? dayMinutes, slip ? slip.time.free : s.freeMinutes).earned : 0;
+        // The days between a payroll and someone's last one were counted by no other.
+        const days = p.month === month0 && e.leftOn! > p.through ? { ...p, through: e.leftOn! < period.through ? e.leftOn! : period.through } : p;
+        const should = works(p) ? pay(days, slip?.time.dayMinutes ?? dayMinutes, slip ? slip.time.free : s.freeMinutes).earned : 0;
         // What this month can't cover waits for the next one.
         const change = Math.max(-Math.max(0, room), should - paid);
         if (!change) continue;
@@ -184,6 +197,7 @@ export class PayrollCalc {
       const own = byExtra.get(e.id) ?? [];
       for (const x of own) add({ kind: x.kind, amount: takesOff(x.kind) ? -x.amount : x.amount, note: x.reason, ref: x.id });
       if (!lines.length && !flags.length) continue;
+      if (last && lines.length) flags.unshift('LAST_PAY');
 
       const gross = sumOf(lines.map((l) => l.amount));
       const penalties = sumOf(own.filter((x) => x.kind === 'PENALTY').map((x) => x.amount));
@@ -222,7 +236,7 @@ export class PayrollCalc {
       if (net < 0) flags.push('NEGATIVE');
       const method: PayMethod = e.bankAccount && s.bankAccountId ? 'BANK' : 'CASH';
       if (method === 'CASH' && s.bankAccountId && net > 0) flags.push('NO_BANK');
-      people.push({ e, lines, time, gross, taxable, tax, net, companyInsurance, method, flags, repayments, approvalIds: approved.map((x) => x.v.id) });
+      people.push({ e, lines, time, gross, taxable, tax, net, companyInsurance, method, flags, repayments, approvalIds: approved.map((x) => x.v.id), last });
     }
     return { period, people };
   }

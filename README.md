@@ -38,6 +38,11 @@ correction of a paid day comes back as its own line. Tax and insurance figures a
 need a look every January. Once payroll is set up, salaries and commission can't be paid by hand; that rule and the locks on
 approved salaries are triggers in `apps/api/drizzle/0049_payroll_rules.sql`.
 
+Joining and leaving (`src/hr/leaving.service.ts`) follows new people until they have a file, a salary, a login and a place,
+and people on their way out until everything they hold is back. The days the labour law gives (10 to answer a resignation, 10
+to take it back, 15 for a certificate) are in `packages/shared/src/leaving.ts`. The worker accepts a resignation nobody
+answered and reminds HR on the last day. The payroll stops at the accepted last day and pays the unused leave there.
+
 The brokerage module (`apps/api/src/brokerage.module.ts`) depends only on the core (companies, org
 tree, users, settings, notifications, clock), never on HR or Finance, so it can be sold on its own.
 Every business table carries `company_id`; a company bought by an outside client is just another row.

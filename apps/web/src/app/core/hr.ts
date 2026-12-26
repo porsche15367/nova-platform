@@ -37,8 +37,8 @@ export function leaveStatus(i: I18n, r: LeaveItem): { text: string; chip: string
 }
 
 /** Today where the company works, whatever the laptop's clock is set to. */
-export function today(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+export function today(at = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 }
 
 /** HH:MM written the way every other time in Nova is. */

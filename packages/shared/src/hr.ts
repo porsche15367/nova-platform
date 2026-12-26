@@ -1,14 +1,16 @@
 import { ATTENDANCE_ERRORS, type OwnHours } from './attendance';
 import type { PersonRef } from './api-types';
 import { LEAVE_ERRORS } from './leave';
+import { LEAVING_ERRORS } from './leaving';
 import { PAYROLL_ERRORS } from './payroll';
 import type { AuditType } from './audit';
+import type { LetterKind } from './leaving';
 import type { Role } from './roles';
 
 export const CONTRACT_KINDS = ['PERMANENT', 'FIXED'] as const;
 export type ContractKind = (typeof CONTRACT_KINDS)[number];
 
-export const EMPLOYEE_PAPERS = ['ID', 'CONTRACT', 'CERTIFICATE', 'INSURANCE', 'MILITARY', 'CRIMINAL_RECORD', 'OTHER'] as const;
+export const EMPLOYEE_PAPERS = ['ID', 'CONTRACT', 'CERTIFICATE', 'INSURANCE', 'MILITARY', 'CRIMINAL_RECORD', 'RESIGNATION', 'OTHER'] as const;
 export type EmployeePaper = (typeof EMPLOYEE_PAPERS)[number];
 /** A contract's end is on the employee file, so its paper has no date of its own. */
 export const PAPERS_THAT_EXPIRE: readonly EmployeePaper[] = ['ID', 'INSURANCE', 'MILITARY', 'CRIMINAL_RECORD', 'OTHER'];
@@ -32,6 +34,7 @@ export const HR_ERRORS = [
   ...ATTENDANCE_ERRORS,
   ...LEAVE_ERRORS,
   ...PAYROLL_ERRORS,
+  ...LEAVING_ERRORS,
   'NO_FILE',
   'HAS_LEFT',
   'HAS_LOGIN',
@@ -162,6 +165,13 @@ export type EmployeeEventType =
   | 'HOURS_CHANGED'
   | 'LEAVE_ADJUSTED'
   | 'LEAVE_DAYS_SET'
+  | 'LEAVING_ASKED'
+  | 'LEAVING_ACCEPTED'
+  | 'LEAVING_REFUSED'
+  | 'LEAVING_WITHDRAWN'
+  | 'PROPERTY_GIVEN'
+  | 'PROPERTY_BACK'
+  | 'LETTER_GIVEN'
   | 'LEFT'
   | 'CAME_BACK';
 
@@ -176,6 +186,9 @@ export interface EmployeeEventData {
   /** Their own hours, or null for the company's. */
   hours?: string | null;
   checksIn?: boolean;
+  /** The property's name. */
+  name?: string;
+  letter?: LetterKind;
   /** Days of leave added or taken off, or the yearly number set. */
   days?: number | null;
 }

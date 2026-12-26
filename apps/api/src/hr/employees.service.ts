@@ -21,6 +21,7 @@ import {
   type EmployeePaper,
   type EmployeePlace,
   type EmployeeView,
+  type LeavingKind,
   type OwnFileInput,
   type Page,
   type SalaryInput,
@@ -34,7 +35,7 @@ import { keyset, type Key } from '../common/page';
 import { businessDay } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx, Tx } from '../database/db';
-import { auditEvents, employeeDocuments, employeeEvents, employees, employeeSalaries, memberships, orgUnits, users } from '../database/schema';
+import { auditEvents, employeeDocuments, employeeEvents, employeeLeavings, employees, employeeSalaries, leaveAdjustments, memberships, orgUnits, users } from '../database/schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrgService } from '../org/org.service';
 import { addFile } from './employment';
@@ -56,7 +57,7 @@ const salaryIs = (status: SQL) => sql`exists (select 1 from ${employeeSalaries} 
 const paperIs = (kind: EmployeePaper) => sql`exists (select 1 from ${employeeDocuments} d where d.employee_id = ${employees.id} and d.kind = ${kind} and d.removed_at is null)`;
 const WAITING = salaryIs(sql`'PENDING'`);
 /** What the file still lacks, in the order of EMPLOYEE_GAPS. */
-const GAPS = sql<EmployeeGap[]>`array_remove(array[
+export const GAPS = sql<EmployeeGap[]>`array_remove(array[
   case when ${employees.idNumber} is null then 'ID_NUMBER' end,
   case when ${employees.phone} is null then 'PHONE' end,
   case when ${employees.jobTitle} is null then 'JOB' end,
@@ -303,11 +304,16 @@ export class EmployeesService {
   }
 
   async create(a: CompanyActor, b: EmployeeInput): Promise<{ id: string }> {
-    return this.db.transaction(async (tx) => {
+    const made = await this.db.transaction(async (tx) => {
       await this.check(tx, a.companyId, b);
       const e = await addFile(tx, { ...b, companyId: a.companyId }, a.userId);
       return { id: e.id };
     });
+    // Whoever manages logins gives them one, and a place.
+    const managers = (await this.org.membersByRole(a.companyId, ['GM', 'ADMIN'])).map((m) => m.userId);
+    const to = [...new Set(managers.length ? managers : await this.org.ceoIds())].filter((id) => id !== a.userId);
+    if (to.length) await this.notify.send(to, { companyId: a.companyId, type: 'EMPLOYEE_JOINED', title: `${b.name} joins the company`, body: 'Give them a login and a place in the org chart.', data: { name: b.name, day: b.startDate ?? null, by: a.name } });
+    return made;
   }
 
   async update(a: CompanyActor, id: string, b: Partial<EmployeeInput>) {
@@ -344,7 +350,7 @@ export class EmployeesService {
   }
 
   /** The end of someone's work here. Their login goes first, because that is where their clients are handed over. */
-  async leave(a: CompanyActor, id: string, b: { day: string; reason: string }) {
+  async leave(a: CompanyActor, id: string, b: { day: string; reason: string; kind?: LeavingKind }) {
     const today = businessDay();
     await this.db.transaction(async (tx) => {
       const e = await this.lock(tx, a.companyId, id);
@@ -360,6 +366,12 @@ export class EmployeesService {
           .limit(1);
         if (working) hrRefuse('LOGIN_ON');
       }
+      const [open] = await tx.select().from(employeeLeavings).where(and(eq(employeeLeavings.employeeId, id), inArray(employeeLeavings.status, ['ASKED', 'ACCEPTED']))).for('update');
+      // The last salary was worked out for that day.
+      if (open?.settledRunId && open.lastDay !== b.day) hrRefuse('LEAVING_MOVED');
+      const decided = { status: 'DONE' as const, lastDay: b.day, reason: b.reason };
+      if (open) await tx.update(employeeLeavings).set({ ...decided, kind: b.kind ?? open.kind, ...(open.status === 'ASKED' ? { decidedBy: a.userId, decidedAt: new Date() } : {}) }).where(eq(employeeLeavings.id, open.id));
+      else await tx.insert(employeeLeavings).values({ companyId: a.companyId, employeeId: id, kind: b.kind ?? 'OTHER', ...decided, askedBy: a.userId, decidedBy: a.userId, decidedAt: new Date() });
       await tx.update(employees).set({ leftOn: b.day, leftReason: b.reason }).where(eq(employees.id, id));
       await tx
         .update(employeeSalaries)
@@ -376,6 +388,11 @@ export class EmployeesService {
       const e = await this.lock(tx, a.companyId, id);
       if (!e.leftOn) return;
       await tx.update(employees).set({ leftOn: null, leftReason: null }).where(eq(employees.id, id));
+      const [last] = await tx.select().from(employeeLeavings).where(and(eq(employeeLeavings.employeeId, id), eq(employeeLeavings.status, 'DONE'))).orderBy(desc(employeeLeavings.createdAt)).limit(1);
+      if (last) await tx.update(employeeLeavings).set({ status: 'WITHDRAWN' }).where(eq(employeeLeavings.id, last.id));
+      // Days that were paid out can't be taken again.
+      const paid = last?.settledRunId ? Math.round((last.settledDays ?? 0) / 100) : 0;
+      if (paid) await tx.insert(leaveAdjustments).values({ companyId: a.companyId, employeeId: id, days: -paid, reason: 'Paid with the last salary', addedBy: a.userId });
       await this.log(tx, a, id, 'CAME_BACK', { day: businessDay() });
     });
     return { ok: true };

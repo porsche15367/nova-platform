@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
+  accruedDays,
   CALENDAR_KINDS,
   FROM_BALANCE,
   LATE_KINDS,
@@ -30,23 +31,57 @@ import { STRUCTURE_MAX } from '../common/page';
 import { addDays, businessDay } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx, Tx } from '../database/db';
-import { employeeEvents, employees, leaveAdjustments, leaveRequests, memberships, orgUnits, users } from '../database/schema';
+import { employeeEvents, employeeLeavings, employees, leaveAdjustments, leaveRequests, memberships, orgUnits, users } from '../database/schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { awayToday } from '../org/away';
 import { OrgService } from '../org/org.service';
 import { AttendanceService, isWorkday } from './attendance.service';
 import { hrRefuse } from './hr.errors';
+import { managerOf } from './manager';
 
 type Employee = typeof employees.$inferSelect;
 type Request = typeof leaveRequests.$inferSelect;
 
-/** Who can answer for the people in their unit, from the closest up. */
-const HEADS: Role[] = ['TEAM_LEADER', 'SALES_MANAGER', 'DIRECTOR', 'GM'];
 const OPEN = ['MANAGER', 'HR'] as const;
 const LIVE = ['MANAGER', 'HR', 'APPROVED'] as const;
 /** The week to count with until HR sets the working days. */
 const USUAL_WEEK = { workDays: [0, 1, 2, 3, 4], startsAt: '09:00', endsAt: '17:00', grace: 0, since: '0001-01-01' };
 const hhmm = (t: string | null) => t && t.slice(0, 5);
+
+/** What is left on a day, counted from the year of service in which their file was opened. Unused days carry over. */
+export async function leaveBalance(db: DbOrTx, e: Employee, day: string): Promise<LeaveBalance> {
+  const live = await db
+    .select()
+    .from(leaveRequests)
+    .where(and(eq(leaveRequests.employeeId, e.id), inArray(leaveRequests.kind, [...FROM_BALANCE]), inArray(leaveRequests.status, [...LIVE])));
+  if (!e.startDate) return { year: null, used: 0, waiting: 0, left: 0, casualLeft: 0, annualFrom: null };
+  const at = day < e.startDate ? e.startDate : day;
+  const now = serviceYear(e.startDate, at);
+  const opened = businessDay(e.createdAt);
+  const first = serviceYear(e.startDate, opened < e.startDate ? e.startDate : opened);
+  const birth = e.idNumber ? nationalIdBirth(e.idNumber) : null;
+  const [{ extra }] = await db.select({ extra: sql<number>`coalesce(sum(${leaveAdjustments.days}), 0)::int` }).from(leaveAdjustments).where(eq(leaveAdjustments.employeeId, e.id));
+  let given = extra;
+  for (let n = Math.min(first.n, now.n); n <= now.n; n++) given += yearlyDays(e.startDate, n, birth, e.leaveDays);
+  const sum = (rows: Request[]) => rows.reduce((s, r) => s + r.days, 0);
+  const soFar = live.filter((r) => r.fromDay < now.next);
+  const inYear = soFar.filter((r) => r.fromDay >= now.from);
+  return {
+    year: { from: now.from, to: addDays(now.next, -1), days: yearlyDays(e.startDate, now.n, birth, e.leaveDays) },
+    used: sum(inYear.filter((r) => r.status === 'APPROVED')),
+    waiting: sum(inYear.filter((r) => r.status !== 'APPROVED')),
+    left: given - sum(soFar),
+    casualLeft: Math.max(0, LEAVE_LAW.casualYear - sum(inYear.filter((r) => r.kind === 'CASUAL'))),
+    annualFrom: monthsAfter(e.startDate, LEAVE_LAW.afterMonths),
+  };
+}
+
+/** Days of leave someone who leaves is paid for, in hundredths: the last year of service counts for the part they worked. */
+export async function unusedDays(db: DbOrTx, e: Employee, lastDay: string): Promise<number> {
+  const b = await leaveBalance(db, e, lastDay);
+  if (!b.year || lastDay < b.annualFrom!) return 0;
+  return Math.max(0, (b.left - b.year.days) * 100 + accruedDays(b.year.days, b.year.from, addDays(b.year.to, 1), lastDay));
+}
 
 /** Time off: what someone has left, asking for it, and the two answers it needs. */
 @Injectable()
@@ -70,39 +105,13 @@ export class LeaveService {
     return n;
   }
 
-  /** What is left on a day, counted from the year of service in which their file was opened. Unused days carry over. */
-  private async balance(db: DbOrTx, e: Employee, day: string): Promise<LeaveBalance> {
-    const live = await db
-      .select()
-      .from(leaveRequests)
-      .where(and(eq(leaveRequests.employeeId, e.id), inArray(leaveRequests.kind, [...FROM_BALANCE]), inArray(leaveRequests.status, [...LIVE])));
-    if (!e.startDate) return { year: null, used: 0, waiting: 0, left: 0, casualLeft: 0, annualFrom: null };
-    const at = day < e.startDate ? e.startDate : day;
-    const now = serviceYear(e.startDate, at);
-    const opened = businessDay(e.createdAt);
-    const first = serviceYear(e.startDate, opened < e.startDate ? e.startDate : opened);
-    const birth = e.idNumber ? nationalIdBirth(e.idNumber) : null;
-    const [{ extra }] = await db.select({ extra: sql<number>`coalesce(sum(${leaveAdjustments.days}), 0)::int` }).from(leaveAdjustments).where(eq(leaveAdjustments.employeeId, e.id));
-    let given = extra;
-    for (let n = Math.min(first.n, now.n); n <= now.n; n++) given += yearlyDays(e.startDate, n, birth, e.leaveDays);
-    const sum = (rows: Request[]) => rows.reduce((s, r) => s + r.days, 0);
-    const soFar = live.filter((r) => r.fromDay < now.next);
-    const inYear = soFar.filter((r) => r.fromDay >= now.from);
-    return {
-      year: { from: now.from, to: addDays(now.next, -1), days: yearlyDays(e.startDate, now.n, birth, e.leaveDays) },
-      used: sum(inYear.filter((r) => r.status === 'APPROVED')),
-      waiting: sum(inYear.filter((r) => r.status !== 'APPROVED')),
-      left: given - sum(soFar),
-      casualLeft: Math.max(0, LEAVE_LAW.casualYear - sum(inYear.filter((r) => r.kind === 'CASUAL'))),
-      annualFrom: monthsAfter(e.startDate, LEAVE_LAW.afterMonths),
-    };
-  }
-
   /** Refuses a request the law, the balance or another request doesn't allow, and returns its days. */
   private async check(tx: Tx, e: Employee, b: LeaveInput, byHr: boolean): Promise<number> {
     const today = businessDay();
     if (b.to < b.from || b.from < addDays(today, -LEAVE_BACK_DAYS) || b.to > addDays(today, LEAVE_AHEAD_DAYS)) hrRefuse('LEAVE_DATES');
     if ((e.startDate && b.from < e.startDate) || (e.leftOn && b.to > e.leftOn)) hrRefuse('NOT_WORKING');
+    const [leaving] = await tx.select({ day: employeeLeavings.lastDay }).from(employeeLeavings).where(and(eq(employeeLeavings.employeeId, e.id), eq(employeeLeavings.status, 'ACCEPTED')));
+    if (leaving && b.to > leaving.day) hrRefuse('NOT_WORKING');
     const hours = b.kind === 'HOURS';
     if (hours !== !!(b.startsAt && b.endsAt) || (hours && (b.from !== b.to || b.endsAt! <= b.startsAt!))) hrRefuse('LEAVE_DATES');
     if (!byHr && b.from < today && !LATE_KINDS.includes(b.kind)) hrRefuse('LEAVE_PAST');
@@ -117,7 +126,7 @@ export class LeaveService {
     if (clash) hrRefuse('LEAVE_OVERLAP');
     if (FROM_BALANCE.includes(b.kind)) {
       if (!e.startDate) hrRefuse('LEAVE_NO_START');
-      const left = await this.balance(tx, e, b.from);
+      const left = await leaveBalance(tx, e, b.from);
       if (b.kind === 'CASUAL' && days > LEAVE_LAW.casualOnce) hrRefuse('LEAVE_CASUAL_ONCE');
       if (b.kind === 'CASUAL' && days > left.casualLeft) hrRefuse('LEAVE_CASUAL_YEAR');
       if (b.kind === 'ANNUAL' && b.from < left.annualFrom!) hrRefuse('LEAVE_EARLY', { day: left.annualFrom });
@@ -133,25 +142,6 @@ export class LeaveService {
       if (days > LEAVE_LAW.hajjDays) hrRefuse('LEAVE_LIMIT');
     }
     return days;
-  }
-
-  /** Who answers first: the closest head above them in the org chart who is not on leave, or the CEO. */
-  private async managerOf(db: DbOrTx, companyId: string, userId: string | null): Promise<string> {
-    const units = new Map((await db.select({ id: orgUnits.id, parentId: orgUnits.parentId }).from(orgUnits).where(eq(orgUnits.companyId, companyId))).map((u) => [u.id, u.parentId]));
-    const own = userId
-      ? await db.select({ role: memberships.role, unitId: memberships.orgUnitId }).from(memberships).where(and(eq(memberships.companyId, companyId), eq(memberships.userId, userId), eq(memberships.isActive, true))).orderBy(asc(memberships.createdAt))
-      : [];
-    const heads = (await this.org.membersByRole(companyId, HEADS, db)).filter((h) => h.userId !== userId);
-    const away = await awayToday(db, companyId, heads.map((h) => h.userId));
-    const rank = Math.max(-1, ...own.map((m) => HEADS.indexOf(m.role)));
-    const above = heads.filter((h) => HEADS.indexOf(h.role) > rank && !away.has(h.userId)).sort((x, y) => HEADS.indexOf(x.role) - HEADS.indexOf(y.role));
-    for (let unit: string | null = own[0]?.unitId ?? null; unit; unit = units.get(unit) ?? null) {
-      const head = above.find((h) => h.orgUnitId === unit);
-      if (head) return head.userId;
-    }
-    // Whoever heads the whole company answers for everyone, wherever they sit in the chart.
-    const top = above.findLast((h) => h.role === 'GM' || h.role === 'DIRECTOR');
-    return top?.userId ?? (await this.org.ceoIds(db))[0];
   }
 
   private async preview(db: DbOrTx, e: Employee, b: Pick<LeaveInput, 'kind' | 'from' | 'to'>, except?: string): Promise<LeavePreview> {
@@ -178,7 +168,7 @@ export class LeaveService {
     const booked = e.userId ? await this.attendance.booked(db, e.companyId, e.userId, b.from, b.to) : 0;
     // The balance already has the request itself taken off once it is sent.
     const days = await this.days(db, e.companyId, b);
-    const left = FROM_BALANCE.includes(b.kind) ? (await this.balance(db, e, b.from)).left - (except ? 0 : days) : null;
+    const left = FROM_BALANCE.includes(b.kind) ? (await leaveBalance(db, e, b.from)).left - (except ? 0 : days) : null;
     return { days, left, meetings: booked, alsoOff: off.map((o) => o.name) };
   }
 
@@ -237,7 +227,7 @@ export class LeaveService {
   }
 
   private async sheet(e: Employee): Promise<OwnLeave> {
-    return { balance: await this.balance(this.db, e, businessDay()), items: (await this.items(eq(leaveRequests.employeeId, e.id), 100)).map((x) => x.item) };
+    return { balance: await leaveBalance(this.db, e, businessDay()), items: (await this.items(eq(leaveRequests.employeeId, e.id), 100)).map((x) => x.item) };
   }
 
   async own(a: CompanyActor): Promise<OwnLeave> {
@@ -311,7 +301,7 @@ export class LeaveService {
       if (me.leftOn) hrRefuse('NOT_WORKING');
       await this.lock(tx, me.id);
       const days = await this.check(tx, me, b, false);
-      const manager = await this.managerOf(tx, a.companyId, a.userId);
+      const manager = await managerOf(tx, this.org, a.companyId, a.userId);
       const [r] = await tx
         .insert(leaveRequests)
         .values({ companyId: a.companyId, employeeId: me.id, kind: b.kind, fromDay: b.from, toDay: b.to, startsAt: b.startsAt, endsAt: b.endsAt, days, pay: this.payOf(b.kind), reason: b.reason, status: 'MANAGER', managerId: manager, askedBy: a.userId })

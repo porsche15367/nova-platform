@@ -11,6 +11,9 @@ import { EmployeesService } from './employees.service';
 import { FileReminders } from './file-reminders.service';
 import { LeaveController, OwnLeaveController } from './leave.controller';
 import { LeaveService } from './leave.service';
+import { LeavingController, OwnMovesController } from './leaving.controller';
+import { LeavingReminders } from './leaving-reminders.service';
+import { LeavingService } from './leaving.service';
 import { PayrollCalc } from './payroll-calc.service';
 import { PayrollOwnService } from './payroll-own.service';
 import { PayrollReminders } from './payroll-reminders.service';
@@ -20,11 +23,11 @@ import { PayrollService } from './payroll.service';
 /** The people who work in the company. Reads client meetings for attendance, and pays salaries through the company's books. */
 @Module({
   imports: [FinanceModule],
-  controllers: [EmployeesController, OwnFileController, AttendanceController, OwnAttendanceController, LeaveController, OwnLeaveController, PayrollController, OwnPayController],
-  providers: [EmployeesService, StorageService, FileReminders, AttendanceService, AttendanceClock, LeaveService, PayrollCalc, PayrollService, PayrollOwnService, PayrollReminders, CommissionApprovalsService, AdvancesService],
+  controllers: [EmployeesController, OwnFileController, AttendanceController, OwnAttendanceController, LeaveController, OwnLeaveController, PayrollController, OwnPayController, LeavingController, OwnMovesController],
+  providers: [EmployeesService, StorageService, FileReminders, AttendanceService, AttendanceClock, LeaveService, PayrollCalc, PayrollService, PayrollOwnService, PayrollReminders, CommissionApprovalsService, AdvancesService, LeavingService, LeavingReminders],
 })
 export class HrModule {}
 
 /** The reminders alone, for the worker process. */
-@Module({ imports: [FinanceCoreModule], providers: [FileReminders, AttendanceService, AttendanceClock, PayrollReminders], exports: [FileReminders, AttendanceClock, PayrollReminders] })
+@Module({ imports: [FinanceCoreModule], providers: [FileReminders, AttendanceService, AttendanceClock, PayrollReminders, LeavingReminders], exports: [FileReminders, AttendanceClock, PayrollReminders, LeavingReminders] })
 export class HrCoreModule {}

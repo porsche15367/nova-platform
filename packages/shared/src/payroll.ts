@@ -9,6 +9,7 @@ export type PayrollStatus = (typeof PAYROLL_STATUSES)[number];
 export const PAY_LINES = [
   'SALARY',
   'ALLOWANCES',
+  'LEAVE_DAYS',
   'COMMISSION',
   'BONUS',
   'OTHER_PAY',
@@ -165,7 +166,7 @@ export interface Payslip {
 }
 
 /** What someone should look at before the payroll is sent. NEGATIVE stops it. */
-export const PAY_FLAGS = ['NO_SALARY', 'NOT_INSURED', 'NO_BANK', 'PENALTY_LIMIT', 'NEGATIVE', 'FIXES_WAITING'] as const;
+export const PAY_FLAGS = ['LAST_PAY', 'NO_SALARY', 'NOT_INSURED', 'NO_BANK', 'PENALTY_LIMIT', 'NEGATIVE', 'FIXES_WAITING'] as const;
 export type PayFlag = (typeof PAY_FLAGS)[number];
 
 export interface PayrollRow extends Payslip {

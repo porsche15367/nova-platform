@@ -1,9 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { fmtEgp, type EmployeeDetail, type EmployeeEventItem, type EmployeeInput } from '@nova/shared';
 import { api, query, QueryRegistry } from '../../core/api';
-import { dayOf, hrMessage, today } from '../../core/hr';
+import { dayOf, hrMessage } from '../../core/hr';
 import { I18n } from '../../core/i18n';
 import { Session } from '../../core/session';
 import { Confirm } from '../../ui/confirm';
@@ -13,8 +12,11 @@ import { Empty, Notice, PanelTitle } from '../../ui/ui';
 import { EmployeeForm } from './employee-form';
 import { AttendanceMonthPanel } from './attendance-month';
 import { EmployeeFacts } from './facts';
+import { HeldPanel } from './held-panel';
 import { HoursPanel } from './hours-panel';
 import { LeavePanel } from './leave-panel';
+import { LeavingForm, LeavingPanel } from './leaving-panel';
+import { LettersPanel } from './letters-panel';
 import { PayPanel } from './pay-panel';
 import { Papers } from './papers';
 import { SalaryPanel } from './salary-panel';
@@ -22,7 +24,7 @@ import { SalaryPanel } from './salary-panel';
 /** One employee's file: details, place in the org chart, salary, papers and everything that happened to it. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, AttendanceMonthPanel, HoursPanel, Empty, EmployeeFacts, EmployeeForm, Icon, LeavePanel, Notice, PanelTitle, Papers, PayPanel, SalaryPanel],
+  imports: [RouterLink, HeldPanel, LeavingForm, LeavingPanel, LettersPanel, AttendanceMonthPanel, HoursPanel, Empty, EmployeeFacts, EmployeeForm, Icon, LeavePanel, Notice, PanelTitle, Papers, PayPanel, SalaryPanel],
   host: { class: 'contents' },
   template: `
     <div class="flex flex-wrap items-center gap-3">
@@ -38,8 +40,8 @@ import { SalaryPanel } from './salary-panel';
           }
           @if (e.leftOn) {
             <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="comeBack(e)">{{ i.t('hr.comeBack') }}</button>
-          } @else if (!leaving() && e.userId !== s.me()?.id) {
-            <button type="button" class="btn btn-ghost" (click)="leaving.set(true)">{{ i.t('hr.leave') }}</button>
+          } @else if (!leaving() && e.userId !== s.me()?.id && moves.data() && !going()) {
+            <button type="button" class="btn btn-ghost" (click)="leaving.set(true)">{{ i.t('hr.moves.start') }}</button>
           }
         </div>
       }
@@ -51,20 +53,10 @@ import { SalaryPanel } from './salary-panel';
         <nv-notice tone="warn">{{ i.t('hr.missing', { list: gaps(e) }) }}</nv-notice>
       }
       @if (leaving()) {
-        <form class="panel flex flex-col gap-4 p-5" animate.enter="nv-enter" (ngSubmit)="leave(e)">
-          <h2 class="m-0 text-lg font-semibold">{{ i.t('hr.leaveTitle', { name: e.name }) }}</h2>
-          @if (e.loginOn && e.places.length) {
-            <nv-notice tone="warn">{{ i.t('hr.leaveHint') }}</nv-notice>
-          }
-          <div class="flex flex-wrap gap-3">
-            <label class="field flex-[1_1_160px]">{{ i.t('hr.lastDay') }}<input class="input" name="day" type="date" required [max]="now" [min]="e.startDate ?? ''" [(ngModel)]="lastDay" /></label>
-            <label class="field flex-[3_1_260px]">{{ i.t('hr.leaveReason') }}<input class="input" name="reason" required minlength="2" maxlength="300" dir="auto" [(ngModel)]="reason" /></label>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button type="submit" class="btn btn-danger" [disabled]="busy() || !lastDay || reason.trim().length < 2">{{ i.t('hr.leave') }}</button>
-            <button type="button" class="btn btn-ghost" (click)="leaving.set(false)">{{ i.t('common.cancel') }}</button>
-          </div>
-        </form>
+        <nv-leaving-form [employeeId]="e.id" [name]="e.name" [from]="e.startDate" (closed)="leaving.set(false)" (saved)="moved()" />
+      }
+      @if (going()) {
+        <nv-leaving-panel [e]="e" [leaving]="going()!" [editable]="e.userId !== s.me()?.id" (changed)="moved()" />
       }
       @if (error()) {
         <nv-notice tone="error">{{ error() }}</nv-notice>
@@ -106,6 +98,10 @@ import { SalaryPanel } from './salary-panel';
             </div>
           </section>
           <nv-papers [papers]="e.documents" [employeeId]="e.id" (changed)="refresh()" />
+          @if (moves.data(); as m) {
+            <nv-held-panel [items]="m.property" [employeeId]="e.id" [canGive]="!e.leftOn" [editable]="e.userId !== s.me()?.id" (changed)="moved()" />
+            <nv-letters-panel [items]="m.letters" [employeeId]="e.id" [editable]="e.userId !== s.me()?.id" (changed)="moved()" />
+          }
           <section class="panel">
             <nv-panel-title>{{ i.t('hr.history') }}</nv-panel-title>
             <ul class="m-0 flex list-none flex-col gap-3 px-5 py-4">
@@ -131,13 +127,16 @@ export class EmployeePage {
   private readonly registry = inject(QueryRegistry);
   readonly id = input.required<string>();
   protected readonly q = query(() => ['employee', this.id()], () => api.hr.employee(this.id()));
+  protected readonly moves = query(() => ['moves-of', this.id()], () => api.hr.movesOf(this.id()));
+  /** Their leaving while it is open, and what is left to close after they left. */
+  protected readonly going = computed(() => {
+    const l = this.moves.data()?.leaving;
+    return l && l.status !== 'REFUSED' && (l.status !== 'DONE' || (!!this.q.data()?.leftOn && l.steps.some((x) => !x.done))) ? l : null;
+  });
   protected readonly editing = signal(false);
   protected readonly leaving = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
-  protected readonly now = today();
-  protected lastDay = this.now;
-  protected reason = '';
   protected readonly day = (d: string) => dayOf(this.i, d);
   protected readonly message = (e: unknown) => hrMessage(this.i, e);
   private readonly comma = computed(() => (this.i.locale === 'ar' ? '، ' : ', '));
@@ -151,6 +150,8 @@ export class EmployeePage {
       total: d.salary ? fmtEgp(d.salary + (d.allowances ?? 0)) : '',
       day: d.day ? this.day(d.day) : '',
       reason: d.reason ?? '',
+      name: d.name ?? '',
+      letter: d.letter ? this.i.t(`hr.moves.letter.${d.letter}`) : '',
       role: d.role ? this.i.t(`roles.${d.role}`) : '',
       unit: d.unit ?? '',
       days: d.days ?? this.i.t('hr.time.byLaw'),
@@ -161,6 +162,11 @@ export class EmployeePage {
   protected async refresh() {
     await this.q.reload();
     this.registry.invalidate('employees', 'employee-counts');
+  }
+  protected async moved() {
+    this.leaving.set(false);
+    await Promise.all([this.moves.reload(), this.refresh()]);
+    this.registry.invalidate('moves');
   }
   protected readonly save = async (b: Partial<EmployeeInput>) => {
     await api.hr.updateEmployee(this.id(), b);
@@ -175,16 +181,12 @@ export class EmployeePage {
     try {
       await fn();
       this.flash.show(ok);
-      this.leaving.set(false);
-      await this.refresh();
+      await this.moved();
     } catch (e) {
       this.error.set(this.message(e));
     } finally {
       this.busy.set(false);
     }
-  }
-  protected leave(e: EmployeeDetail) {
-    void this.run(() => api.hr.leave(e.id, { day: this.lastDay, reason: this.reason.trim() }), this.i.t('hr.leaveDone', { name: e.name }));
   }
   protected async comeBack(e: EmployeeDetail) {
     const ok = await this.confirm.ask({ title: this.i.t('hr.comeBackTitle', { name: e.name }), body: this.i.t('hr.comeBackBody'), confirm: this.i.t('hr.comeBack') });

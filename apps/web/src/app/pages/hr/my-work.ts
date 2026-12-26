@@ -7,14 +7,17 @@ import { I18n } from '../../core/i18n';
 import { Empty, Notice, PageHeader, PanelTitle, type Msg } from '../../ui/ui';
 import { AttendanceMonthPanel } from './attendance-month';
 import { EmployeeFacts } from './facts';
+import { HeldPanel } from './held-panel';
 import { LeavePanel } from './leave-panel';
+import { LettersPanel } from './letters-panel';
 import { PayPanel } from './pay-panel';
 import { Papers } from './papers';
+import { ResignPanel } from './resign-panel';
 
 /** What an employee sees of HR: their own details, salary and papers. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, AttendanceMonthPanel, Empty, EmployeeFacts, LeavePanel, Notice, PageHeader, PanelTitle, Papers, PayPanel],
+  imports: [FormsModule, AttendanceMonthPanel, Empty, EmployeeFacts, HeldPanel, LeavePanel, LettersPanel, Notice, PageHeader, PanelTitle, Papers, PayPanel, ResignPanel],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('hr.mine.title')" [subtitle]="i.t('hr.mine.subtitle')" />
@@ -55,6 +58,13 @@ import { Papers } from './papers';
             }
           </section>
           <nv-papers [papers]="e.documents" />
+          @if (moves.data(); as m) {
+            <nv-letters-panel [items]="m.letters" (changed)="moves.reload()" />
+            @if (m.property.length) {
+              <nv-held-panel [items]="m.property" (changed)="moves.reload()" />
+            }
+            <nv-resign-panel [m]="m" (changed)="moves.reload()" />
+          }
         </div>
       </div>
     } @else if (q.error(); as x) {
@@ -71,6 +81,7 @@ export class MyWorkPage {
     if (!this.filled) this.fill(e);
     return e;
   });
+  protected readonly moves = query(() => ['my-moves'], () => api.hr.myMoves());
   protected readonly egp = fmtEgp;
   protected readonly day = (d: string) => dayOf(this.i, d);
   protected readonly words = (e: unknown) => hrMessage(this.i, e);
