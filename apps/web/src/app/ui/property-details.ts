@@ -170,7 +170,7 @@ export class PropertyDetailsDialog {
   protected openLead(leadId: string) {
     const link = this.s.leadLink(leadId);
     this.c.close();
-    if (link) void this.router.navigate(link);
+    if (link) void this.router.navigateByUrl(link);
   }
 
   protected readonly whatsapp = () => whatsappLink({ text: unitMessage(this.i, this.c.unit, this.c.project) });

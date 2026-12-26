@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, type UrlTree } from '@angular/router';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import type { NotificationItem } from '@nova/shared';
 import { I18n } from '../core/i18n';
@@ -54,7 +54,7 @@ const LOOK: Record<NotificationItem['type'], Look> = {
 export const notificationLook = (n: NotificationItem): Look => LOOK[n.type] ?? { icon: 'bell', tint: 'bg-sunken text-ink-muted' };
 
 /** Where a notification leads: deal news opens Deals (or My deals for a salesman), the rest opens the lead. */
-export function notificationLink(s: Session, n: NotificationItem): string[] | null {
+export function notificationLink(s: Session, n: NotificationItem): string[] | UrlTree | null {
   if (n.type.startsWith('COLLECT_')) {
     if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;
     return n.data['dealId'] ? ['/to-collect', String(n.data['dealId'])] : ['/to-collect'];
@@ -270,7 +270,7 @@ export class NotificationsMenu {
     const link = notificationLink(this.s, n);
     if (!link) return;
     this.close(false);
-    void this.router.navigate(link, n.leadId && link[0] === '/leads' ? { queryParams: { lead: n.leadId } } : undefined);
+    void this.router.navigateByUrl(Array.isArray(link) ? this.router.createUrlTree(link) : link);
   }
 
   /** Move straight from the bell: the panel closes, the popup opens, and the alert turns read. */

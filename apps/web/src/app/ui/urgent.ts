@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, effect, inject, untracked } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, type UrlTree } from '@angular/router';
 import { BrnDialogDescription, BrnDialogService, BrnDialogTitle, injectBrnDialogContext, type BrnDialogRef } from '@spartan-ng/brain/dialog';
 import type { NotificationItem } from '@nova/shared';
 import { I18n } from '../core/i18n';
@@ -71,7 +71,7 @@ export class UrgentDialog {
     void this.live.acknowledge([n.id]);
     this.live.later(this.live.urgent().map((x) => x.id));
     this.c.close('opened');
-    if (link) void this.router.navigate(link);
+    if (link) void this.router.navigateByUrl(Array.isArray(link) ? this.router.createUrlTree(link) : link);
   }
 
   /** Managers can move it from here; the person holding the lead acts on it instead. */
@@ -92,7 +92,7 @@ export class UrgentDialog {
   }
 
   /** A lead alert opens its lead; the accountant's reminder opens its deal. */
-  protected linkOf(n: NotificationItem): string[] | null {
+  protected linkOf(n: NotificationItem): string[] | UrlTree | null {
     return n.leadId ? this.s.leadLink(n.leadId) : notificationLink(this.s, n);
   }
 

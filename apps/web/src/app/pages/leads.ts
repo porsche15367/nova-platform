@@ -1143,7 +1143,7 @@ function pickOf<T extends string>(v: string | null, list: readonly T[]): T | '' 
                       {{ late ? i.t('callbacks.overdue') + ' · ' : '' }}{{ i.dt(l.callbackAt) }}
                     </span>
                   </td>
-                  <td class="font-semibold"><a routerLink="/leads" class="text-ink">{{ l.client.name }}</a></td>
+                  <td class="font-semibold"><a routerLink="/leads" [queryParams]="{ lead: l.id }" class="text-ink">{{ l.client.name }}</a></td>
                   <td class="text-ink-muted">{{ txt.want(l) }}</td>
                   <td><a [href]="'tel:' + l.client.phone.replaceAll(' ', '')" dir="ltr" class="text-action">{{ l.client.phone }}</a></td>
                 </tr>
