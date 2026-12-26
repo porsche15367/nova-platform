@@ -10,6 +10,11 @@ export function businessDay(d: Date = new Date()): string {
   }).format(d);
 }
 
+/** HH:MM in the business time zone. */
+export function businessTime(d: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: env().BUSINESS_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+}
+
 export function addDays(day: string, n: number): string {
   const d = new Date(day + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + n);

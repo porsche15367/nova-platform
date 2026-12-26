@@ -1,3 +1,4 @@
+import { ATTENDANCE_ERRORS, type OwnHours } from './attendance';
 import type { PersonRef } from './api-types';
 import type { AuditType } from './audit';
 import type { Role } from './roles';
@@ -26,6 +27,7 @@ export const PAPER_AHEAD_DAYS = 30;
 export const TRIAL_MONTHS = 3;
 
 export const HR_ERRORS = [
+  ...ATTENDANCE_ERRORS,
   'NO_FILE',
   'HAS_LEFT',
   'HAS_LOGIN',
@@ -151,6 +153,7 @@ export type EmployeeEventType =
   | 'SALARY_APPROVED'
   | 'SALARY_REJECTED'
   | 'SALARY_CANCELLED'
+  | 'HOURS_CHANGED'
   | 'LEFT'
   | 'CAME_BACK';
 
@@ -162,6 +165,9 @@ export interface EmployeeEventData {
   allowances?: number;
   day?: string;
   reason?: string | null;
+  /** Their own hours, or null for the company's. */
+  hours?: string | null;
+  checksIn?: boolean;
 }
 
 /** A line of the file's history: a change to the file, or to the person's login and place in the org chart. */
@@ -174,6 +180,7 @@ export interface EmployeeEventItem {
 }
 
 export interface EmployeeDetail extends EmployeeFile {
+  hours: OwnHours;
   email: string | null;
   loginOn: boolean;
   leftReason: string | null;

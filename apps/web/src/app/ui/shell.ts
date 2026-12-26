@@ -12,6 +12,7 @@ import { I18n } from '../core/i18n';
 import { AlertSound, Live, notificationText } from '../core/live';
 import { UrgentAlerts } from './urgent';
 import { notificationLink, NotificationsMenu } from './notifications-menu';
+import { CheckInBar } from './check-in';
 import { FinanceMenu } from './finance-menu';
 import { FlashHost } from './flash';
 import { NotificationsStore } from '../core/notifications';
@@ -51,6 +52,7 @@ const NAV: NavItem[] = [
   // Shown as the Finance section, with its own groups.
   { href: '/accounting', module: 'finance', label: 'nav.finance', icon: 'book', roles: ['CEO', 'GM', 'FINANCE'] },
   { href: '/employees', module: 'hr', label: 'nav.hr', icon: 'id-card', roles: ['CEO', 'HR'] },
+  { href: '/attendance', module: 'hr', label: 'nav.attendance', icon: 'clock', roles: ['CEO', 'HR', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'] },
   { href: '/my-work', module: 'hr', label: 'nav.mine', icon: 'user', roles: ['GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'HR', 'ADMIN'] },
   { href: '/notifications', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'HR', 'ADMIN'], badge: 'alerts' },
   { href: '/rules', module: 'brokerage', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
@@ -96,7 +98,7 @@ export class Toasts {
 @Component({
   selector: 'nv-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, FinanceMenu, Icon, Logo, Select, Toasts, UrgentAlerts, NotificationsMenu, FlashHost],
+  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, CdkTrapFocus, CheckInBar, FinanceMenu, Icon, Logo, Select, Toasts, UrgentAlerts, NotificationsMenu, FlashHost],
   host: { '(document:keydown.escape)': 'closeDrawer()' },
   template: `
     <!-- Logo, company and the main menu: the side menu on a laptop, the drawer on a phone. -->
@@ -228,6 +230,9 @@ export class Toasts {
           </div>
         </ng-template>
         <main class="flex min-w-0 flex-col gap-6 px-8 pt-4 pb-10 max-lg:px-4">
+          @if (checksIn()) {
+            <nv-check-in-bar />
+          }
           <router-outlet />
         </main>
         <nv-toasts />
@@ -357,6 +362,8 @@ export class Shell implements OnInit, OnDestroy {
     this.live.disconnect();
   }
 
+  /** My work has its own card for today. */
+  protected readonly checksIn = computed(() => this.s.modules().has('hr') && !this.s.has('CEO') && !this.url().startsWith('/my-work'));
   protected badge(n: NavItem): number | undefined {
     if (n.badge === 'callbacks') return this.counts.data()?.callbacks || undefined;
     if (n.badge === 'meetings') return this.counts.data()?.meetings || undefined;

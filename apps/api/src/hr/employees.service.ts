@@ -240,6 +240,7 @@ export class EmployeesService {
     const places: EmployeePlace[] = ((await this.places(a.companyId, [e.userId])).get(e.userId ?? '') ?? []).map(({ role, unit }) => ({ role, unit }));
     return {
       ...(await this.file(e, salaries)),
+      hours: { startsAt: e.startsAt?.slice(0, 5) ?? null, endsAt: e.endsAt?.slice(0, 5) ?? null, checksIn: e.checksIn },
       email: login?.email ?? null,
       loginOn: login?.on ?? false,
       leftReason: e.leftReason,

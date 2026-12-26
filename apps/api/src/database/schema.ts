@@ -5,6 +5,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -13,6 +14,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  time,
   timestamp,
   unique,
   uniqueIndex,
@@ -68,6 +70,9 @@ import {
   type ShareRole,
   type SupplierTaxKind,
   type TaxKind,
+  type AttendanceStatus,
+  type CheckPlace,
+  type FixStatus,
 } from '@nova/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -245,6 +250,11 @@ export const employees = pgTable(
     insuranceNumber: text('insurance_number'),
     bankName: text('bank_name'),
     bankAccount: text('bank_account'),
+    /** Their own hours, when they are not the company's. */
+    startsAt: time('starts_at'),
+    endsAt: time('ends_at'),
+    /** False for people who never check in, such as the general manager. */
+    checksIn: boolean('checks_in').notNull().default(true),
     leftOn: date('left_on'),
     leftReason: text('left_reason'),
     createdAt: createdAt(),
@@ -255,6 +265,7 @@ export const employees = pgTable(
     uniqueIndex('employees_id_number_uq').on(t.companyId, t.idNumber),
     index('employees_page_idx').on(t.companyId, t.name, t.id),
     index('employees_user_idx').on(t.userId),
+    check('employees_hours_ck', sql`(${t.startsAt} is null) = (${t.endsAt} is null) and ${t.startsAt} < ${t.endsAt}`),
     check('employees_contract_ck', sql`${t.contractEnd} is null or ${t.contractKind} = 'FIXED'`),
   ],
 );
@@ -344,6 +355,152 @@ export const employeeReminders = pgTable(
     sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.subjectId, t.kind, t.day, t.onDay] })],
+);
+
+// ---------- Attendance ----------
+
+/** The offices. Checking in works inside one of them. */
+export const workPlaces = pgTable(
+  'work_places',
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text('name').notNull(),
+    lat: doublePrecision('lat').notNull(),
+    lng: doublePrecision('lng').notNull(),
+    /** In meters. */
+    radius: integer('radius').notNull(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('work_places_idx').on(t.companyId), check('work_places_ck', sql`${t.radius} > 0 and abs(${t.lat}) <= 90 and abs(${t.lng}) <= 180`)],
+);
+
+/** The working week. A change is a new line and the newest counts, so it is always known who changed the hours and when. */
+export const attendanceRules = pgTable(
+  'attendance_rules',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    companyId: companyId(),
+    /** 0 is Sunday. */
+    workDays: integer('work_days').array().notNull(),
+    startsAt: time('starts_at').notNull(),
+    endsAt: time('ends_at').notNull(),
+    grace: integer('grace').notNull(),
+    /** Nobody is late or absent before this day. */
+    since: date('since').notNull(),
+    setBy: uuid('set_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('attendance_rules_idx').on(t.companyId, t.id.desc()), check('attendance_rules_ck', sql`${t.startsAt} < ${t.endsAt} and ${t.grace} between 0 and 120`)],
+);
+
+export const holidays = pgTable(
+  'holidays',
+  {
+    companyId: companyId(),
+    day: date('day').notNull(),
+    name: text('name').notNull(),
+    addedBy: uuid('added_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.day] })],
+);
+
+/** One line for each employee and day. The hours of the day are kept on it, so later changes to the rules never change the past. */
+export const attendanceDays = pgTable(
+  'attendance_days',
+  {
+    id: id(),
+    companyId: companyId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    day: date('day').notNull(),
+    status: text('status').$type<AttendanceStatus>().notNull(),
+    /** Null on a day off. */
+    dueIn: time('due_in'),
+    dueOut: time('due_out'),
+    checkIn: timestamp('check_in', { withTimezone: true }),
+    checkOut: timestamp('check_out', { withTimezone: true }),
+    inAt: text('in_at').$type<CheckPlace>(),
+    outAt: text('out_at').$type<CheckPlace>(),
+    /** The office they checked in at. */
+    placeId: uuid('place_id').references(() => workPlaces.id),
+    /** Kept only when they were not in an office. */
+    inLat: doublePrecision('in_lat'),
+    inLng: doublePrecision('in_lng'),
+    outLat: doublePrecision('out_lat'),
+    outLng: doublePrecision('out_lng'),
+    device: text('device'),
+    /** The client meeting that let them check in away, or covered the morning. */
+    meetingLeadId: uuid('meeting_lead_id').references((): AnyPgColumn => leads.id),
+    meetingAt: timestamp('meeting_at', { withTimezone: true }),
+    late: integer('late').notNull().default(0),
+    early: integer('early').notNull().default(0),
+    /** The correction that last changed this day. */
+    fixId: uuid('fix_id').references((): AnyPgColumn => attendanceFixes.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('attendance_days_uq').on(t.employeeId, t.day),
+    index('attendance_days_board_idx').on(t.companyId, t.day),
+    check('attendance_days_ck', sql`(${t.status} = 'PRESENT') = (${t.checkIn} is not null) and (${t.checkOut} is null or ${t.checkOut} >= ${t.checkIn}) and ${t.late} >= 0 and ${t.early} >= 0`),
+  ],
+);
+
+/** Corrections: asked for by the employee and decided by HR, or made by HR. The history of every change to a day. */
+export const attendanceFixes = pgTable(
+  'attendance_fixes',
+  {
+    id: id(),
+    companyId: companyId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    day: date('day').notNull(),
+    /** What the day should be. */
+    dayStatus: text('day_status').$type<AttendanceStatus>().notNull(),
+    checkIn: time('check_in'),
+    checkOut: time('check_out'),
+    reason: text('reason').notNull(),
+    status: text('status').$type<FixStatus>().notNull(),
+    askedBy: uuid('asked_by')
+      .notNull()
+      .references(() => users.id),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    note: text('note'),
+    /** The day as it was before. */
+    was: jsonb('was').$type<{ status: AttendanceStatus; checkIn: string | null; checkOut: string | null } | null>(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('attendance_fixes_idx').on(t.employeeId, t.day),
+    index('attendance_fixes_waiting_idx').on(t.companyId, t.createdAt).where(sql`${t.status} = 'PENDING'`),
+    uniqueIndex('attendance_fixes_one_waiting_uq').on(t.employeeId, t.day).where(sql`${t.status} = 'PENDING'`),
+  ],
+);
+
+/** Days whose missing people were written down as absent. Each day is closed once. */
+export const attendanceClosed = pgTable('attendance_closed', { companyId: companyId(), day: date('day').notNull(), closedAt: createdAt() }, (t) => [primaryKey({ columns: [t.companyId, t.day] })]);
+
+/** Who was already reminded to check in or out. */
+export const attendanceTold = pgTable(
+  'attendance_told',
+  {
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    day: date('day').notNull(),
+    kind: text('kind').$type<'IN' | 'OUT'>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.employeeId, t.day, t.kind] })],
 );
 
 // ---------- Rules and targets ----------
@@ -545,7 +702,7 @@ export const leadActions = pgTable(
     lostReason: lostReasonEnum('lost_reason'),
     createdAt: createdAt(),
   },
-  (t) => [index('lead_actions_lead_idx').on(t.leadId), index('lead_actions_user_idx').on(t.userId, t.createdAt)],
+  (t) => [index('lead_actions_lead_idx').on(t.leadId), index('lead_actions_user_idx').on(t.userId, t.createdAt), index('lead_actions_meeting_idx').on(t.companyId, t.meetingAt).where(sql`${t.meetingAt} is not null`)],
 );
 
 /** Append-only history. A database trigger refuses updates and deletes. Salesmen never read it. */

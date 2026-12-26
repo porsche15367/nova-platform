@@ -19,6 +19,7 @@ import { ChequeReminders } from './finance/cheque-reminders.service';
 import { CommissionReminders } from './finance/commission-forecast.service';
 import { ReservationsService } from './deals/reservations.service';
 import { CollectionReminders } from './collections/reminders.service';
+import { AttendanceClock } from './hr/attendance-clock.service';
 import { FileReminders } from './hr/file-reminders.service';
 import { EscalationService } from './leads/escalation.service';
 
@@ -51,7 +52,7 @@ async function bootstrap() {
     // Local development: run the timer worker in the same process.
     const worker = new ClockWorker(app.get(EscalationService));
     await worker.onApplicationBootstrap();
-    new CollectionWorker(app.get(CollectionReminders), app.get(ChequeReminders), app.get(StaffCashReminders), app.get(RegularReminders), app.get(CommissionFiller), app.get(CommissionReminders), app.get(MonthlyAlerts), app.get(ReservationsService), app.get(FileReminders)).onApplicationBootstrap();
+    new CollectionWorker(app.get(CollectionReminders), app.get(ChequeReminders), app.get(StaffCashReminders), app.get(RegularReminders), app.get(CommissionFiller), app.get(CommissionReminders), app.get(MonthlyAlerts), app.get(ReservationsService), app.get(FileReminders), app.get(AttendanceClock)).onApplicationBootstrap();
   }
   await app.listen(env().PORT);
   console.log(`API on :${env().PORT}`);

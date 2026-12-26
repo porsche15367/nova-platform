@@ -31,6 +31,10 @@ export class Session {
   readonly unitName = computed(() => this.mine()[0]?.orgUnitName ?? '');
 
   /** Where a lead link goes for this user: the lead page for those who can open it, a salesman's own list with that lead open, or nowhere. */
+  url(path: string, queryParams: Record<string, string>): UrlTree {
+    return this.router.createUrlTree([path], { queryParams });
+  }
+
   leadLink(leadId: string): UrlTree | null {
     if (this.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'ADMIN')) return this.router.createUrlTree(['/lead', leadId]);
     if (this.has('SALESMAN')) return this.router.createUrlTree(['/leads'], { queryParams: { lead: leadId } });
