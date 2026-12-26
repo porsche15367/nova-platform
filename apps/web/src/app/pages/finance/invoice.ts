@@ -157,7 +157,7 @@ type Other = { id: string; number: number; supplierNumber: string; date: string;
             @if (v.payments.length) {
               <span class="text-[13px] text-ink-muted">{{ i.t('fin.sup.voidHint') }}</span>
             } @else {
-              <button type="button" class="btn btn-move ms-auto" [disabled]="busy()" (click)="void(v)">{{ i.t('fin.sup.void') }}</button>
+              <button type="button" class="btn btn-move ms-auto" [disabled]="busy()" (click)="voidIt(v)">{{ i.t('fin.sup.void') }}</button>
             }
           </div>
         }
@@ -339,7 +339,8 @@ export class InvoicePage {
     });
   }
 
-  protected async void(v: InvoiceDetail) {
+  /** Not named `void`: a template reads that as JavaScript's own word, and the click does nothing. */
+  protected async voidIt(v: InvoiceDetail) {
     const reason = await this.confirm.askReason({ title: this.i.t('fin.sup.voidTitle'), body: this.i.t('fin.sup.voidBody'), confirm: this.i.t('fin.sup.void'), danger: true, reasonLabel: this.i.t('fin.sup.voidWhy') });
     if (!reason) return;
     await this.run(async () => {
