@@ -2,12 +2,15 @@ import type { Me } from '@nova/shared';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { useLeaveWaiting } from '@/features/hr/use-requests';
 import { api, useAuth } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
 import { useI18n } from '@/lib/i18n';
 import {
+  answersLeave,
   collectsFirst,
   isSalesman,
+  isStaff,
   rolesOf,
   seesCampaigns,
   seesCollections,
@@ -47,6 +50,9 @@ export default function More() {
     queryFn: () => api.leads.meetingCounts(),
     enabled: meetings,
   }).data;
+  const staff = isStaff(me);
+  const answers = answersLeave(me);
+  const requests = useLeaveWaiting().data;
   const theme = usePrefs((s) => s.theme);
   const company = me?.activeCompany?.name;
   return (
@@ -67,6 +73,25 @@ export default function More() {
           </Text>
         </View>
       </View>
+
+      {staff || answers ? (
+        <View style={{ marginTop: space.lg }}>
+          <ListGroup>
+            {staff ? (
+              <ListRow first icon="user" label={i.t('hr.mine.title')} onPress={() => router.push('/work')} />
+            ) : null}
+            {answers ? (
+              <ListRow
+                first={!staff}
+                icon="calendar"
+                label={i.t('mobile.requests')}
+                value={requests?.length ? String(requests.length) : undefined}
+                onPress={() => router.push('/work/requests')}
+              />
+            ) : null}
+          </ListGroup>
+        </View>
+      ) : null}
 
       <SectionTitle>{i.t('mobile.work')}</SectionTitle>
       <ListGroup>

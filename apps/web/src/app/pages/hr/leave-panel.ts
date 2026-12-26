@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { EmployeeLeave, LeaveItem, OwnLeave } from '@nova/shared';
+import { canAddLeavePaper, canTakeBackLeave, type EmployeeLeave, type LeaveItem, type OwnLeave } from '@nova/shared';
 import { api, query, QueryRegistry } from '../../core/api';
 import { dayOf, daysText, hrMessage, leaveDates, leaveStatus, today } from '../../core/hr';
 import { I18n } from '../../core/i18n';
@@ -135,8 +135,8 @@ export class LeavePanel {
   protected readonly dates = (r: LeaveItem) => leaveDates(this.i, r);
   protected readonly status = (r: LeaveItem) => leaveStatus(this.i, r);
   protected readonly message = (e: unknown) => hrMessage(this.i, e);
-  protected readonly canPaper = (r: LeaveItem) => !r.paper && (r.kind === 'SICK' || r.kind === 'OTHER' || r.kind === 'MATERNITY') && r.status !== 'REJECTED' && r.status !== 'CANCELLED';
-  protected readonly canTakeBack = (r: LeaveItem) => r.status === 'MANAGER' || r.status === 'HR' || (r.status === 'APPROVED' && r.from > this.now);
+  protected readonly canPaper = canAddLeavePaper;
+  protected readonly canTakeBack = (r: LeaveItem) => canTakeBackLeave(r, this.now);
 
   protected openDays() {
     this.own.set(this.contract());

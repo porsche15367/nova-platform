@@ -4,6 +4,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
+import { CheckInBar } from '@/features/hr/check-in';
 import { api, errorText } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { space } from '@/lib/theme';
@@ -56,18 +57,21 @@ export function CollectList() {
         keyExtractor={(d) => d.dealId}
         contentInsetAdjustmentBehavior="automatic"
         ListHeaderComponent={
-          <View style={s.head}>
-            <ChipRow
-              label={i.t('collect.title')}
-              value={view}
-              onChange={setView}
-              options={COLLECT_VIEWS.map((v) => ({
-                key: v,
-                label: i.t(`collect.view.${v}`),
-                count: sum.data?.[v],
-              }))}
-            />
-          </View>
+          <>
+            <CheckInBar />
+            <View style={s.head}>
+              <ChipRow
+                label={i.t('collect.title')}
+                value={view}
+                onChange={setView}
+                options={COLLECT_VIEWS.map((v) => ({
+                  key: v,
+                  label: i.t(`collect.view.${v}`),
+                  count: sum.data?.[v],
+                }))}
+              />
+            </View>
+          </>
         }
         renderItem={({ item }) => <CollectRow d={item} onOpen={open} />}
         onEndReached={() => {

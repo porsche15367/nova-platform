@@ -80,6 +80,8 @@ export function usePushTaps(signedIn: boolean) {
       leadId?: string | null;
       dealId?: string | null;
       type?: NotificationItem['type'];
+      myWork?: boolean | null;
+      leave?: boolean | null;
     };
     if (d.notificationId)
       void api.notifications

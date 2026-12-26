@@ -6,7 +6,7 @@ import { AppState } from 'react-native';
 import { io, type Socket } from 'socket.io-client';
 import { create } from 'zustand';
 import { api, API_URL, useAuth } from './api';
-import { queryClient, refreshCollections, refreshLeads } from './query';
+import { queryClient, refreshCollections, refreshHr, refreshLeads } from './query';
 
 /** The alert that needs action now, shown over the app until it's opened or put off. */
 interface UrgentState {
@@ -57,6 +57,7 @@ export function useLive(signedIn: boolean) {
     sock.on('notification', (n: NotificationItem) => {
       refreshLeads();
       refreshCollections();
+      refreshHr();
       if (n.urgent) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         useUrgent.getState().set(n);
@@ -65,6 +66,7 @@ export function useLive(signedIn: boolean) {
     sock.io.on('reconnect', () => {
       refreshLeads();
       refreshCollections();
+      refreshHr();
     });
     // The server closes the connection itself only when the sign-in has ended. Asking who we are settles it: a 401
     // goes back to the sign-in screen, anything else connects again shortly.

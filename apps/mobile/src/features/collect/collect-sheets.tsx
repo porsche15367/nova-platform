@@ -17,6 +17,7 @@ import { Notice } from '@/ui/bits';
 import { Button } from '@/ui/button';
 import { Field } from '@/ui/field';
 import { Icon } from '@/ui/icon';
+import { FormSheet } from '@/ui/form-sheet';
 import { Sheet, useSheet, type SheetRef } from '@/ui/sheet';
 import { Text } from '@/ui/text';
 import { FileSourceSheet, uploadFile, type PickedFile } from '@/features/files/file-source';
@@ -28,48 +29,6 @@ interface Props {
   deal: CollectionDetail;
   onClose: () => void;
 }
-
-/** One small form over the deal: its fields, the refusal on top, and Cancel beside the save button. */
-const FormSheet = forwardRef<
-  SheetRef,
-  {
-    title: string;
-    action: string;
-    danger?: boolean;
-    busy: boolean;
-    /** Something is still on its way, such as a file being uploaded. */
-    wait?: boolean;
-    error: string | null;
-    onClose: () => void;
-    onSave: () => void;
-    children: ReactNode;
-  }
->(function FormSheet({ title, action, danger, busy, wait, error, onClose, onSave, children }, ref) {
-  const i = useI18n();
-  return (
-    <Sheet
-      ref={ref}
-      title={title}
-      footer={
-        <>
-          <Button kind="secondary" label={i.t('common.cancel')} onPress={onClose} grow />
-          <Button
-            kind={danger ? 'danger' : 'primary'}
-            label={action}
-            onPress={onSave}
-            busy={busy}
-            disabled={wait}
-            grow
-            haptic
-          />
-        </>
-      }
-    >
-      {error ? <Notice tone="error" text={error} /> : null}
-      {children}
-    </Sheet>
-  );
-});
 
 /** The client paid the developer: how much, when, and the receipt or statement that proves it. */
 export const PaidSheet = forwardRef<SheetRef, Props>(function PaidSheet({ deal, onClose }, ref) {

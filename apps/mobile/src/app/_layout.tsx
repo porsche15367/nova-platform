@@ -125,6 +125,14 @@ function Navigation({ signedIn }: { signedIn: boolean }) {
             <Stack.Screen name="performance" options={{ title: t('nav.myPerformance') }} />
             <Stack.Screen name="to-collect/index" options={{ title: t('nav.collect') }} />
             <Stack.Screen name="to-collect/[id]" options={{ title: t('nav.collect') }} />
+            <Stack.Screen name="work/index" options={{ title: t('hr.mine.title') }} />
+            <Stack.Screen name="work/attendance" options={{ title: t('nav.attendance') }} />
+            <Stack.Screen name="work/time-off" options={{ title: t('nav.time') }} />
+            <Stack.Screen name="work/pay" options={{ title: t('hr.salary') }} />
+            <Stack.Screen name="work/letters" options={{ title: t('mobile.letters') }} />
+            <Stack.Screen name="work/jobs" options={{ title: t('mobile.jobs') }} />
+            <Stack.Screen name="work/file" options={{ title: t('mobile.details') }} />
+            <Stack.Screen name="work/requests" options={{ title: t('mobile.requests') }} />
             <Stack.Screen name="profile" options={{ title: t('mobile.profile') }} />
           </Stack.Protected>
         </Stack>

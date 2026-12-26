@@ -1,4 +1,4 @@
-import { FINANCE_ERRORS, fmtDay, HR_ERRORS, type CheckInput, type FinanceError, type HrError, type LeaveItem } from '@nova/shared';
+import { cairoToday, daysText, fmtClock, fmtDay, hrErrorText, leaveDates, leaveStatus as statusOf, type CheckInput, type HrTone, type LeaveItem } from '@nova/shared';
 import { ApiError, errorMessage } from './api';
 import type { I18n } from './i18n';
 
@@ -12,40 +12,27 @@ class NoLocation extends Error {
 /** A refusal by HR in the reader's language; anything else as the server said it. */
 export function hrMessage(i: I18n, e: unknown): string {
   if (e instanceof NoLocation) return i.t(`hr.err.${e.why}`);
-  const body = e instanceof ApiError ? (e.body as { code?: HrError | FinanceError; meters?: number; office?: string; left?: number; day?: string } | undefined) : undefined;
-  // Payroll works on the books, which have refusals of their own.
-  if (body?.code && !HR_ERRORS.includes(body.code as HrError) && FINANCE_ERRORS.includes(body.code as FinanceError)) return i.t(`fin.err.${body.code}`);
-  return body?.code && HR_ERRORS.includes(body.code as HrError) ? i.t(`hr.err.${body.code}`, { far: farOf(i, body.meters ?? 0), office: body.office ?? '', left: body.left ?? 0, day: body.day ? dayOf(i, body.day) : '' }) : errorMessage(e);
+  return (e instanceof ApiError && hrErrorText(i, e.body)) || errorMessage(e);
 }
-
-const farOf = (i: I18n, m: number) => (m < 1000 ? i.t('hr.att.meters', { n: m }) : i.t('hr.att.km', { n: (m / 1000).toFixed(1) }));
 
 export const dayOf = (i: I18n, day: string) => fmtDay(day, i.locale);
 
-export const daysText = (i: I18n, n: number) => (n === 1 ? i.t('hr.time.day1') : i.t('hr.time.days', { n }));
-
-/** "5 Jan – 8 Jan", or the hours of a permission. */
-export function leaveDates(i: I18n, r: Pick<LeaveItem, 'from' | 'to' | 'startsAt' | 'endsAt'>): string {
-  if (r.startsAt && r.endsAt) return `${dayOf(i, r.from)}, ${clockOf(i, r.startsAt)} – ${clockOf(i, r.endsAt)}`;
-  return r.from === r.to ? dayOf(i, r.from) : `${dayOf(i, r.from)} – ${dayOf(i, r.to)}`;
-}
+/** How good and bad news look in a chip. */
+export const TONE_CHIP: Record<HrTone, string> = {
+  good: 'bg-positive-soft! text-positive!',
+  wait: 'bg-clock-soft! text-clock-ink!',
+  bad: 'bg-urgent-soft! text-urgent!',
+  plain: '',
+};
 
 export function leaveStatus(i: I18n, r: LeaveItem): { text: string; chip: string } {
-  const chip = r.status === 'APPROVED' ? 'bg-positive-soft! text-positive!' : r.status === 'REJECTED' ? 'bg-urgent-soft! text-urgent!' : r.status === 'CANCELLED' ? '' : 'bg-clock-soft! text-clock-ink!';
-  // With no manager to ask, HR answers.
-  return { text: i.t(`hr.time.status.${r.status === 'MANAGER' && !r.manager ? 'HR' : r.status}`, { name: r.manager?.name ?? '' }), chip };
+  const { text, tone } = statusOf(i, r);
+  return { text, chip: TONE_CHIP[tone] };
 }
 
-/** Today where the company works, whatever the laptop's clock is set to. */
-export function today(at = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
-}
+export { cairoToday as today, daysText, leaveDates };
 
-/** HH:MM written the way every other time in Nova is. */
-export function clockOf(i: I18n, time: string): string {
-  const [h, m] = time.split(':').map(Number);
-  return new Intl.DateTimeFormat(i.locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, 0, 1, h, m)));
-}
+export const clockOf = (i: I18n, time: string) => fmtClock(time, i.locale);
 
 const DEVICE = 'nova_device';
 /** A random mark for this browser, so HR notices one phone checking in for two people. */

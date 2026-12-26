@@ -70,7 +70,7 @@ export class PushService {
             to: d.token,
             title: words.title,
             body: words.body,
-            data: { notificationId: r.id, leadId: r.leadId, dealId: r.data['dealId'] ?? null, companyId: r.companyId, type: r.type },
+            data: { notificationId: r.id, leadId: r.leadId, dealId: r.data['dealId'] ?? null, companyId: r.companyId, type: r.type, myWork: r.data['myWork'] ?? null, leave: r.data['leave'] ?? null },
             sound: r.urgent ? 'default' : undefined,
             priority: r.urgent ? 'high' : 'normal',
             channelId: r.urgent ? 'urgent' : 'default',

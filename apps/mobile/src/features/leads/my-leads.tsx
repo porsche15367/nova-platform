@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { CheckInBar } from '@/features/hr/check-in';
 import { api, errorText } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { usePrefs, type LeadType, type StatusKey } from '@/lib/prefs';
@@ -194,7 +195,10 @@ export function MyLeads() {
         contentInsetAdjustmentBehavior="automatic"
         renderItem={({ item }) =>
           item.kind === 'today' ? (
-            <TodayStrip callbacks={counts.data?.callbacks} />
+            <>
+              <CheckInBar />
+              <TodayStrip callbacks={counts.data?.callbacks} />
+            </>
           ) : item.kind === 'filters' ? (
             filtersBar
           ) : (

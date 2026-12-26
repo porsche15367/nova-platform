@@ -1,5 +1,5 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { fmtDay } from '@nova/shared';
+import { fmtClock, fmtDay } from '@nova/shared';
 import { useEffect } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useI18n } from '@/lib/i18n';
@@ -16,13 +16,23 @@ interface Props {
   maximumDate?: Date;
   /** Only the day, such as a contract's date. */
   dateOnly?: boolean;
+  /** Only the hour and minute, such as when someone came to work. */
+  timeOnly?: boolean;
 }
 
 /**
  * The phone's own date and time pickers: the compact iOS pickers inline, and on Android the Material date
  * dialog followed by the time dialog.
  */
-export function DateTimeField({ label, value, onChange, minimumDate, maximumDate, dateOnly }: Props) {
+export function DateTimeField({
+  label,
+  value,
+  onChange,
+  minimumDate,
+  maximumDate,
+  dateOnly,
+  timeOnly,
+}: Props) {
   const c = useColors();
   const i = useI18n();
   const scheme = useScheme();
@@ -37,11 +47,11 @@ export function DateTimeField({ label, value, onChange, minimumDate, maximumDate
         <View style={s.iosRow}>
           <DateTimePicker
             value={value ?? nextHour()}
-            mode={dateOnly ? 'date' : 'datetime'}
+            mode={timeOnly ? 'time' : dateOnly ? 'date' : 'datetime'}
             display="compact"
             minimumDate={minimumDate}
             maximumDate={maximumDate}
-            minuteInterval={5}
+            minuteInterval={timeOnly ? 1 : 5}
             accentColor={c.action}
             themeVariant={scheme}
             locale={i.locale === 'ar' ? 'ar_EG@numbers=latn' : 'en_GB'}
@@ -52,8 +62,21 @@ export function DateTimeField({ label, value, onChange, minimumDate, maximumDate
       </View>
     );
   }
+  const pickTime = (day: Date) =>
+    DateTimePickerAndroid.open({
+      value: day,
+      mode: 'time',
+      is24Hour: false,
+      onChange: (e, time) => {
+        if (e.type !== 'set' || !time) return;
+        const d = new Date(day);
+        d.setHours(time.getHours(), time.getMinutes(), 0, 0);
+        onChange(d);
+      },
+    });
   const pick = () => {
     const start = value ?? nextHour();
+    if (timeOnly) return pickTime(start);
     DateTimePickerAndroid.open({
       value: start,
       mode: 'date',
@@ -62,25 +85,17 @@ export function DateTimeField({ label, value, onChange, minimumDate, maximumDate
       onChange: (e, day) => {
         if (e.type !== 'set' || !day) return;
         if (dateOnly) return onChange(day);
-        DateTimePickerAndroid.open({
-          value: day,
-          mode: 'time',
-          is24Hour: false,
-          onChange: (e2, time) => {
-            if (e2.type !== 'set' || !time) return;
-            const d = new Date(day);
-            d.setHours(time.getHours(), time.getMinutes(), 0, 0);
-            onChange(d);
-          },
-        });
+        pickTime(day);
       },
     });
   };
   const shown = !value
     ? null
-    : dateOnly
-      ? fmtDay(value.toLocaleDateString('en-CA'), i.locale)
-      : i.dt(value.toISOString());
+    : timeOnly
+      ? fmtClock(clockOf(value), i.locale)
+      : dateOnly
+        ? fmtDay(value.toLocaleDateString('en-CA'), i.locale)
+        : i.dt(value.toISOString());
   return (
     <View style={s.wrap}>
       <Text variant="label">{label}</Text>
@@ -91,7 +106,7 @@ export function DateTimeField({ label, value, onChange, minimumDate, maximumDate
         accessibilityRole="button"
         accessibilityLabel={shown ? `${label}: ${shown}` : label}
       >
-        <Icon name="calendar" size={20} color={c.action} />
+        <Icon name={timeOnly ? 'clock' : 'calendar'} size={20} color={c.action} />
         <Text tone={value ? 'ink' : 'muted'} tabular>
           {shown ?? i.t('leads.needDateTime')}
         </Text>
@@ -99,6 +114,10 @@ export function DateTimeField({ label, value, onChange, minimumDate, maximumDate
     </View>
   );
 }
+
+/** HH:MM of a picked time, as the server wants it. */
+export const clockOf = (d: Date) =>
+  `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 function nextHour() {
   const d = new Date();
