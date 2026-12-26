@@ -21,3 +21,4 @@ export * from './scrub';
 export * from './audit';
 export * from './hr';
 export * from './attendance';
+export * from './leave';

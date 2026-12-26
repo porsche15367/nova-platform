@@ -41,25 +41,11 @@ export class AttendanceClock {
     for (let day = start; day < today; day = addDays(day, 1)) await this.closeDay(companyId, day);
   }
 
-  /** Everyone who was due and never came is absent, or excused when a client meeting covered the morning. */
   private async closeDay(companyId: string, day: string) {
     await this.db.transaction(async (tx) => {
       // The claim keeps two workers from closing the same day.
       const claimed = await tx.insert(attendanceClosed).values({ companyId, day }).onConflictDoNothing().returning({ day: attendanceClosed.day });
-      if (!claimed.length) return;
-      const c = await this.attendance.calendar(companyId, day, day, tx);
-      const here = new Set((await tx.select({ id: attendanceDays.employeeId }).from(attendanceDays).where(and(eq(attendanceDays.companyId, companyId), eq(attendanceDays.day, day)))).map((r) => r.id));
-      const missing = (await this.attendance.workers(companyId, day, day, tx))
-        .filter((w) => w.canCheckIn && !here.has(w.e.id) && this.attendance.hours(c, w.e, day).dueIn)
-        // Nobody is absent on the day their file was opened or before it.
-        .filter((w) => businessDay(w.e.createdAt) < day);
-      const meetings = await this.attendance.meetings(companyId, missing.map((w) => w.e.userId!), day, day, tx);
-      const lines = missing.map((w) => {
-        const h = this.attendance.hours(c, w.e, day);
-        const m = this.attendance.morning(meetings.get(`${w.e.userId}:${day}`), h.dueIn);
-        return { companyId, employeeId: w.e.id, day, status: m ? ('EXCUSED' as const) : ('ABSENT' as const), dueIn: h.dueIn, dueOut: h.dueOut, meetingLeadId: m?.leadId ?? null, meetingAt: m?.at ?? null };
-      });
-      if (lines.length) await tx.insert(attendanceDays).values(lines).onConflictDoNothing();
+      if (claimed.length) await this.attendance.fill(tx, companyId, day);
     });
   }
 

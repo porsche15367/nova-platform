@@ -7,19 +7,20 @@ import { I18n } from '../../core/i18n';
 import { Empty, Notice, PageHeader, PanelTitle, type Msg } from '../../ui/ui';
 import { AttendanceMonthPanel } from './attendance-month';
 import { EmployeeFacts } from './facts';
+import { LeavePanel } from './leave-panel';
 import { Papers } from './papers';
 
 /** What an employee sees of HR: their own details, salary and papers. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, AttendanceMonthPanel, Empty, EmployeeFacts, Notice, PageHeader, PanelTitle, Papers],
+  imports: [FormsModule, AttendanceMonthPanel, Empty, EmployeeFacts, LeavePanel, Notice, PageHeader, PanelTitle, Papers],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('hr.mine.title')" [subtitle]="i.t('hr.mine.subtitle')" />
     @if (q.data(); as e) {
       <nv-attendance-month />
       <div class="grid grid-cols-2 items-start gap-6 max-lg:grid-cols-1">
-        <div class="flex min-w-0 flex-col gap-6"><nv-employee-facts [e]="e" /></div>
+        <div class="flex min-w-0 flex-col gap-6"><nv-leave-panel /><nv-employee-facts [e]="e" /></div>
         <div class="flex min-w-0 flex-col gap-6">
           <section class="panel">
             <nv-panel-title>{{ i.t('hr.salary') }}</nv-panel-title>

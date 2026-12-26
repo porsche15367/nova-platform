@@ -39,6 +39,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { OrgService } from '../org/org.service';
 import { addFile } from './employment';
 import { hrRefuse } from './hr.errors';
+import { LeaveService } from './leave.service';
 
 const KEYS: Key[] = [
   { col: employees.name, dir: 'asc', cast: 'text' },
@@ -79,6 +80,7 @@ export class EmployeesService {
     private readonly org: OrgService,
     private readonly storage: StorageService,
     private readonly notify: NotificationsService,
+    private readonly leaves: LeaveService,
   ) {}
 
   // ---------- lists ----------
@@ -362,6 +364,7 @@ export class EmployeesService {
         .update(employeeSalaries)
         .set({ status: 'CANCELLED', decidedBy: a.userId, decidedAt: new Date() })
         .where(and(eq(employeeSalaries.employeeId, id), eq(employeeSalaries.status, 'PENDING')));
+      await this.leaves.endAll(tx, a.userId, id, b.day);
       await this.log(tx, a, id, 'LEFT', { day: b.day, reason: b.reason });
     });
     return { ok: true };

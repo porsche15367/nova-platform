@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output, si
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { api, errorMessage, query, QueryRegistry } from '../core/api';
+import { dayOf } from '../core/hr';
 import { I18n } from '../core/i18n';
 import { Confirm } from './confirm';
 import { Select, type SelectOption } from './select';
@@ -74,7 +75,7 @@ export class MoveLead {
   );
   protected readonly list = computed(() => (this.targets.data() ?? []).filter((x) => this.mode() !== 'recycle' || x.role === 'SALESMAN'));
   protected readonly options = computed<SelectOption[]>(() =>
-    this.list().map((x) => ({ value: x.id, label: `${x.name}, ${x.teamName ?? this.i.t('roles.' + x.role)} (${x.openFresh})` })),
+    this.list().map((x) => ({ value: x.id, label: `${x.name}, ${x.teamName ?? this.i.t('roles.' + x.role)} (${x.openFresh})${x.awayUntil ? ` · ${this.i.t('hr.time.away', { day: dayOf(this.i, x.awayUntil) })}` : ''}` })),
   );
   protected readonly to = signal('');
   protected readonly reason = signal('');

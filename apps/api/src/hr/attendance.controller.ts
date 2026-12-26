@@ -2,12 +2,14 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, 
 import { z } from 'zod';
 import { ATTENDANCE_STATUSES, RADIUS_MAX_M, RADIUS_MIN_M } from '@nova/shared';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
+import { businessDay } from '../common/time';
 import { ZodPipe } from '../common/zod.pipe';
 import { day } from '../finance/finance.controller';
 import { AttendanceService, BOARD_ROLES } from './attendance.service';
 import { HrGuard } from './hr.guard';
+import { LeaveService } from './leave.service';
 
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
+export const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
 const month = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM');
 const reason = z.string().trim().min(2).max(300);
 const lat = z.number().min(-90).max(90);
@@ -28,7 +30,10 @@ const monthQuery = z.object({ month: month.optional() });
 @UseGuards(HrGuard)
 @Roles('HR')
 export class AttendanceController {
-  constructor(private readonly attendance: AttendanceService) {}
+  constructor(
+    private readonly attendance: AttendanceService,
+    private readonly leave: LeaveService,
+  ) {}
 
   @Roles(...BOARD_ROLES)
   @Get()
@@ -52,8 +57,10 @@ export class AttendanceController {
   }
 
   @Put('setup')
-  setRules(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(rulesSchema)) b: z.infer<typeof rulesSchema>) {
-    return this.attendance.setRules(a, b);
+  async setRules(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(rulesSchema)) b: z.infer<typeof rulesSchema>) {
+    const set = await this.attendance.setRules(a, b);
+    await this.leave.recount(a.companyId, businessDay());
+    return set;
   }
 
   @Post('places')
@@ -67,13 +74,17 @@ export class AttendanceController {
   }
 
   @Post('holidays')
-  addHoliday(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(holidaySchema)) b: z.infer<typeof holidaySchema>) {
-    return this.attendance.addHoliday(a, b.day, b.name);
+  async addHoliday(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(holidaySchema)) b: z.infer<typeof holidaySchema>) {
+    const set = await this.attendance.addHoliday(a, b.day, b.name);
+    await this.leave.recount(a.companyId, b.day);
+    return set;
   }
 
   @Delete('holidays/:day')
-  removeHoliday(@CurrentActor() a: CompanyActor, @Param('day', new ZodPipe(day)) d: string) {
-    return this.attendance.removeHoliday(a, d);
+  async removeHoliday(@CurrentActor() a: CompanyActor, @Param('day', new ZodPipe(day)) d: string) {
+    const set = await this.attendance.removeHoliday(a, d);
+    await this.leave.recount(a.companyId, d);
+    return set;
   }
 
   @Get('employees/:id')

@@ -139,6 +139,8 @@ if (require.main === module) {
       console.log('Demo employee files:', JSON.stringify(await seedHr(db, demoPassword())));
       const { seedAttendance } = await import('./demo/attendance');
       console.log('Demo attendance:', JSON.stringify(await seedAttendance(db)));
+      const { seedLeave } = await import('./demo/leave');
+      console.log('Demo leave:', JSON.stringify(await seedLeave(db)));
       const { seedInventory } = await import('./demo/inventory');
       console.log('Demo inventory:', JSON.stringify(await seedInventory(db)));
       const { seedCampaigns } = await import('./demo/campaigns');

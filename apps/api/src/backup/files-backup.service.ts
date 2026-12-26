@@ -105,7 +105,8 @@ export class FilesBackupService {
     return withClient(env().DATABASE_URL, async (c) => {
       const { rows } = await c.query<StoredFile>(
         `select id, storage_key as key, mime_type as type, size, created_at from attachments
-         union all select id, storage_key, mime_type, size, created_at from employee_documents order by created_at, id`,
+         union all select id, storage_key, mime_type, size, created_at from employee_documents
+         union all select id, paper_key, paper_type, paper_size, created_at from leave_requests where paper_key is not null order by created_at, id`,
       );
       return rows;
     });

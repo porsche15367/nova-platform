@@ -26,6 +26,7 @@ export const appRoutes: Routes = [
       { path: 'to-collect/:id', canActivate: [needsModule('finance'), roles('FINANCE', 'CEO', 'GM')], loadComponent: () => import('./pages/collect/deal').then((m) => m.CollectDealPage) },
       { path: 'employees', canActivate: [needsModule('hr'), roles('CEO', 'HR')], loadComponent: () => import('./pages/hr/employees').then((m) => m.EmployeesPage) },
       { path: 'employees/:id', canActivate: [needsModule('hr'), roles('CEO', 'HR')], loadComponent: () => import('./pages/hr/employee').then((m) => m.EmployeePage) },
+      { path: 'leave', canActivate: [needsModule('hr'), roles('CEO', 'HR', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER')], loadComponent: () => import('./pages/hr/leave').then((m) => m.LeavePage) },
       { path: 'attendance', canActivate: [needsModule('hr'), roles('CEO', 'HR', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER')], loadComponent: () => import('./pages/hr/attendance').then((m) => m.AttendancePage) },
       { path: 'attendance/setup', canActivate: [needsModule('hr'), roles('CEO', 'HR')], loadComponent: () => import('./pages/hr/attendance-setup').then((m) => m.AttendanceSetupPage) },
       { path: 'my-work', canActivate: [needsModule('hr')], loadComponent: () => import('./pages/hr/my-work').then((m) => m.MyWorkPage) },

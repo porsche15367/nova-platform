@@ -50,6 +50,7 @@ import {
 } from '../database/schema';
 import { hasRole, unitsWithRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
+import { awayToday } from '../org/away';
 import { OrgService } from '../org/org.service';
 import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -584,6 +585,7 @@ export class LeadsService {
         )
       : new Map<string, string>();
     const load = await this.assignment.openLoad(this.db, a.companyId, rows.map((r) => r.userId));
+    const away = await awayToday(this.db, a.companyId, rows.map((r) => r.userId));
     return rows
       .map((r) => ({
         id: r.userId,
@@ -591,8 +593,10 @@ export class LeadsService {
         role: r.role,
         teamName: unitNames.get(r.orgUnitId) ?? null,
         openFresh: load.get(r.userId) ?? 0,
+        awayUntil: away.get(r.userId) ?? null,
       }))
-      .sort((x, y) => x.openFresh - y.openFresh || x.name.localeCompare(y.name));
+      // Whoever is on leave comes last.
+      .sort((x, y) => Number(!!x.awayUntil) - Number(!!y.awayUntil) || x.openFresh - y.openFresh || x.name.localeCompare(y.name));
   }
 
   /** Route down the chain or move sideways. Who can do what follows the org chart. */

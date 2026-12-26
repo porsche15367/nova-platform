@@ -4,6 +4,7 @@ import { MEETING_MISS_MINUTES, type CompanyRules, type LeadStage, type Role } fr
 import { DB } from '../common/tokens';
 import type { Db, Tx } from '../database/db';
 import { leadAssignments, leadActions, leadEvents, leads, orgUnits, users } from '../database/schema';
+import { awayToday } from '../org/away';
 import { OrgService } from '../org/org.service';
 import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -454,6 +455,9 @@ export class EscalationService {
       candidates = (await this.org.membersOf(c, units.map((u) => u.id), ['SALES_MANAGER'], tx)).map((m) => m.userId);
     }
     candidates = candidates.filter((u) => u !== lead.holderUserId && !tried.has(u));
+    // Nobody gets a client while they are on leave.
+    const away = await awayToday(tx, c, candidates);
+    candidates = candidates.filter((u) => !away.has(u));
     if (!candidates.length) return null;
     // Random among those not tried yet, as Ahmed asked: nobody can predict or game who gets it next.
     return candidates[Math.floor(Math.random() * candidates.length)];
