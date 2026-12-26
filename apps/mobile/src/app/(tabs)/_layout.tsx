@@ -53,9 +53,7 @@ export default function TabsLayout() {
         src={
           collects
             ? require('../../../assets/tabs/calendar.png')
-            : salesman
-              ? require('../../../assets/tabs/users.png')
-              : require('../../../assets/tabs/list.png')
+            : require('../../../assets/tabs/contact-card.png')
         }
         renderingMode="template"
       />
@@ -68,7 +66,10 @@ export default function TabsLayout() {
     </NativeTabs.Trigger>,
     <NativeTabs.Trigger key="inventory" name="inventory">
       <NativeTabs.Trigger.Label>{t('nav.inventory')}</NativeTabs.Trigger.Label>
-      <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/buildings.png')} renderingMode="template" />
+      <NativeTabs.Trigger.Icon
+        src={require('../../../assets/tabs/building-search.png')}
+        renderingMode="template"
+      />
     </NativeTabs.Trigger>,
     <NativeTabs.Trigger key="alerts" name="alerts">
       <NativeTabs.Trigger.Label>{t('mobile.tabAlerts')}</NativeTabs.Trigger.Label>
