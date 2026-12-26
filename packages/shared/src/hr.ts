@@ -1,6 +1,7 @@
 import { ATTENDANCE_ERRORS, type OwnHours } from './attendance';
 import type { PersonRef } from './api-types';
 import { LEAVE_ERRORS } from './leave';
+import { HIRING_ERRORS } from './hiring';
 import { LEAVING_ERRORS } from './leaving';
 import { PAYROLL_ERRORS } from './payroll';
 import type { AuditType } from './audit';
@@ -10,7 +11,7 @@ import type { Role } from './roles';
 export const CONTRACT_KINDS = ['PERMANENT', 'FIXED'] as const;
 export type ContractKind = (typeof CONTRACT_KINDS)[number];
 
-export const EMPLOYEE_PAPERS = ['ID', 'CONTRACT', 'CERTIFICATE', 'INSURANCE', 'MILITARY', 'CRIMINAL_RECORD', 'RESIGNATION', 'OTHER'] as const;
+export const EMPLOYEE_PAPERS = ['ID', 'CONTRACT', 'CERTIFICATE', 'INSURANCE', 'MILITARY', 'CRIMINAL_RECORD', 'RESIGNATION', 'CV', 'OTHER'] as const;
 export type EmployeePaper = (typeof EMPLOYEE_PAPERS)[number];
 /** A contract's end is on the employee file, so its paper has no date of its own. */
 export const PAPERS_THAT_EXPIRE: readonly EmployeePaper[] = ['ID', 'INSURANCE', 'MILITARY', 'CRIMINAL_RECORD', 'OTHER'];
@@ -35,6 +36,7 @@ export const HR_ERRORS = [
   ...LEAVE_ERRORS,
   ...PAYROLL_ERRORS,
   ...LEAVING_ERRORS,
+  ...HIRING_ERRORS,
   'NO_FILE',
   'HAS_LEFT',
   'HAS_LOGIN',

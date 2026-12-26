@@ -51,7 +51,12 @@ import {
   PROPERTY_STATUSES,
   PROPERTY_TYPES,
   ROLES,
+  type CandidateSource,
+  type CandidateStage,
   type ContractKind,
+  type OfferStatus,
+  type OpeningStatus,
+  type Verdict,
   type EmployeeEventData,
   type EmployeeEventType,
   type EmployeePaper,
@@ -453,6 +458,138 @@ export const employeeLetters = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('employee_letters_idx').on(t.employeeId), index('employee_letters_open_idx').on(t.companyId).where(sql`${t.status} = 'ASKED'`)],
+);
+
+/** Jobs the company is hiring for. A manager or HR asks, and the CEO approves. */
+export const jobOpenings = pgTable(
+  'job_openings',
+  {
+    id: id(),
+    companyId: companyId(),
+    title: text('title').notNull(),
+    orgUnitId: uuid('org_unit_id').references(() => orgUnits.id, { onDelete: 'set null' }),
+    wanted: integer('wanted').notNull(),
+    reason: text('reason').notNull(),
+    salaryFrom: bigint('salary_from', { mode: 'number' }),
+    salaryTo: bigint('salary_to', { mode: 'number' }),
+    status: text('status').$type<OpeningStatus>().notNull(),
+    askedBy: uuid('asked_by')
+      .notNull()
+      .references(() => users.id),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('job_openings_idx').on(t.companyId, t.createdAt.desc()), check('job_openings_wanted', sql`${t.wanted} > 0`)],
+);
+
+export const candidates = pgTable(
+  'candidates',
+  {
+    id: id(),
+    companyId: companyId(),
+    openingId: uuid('opening_id')
+      .notNull()
+      .references(() => jobOpenings.id),
+    name: text('name').notNull(),
+    phone: text('phone').notNull(),
+    /** The last ten digits, to find the same person again. */
+    phoneKey: text('phone_key').notNull(),
+    email: text('email'),
+    source: text('source').$type<CandidateSource>().notNull(),
+    /** The colleague who sent them. */
+    referredBy: uuid('referred_by').references(() => users.id),
+    expects: bigint('expects', { mode: 'number' }),
+    cvKey: text('cv_key'),
+    cvName: text('cv_name'),
+    cvType: text('cv_type'),
+    cvSize: integer('cv_size'),
+    stage: text('stage').$type<CandidateStage>().notNull().default('NEW'),
+    endNote: text('end_note'),
+    employeeId: uuid('employee_id').references(() => employees.id),
+    addedBy: uuid('added_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Once for a job, whoever sends them.
+    uniqueIndex('candidates_once').on(t.openingId, t.phoneKey),
+    index('candidates_phone_idx').on(t.companyId, t.phoneKey),
+    index('candidates_referred_idx').on(t.referredBy).where(sql`${t.referredBy} is not null`),
+  ],
+);
+
+export const candidateNotes = pgTable(
+  'candidate_notes',
+  {
+    id: id(),
+    candidateId: uuid('candidate_id')
+      .notNull()
+      .references(() => candidates.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    addedBy: uuid('added_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('candidate_notes_idx').on(t.candidateId)],
+);
+
+export const interviews = pgTable(
+  'interviews',
+  {
+    id: id(),
+    companyId: companyId(),
+    candidateId: uuid('candidate_id')
+      .notNull()
+      .references(() => candidates.id, { onDelete: 'cascade' }),
+    interviewerId: uuid('interviewer_id')
+      .notNull()
+      .references(() => users.id),
+    at: timestamp('at', { withTimezone: true }).notNull(),
+    place: text('place').notNull(),
+    bookedBy: uuid('booked_by')
+      .notNull()
+      .references(() => users.id),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    verdict: text('verdict').$type<Verdict>(),
+    feedback: text('feedback'),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    /** When the interviewer was reminded, and when they were asked for an answer. */
+    remindedAt: timestamp('reminded_at', { withTimezone: true }),
+    chasedAt: timestamp('chased_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('interviews_candidate_idx').on(t.candidateId), index('interviews_interviewer_idx').on(t.interviewerId, t.at), index('interviews_open_idx').on(t.at).where(sql`${t.cancelledAt} is null and ${t.verdict} is null`)],
+);
+
+/** What a candidate is offered. The CEO approves it, and it becomes the salary on the file once they accept. */
+export const jobOffers = pgTable(
+  'job_offers',
+  {
+    id: id(),
+    companyId: companyId(),
+    candidateId: uuid('candidate_id')
+      .notNull()
+      .references(() => candidates.id, { onDelete: 'cascade' }),
+    jobTitle: text('job_title').notNull(),
+    salary: bigint('salary', { mode: 'number' }).notNull(),
+    allowances: bigint('allowances', { mode: 'number' }).notNull(),
+    startsOn: date('starts_on').notNull(),
+    contractKind: text('contract_kind').$type<ContractKind>().notNull(),
+    contractEnd: date('contract_end'),
+    status: text('status').$type<OfferStatus>().notNull(),
+    askedBy: uuid('asked_by')
+      .notNull()
+      .references(() => users.id),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('job_offers_live').on(t.candidateId).where(sql`${t.status} in ('PENDING', 'APPROVED')`), index('job_offers_idx').on(t.candidateId)],
 );
 
 // ---------- Attendance ----------

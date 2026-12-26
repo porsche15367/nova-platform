@@ -169,7 +169,17 @@ import type {
   LeaveToDecide,
   OwnLeave,
   WorkPlaceInput,
+  CandidateDetail,
+  CandidateInput,
   EmployeeMoves,
+  FriendInput,
+  HiringBoard,
+  InterviewInput,
+  OfferInput,
+  OpeningDetail,
+  OpeningInput,
+  OwnHiring,
+  Verdict,
   HeldInput,
   LeavingKind,
   LetterDetail,
@@ -209,6 +219,14 @@ export interface NativeFile {
 type Query = Record<string, string | number | boolean | undefined | null>;
 
 /** One typed client for the web and mobile apps, so request and response shapes never drift. */
+/** A form with a file beside it. Empty boxes are left out. */
+function withFile(b: object, file?: File | null): FormData {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(b)) if (v !== null && v !== undefined && v !== '') fd.append(k, String(v));
+  if (file) fd.append('file', file, file.name);
+  return fd;
+}
+
 export function createApiClient(opts: ClientOptions) {
   const f = opts.fetch ?? fetch;
 
@@ -642,6 +660,31 @@ export function createApiClient(opts: ClientOptions) {
       confirmProperty: (propertyId: string) => call<EmployeeMoves>('POST', `/hr/me/moves/property/${propertyId}/confirm`),
       askLetter: (b: LetterInput) => call<EmployeeMoves>('POST', '/hr/me/moves/letters', b),
       cancelLetter: (letterId: string) => call<EmployeeMoves>('DELETE', `/hr/me/moves/letters/${letterId}`),
+      hiring: () => call<HiringBoard>('GET', '/hr/hiring'),
+      askHire: (b: OpeningInput) => call<{ id: string }>('POST', '/hr/hiring/jobs', b),
+      hire: (id: string) => call<OpeningDetail>('GET', `/hr/hiring/jobs/${id}`),
+      decideHire: (id: string, b: { approve: boolean; note?: string }) => call('POST', `/hr/hiring/jobs/${id}/decide`, b),
+      closeHire: (id: string, note?: string) => call('POST', `/hr/hiring/jobs/${id}/close`, { note }),
+      addCandidate: (jobId: string, b: CandidateInput, cv?: File | null) => call<{ id: string }>('POST', `/hr/hiring/jobs/${jobId}/candidates`, withFile(b, cv)),
+      interviewers: () => call<PersonRef[]>('GET', '/hr/hiring/interviewers'),
+      candidate: (id: string) => call<CandidateDetail>('GET', `/hr/hiring/candidates/${id}`),
+      updateCandidate: (id: string, b: Partial<CandidateInput>) => call<CandidateDetail>('PATCH', `/hr/hiring/candidates/${id}`, b),
+      removeCandidate: (id: string) => call('DELETE', `/hr/hiring/candidates/${id}`),
+      setCandidateCv: (id: string, cv: File) => call<CandidateDetail>('POST', `/hr/hiring/candidates/${id}/cv`, withFile({}, cv)),
+      candidateCvUrl: (id: string) => call<{ url: string }>('GET', `/hr/hiring/candidates/${id}/cv/url`),
+      addCandidateNote: (id: string, text: string) => call<CandidateDetail>('POST', `/hr/hiring/candidates/${id}/notes`, { text }),
+      endCandidate: (id: string, b: { stage: 'REJECTED' | 'WITHDREW'; note?: string }) => call<CandidateDetail>('POST', `/hr/hiring/candidates/${id}/end`, b),
+      reopenCandidate: (id: string) => call<CandidateDetail>('POST', `/hr/hiring/candidates/${id}/reopen`),
+      bookInterview: (id: string, b: InterviewInput) => call<CandidateDetail>('POST', `/hr/hiring/candidates/${id}/interviews`, b),
+      cancelInterview: (id: string) => call<CandidateDetail>('POST', `/hr/hiring/interviews/${id}/cancel`),
+      makeOffer: (id: string, b: OfferInput) => call<CandidateDetail>('POST', `/hr/hiring/candidates/${id}/offer`, b),
+      decideOffer: (id: string, b: { approve: boolean; note?: string }) => call<CandidateDetail>('POST', `/hr/hiring/candidates/${id}/offer/decide`, b),
+      endOffer: (id: string, b: { status: 'DECLINED' | 'CANCELLED'; note?: string }) => call<CandidateDetail>('POST', `/hr/hiring/candidates/${id}/offer/end`, b),
+      hireCandidate: (id: string) => call<{ employeeId: string }>('POST', `/hr/hiring/candidates/${id}/hire`),
+      myHiring: () => call<OwnHiring>('GET', '/hr/me/hiring'),
+      sendFriend: (b: FriendInput, cv?: File | null) => call<OwnHiring>('POST', '/hr/me/hiring/friends', withFile(b, cv)),
+      answerInterview: (id: string, b: { verdict: Verdict; feedback: string }) => call<OwnHiring>('POST', `/hr/me/hiring/interviews/${id}/answer`, b),
+      myInterviewCvUrl: (id: string) => call<{ url: string }>('GET', `/hr/me/hiring/interviews/${id}/cv/url`),
       attendance: (day?: string) => call<AttendanceBoard>('GET', '/hr/attendance', undefined, { day }),
       attendanceOf: (id: string, month?: string) => call<AttendanceMonth>('GET', `/hr/attendance/employees/${id}`, undefined, { month }),
       fixDay: (id: string, day: string, b: DayFixInput) => call('PUT', `/hr/attendance/employees/${id}/days/${day}`, b),

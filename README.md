@@ -43,6 +43,11 @@ and people on their way out until everything they hold is back. The days the lab
 to take it back, 15 for a certificate) are in `packages/shared/src/leaving.ts`. The worker accepts a resignation nobody
 answered and reminds HR on the last day. The payroll stops at the accepted last day and pays the unused leave there.
 
+Hiring (`src/hr/hiring.service.ts`): a manager or HR asks for a job and the CEO opens it. Candidates come from HR or from an
+employee who sends a friend, colleagues interview them, and the CEO approves the offer. When the candidate says yes, the
+offer becomes an employee file with that salary and the CV, and the person appears under Joining and leaving. A phone number
+is matched by its last ten digits, so nobody is entered twice and someone who worked here is brought back from their file.
+
 The brokerage module (`apps/api/src/brokerage.module.ts`) depends only on the core (companies, org
 tree, users, settings, notifications, clock), never on HR or Finance, so it can be sold on its own.
 Every business table carries `company_id`; a company bought by an outside client is just another row.

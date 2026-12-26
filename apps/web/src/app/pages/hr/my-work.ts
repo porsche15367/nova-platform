@@ -7,21 +7,24 @@ import { I18n } from '../../core/i18n';
 import { Empty, Notice, PageHeader, PanelTitle, type Msg } from '../../ui/ui';
 import { AttendanceMonthPanel } from './attendance-month';
 import { EmployeeFacts } from './facts';
+import { FriendsPanel } from './friends-panel';
 import { HeldPanel } from './held-panel';
 import { LeavePanel } from './leave-panel';
 import { LettersPanel } from './letters-panel';
 import { PayPanel } from './pay-panel';
+import { OwnInterviews } from './own-interviews';
 import { Papers } from './papers';
 import { ResignPanel } from './resign-panel';
 
 /** What an employee sees of HR: their own details, salary and papers. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, AttendanceMonthPanel, Empty, EmployeeFacts, HeldPanel, LeavePanel, LettersPanel, Notice, PageHeader, PanelTitle, Papers, PayPanel, ResignPanel],
+  imports: [FormsModule, AttendanceMonthPanel, Empty, EmployeeFacts, FriendsPanel, HeldPanel, LeavePanel, LettersPanel, Notice, OwnInterviews, PageHeader, PanelTitle, Papers, PayPanel, ResignPanel],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('hr.mine.title')" [subtitle]="i.t('hr.mine.subtitle')" />
     @if (q.data(); as e) {
+      <nv-own-interviews />
       <nv-attendance-month />
       <div class="grid grid-cols-2 items-start gap-6 max-lg:grid-cols-1">
         <div class="flex min-w-0 flex-col gap-6"><nv-leave-panel /><nv-employee-facts [e]="e" /></div>
@@ -63,6 +66,7 @@ import { ResignPanel } from './resign-panel';
             @if (m.property.length) {
               <nv-held-panel [items]="m.property" (changed)="moves.reload()" />
             }
+            <nv-friends-panel />
             <nv-resign-panel [m]="m" (changed)="moves.reload()" />
           }
         </div>

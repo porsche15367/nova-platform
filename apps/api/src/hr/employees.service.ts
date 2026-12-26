@@ -304,16 +304,22 @@ export class EmployeesService {
   }
 
   async create(a: CompanyActor, b: EmployeeInput): Promise<{ id: string }> {
-    const made = await this.db.transaction(async (tx) => {
-      await this.check(tx, a.companyId, b);
-      const e = await addFile(tx, { ...b, companyId: a.companyId }, a.userId);
-      return { id: e.id };
-    });
+    const { id } = await this.db.transaction((tx) => this.make(tx, a, b));
+    await this.announce(a, b);
+    return { id };
+  }
+
+  /** A checked file, inside someone else's change. */
+  async make(tx: Tx, a: CompanyActor, b: EmployeeInput): Promise<Employee> {
+    await this.check(tx, a.companyId, b);
+    return addFile(tx, { ...b, companyId: a.companyId }, a.userId);
+  }
+
+  async announce(a: CompanyActor, b: EmployeeInput) {
     // Whoever manages logins gives them one, and a place.
     const managers = (await this.org.membersByRole(a.companyId, ['GM', 'ADMIN'])).map((m) => m.userId);
     const to = [...new Set(managers.length ? managers : await this.org.ceoIds())].filter((id) => id !== a.userId);
     if (to.length) await this.notify.send(to, { companyId: a.companyId, type: 'EMPLOYEE_JOINED', title: `${b.name} joins the company`, body: 'Give them a login and a place in the org chart.', data: { name: b.name, day: b.startDate ?? null, by: a.name } });
-    return made;
   }
 
   async update(a: CompanyActor, id: string, b: Partial<EmployeeInput>) {
