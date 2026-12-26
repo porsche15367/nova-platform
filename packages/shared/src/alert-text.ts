@@ -64,6 +64,8 @@ export function alertText(
     paper: d.paper ? i.t(`hr.paper.${d.paper}`) : '',
     leave: d.leaveKind ? i.t(`hr.time.kind.${d.leaveKind}`).toLowerCase() : '',
     letter: d.letter ? i.t(`hr.moves.letter.${d.letter}`) : '',
+    role: d.role ? i.t(`roles.${d.role}`) : '',
+    unit: String(d.unit ?? ''),
     item: String(d.item ?? ''),
     job: String(d.job ?? ''),
     room: String(d.room ?? ''),

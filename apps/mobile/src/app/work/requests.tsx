@@ -81,11 +81,16 @@ export default function Requests() {
                       i.t('hr.time.firstManager', { name: isolate(r.manager.name) }),
                   ]}
                 >
-                  {r.preview.meetings || r.preview.alsoOff.length ? (
+                  {r.preview.meetings || r.preview.interviews || r.preview.alsoOff.length ? (
                     <View style={s.full}>
                       {r.preview.meetings ? (
                         <Text variant="smallStrong" tone="clock">
                           {i.t('hr.time.theirMeetings', { n: r.preview.meetings })}
+                        </Text>
+                      ) : null}
+                      {r.preview.interviews ? (
+                        <Text variant="smallStrong" tone="clock">
+                          {i.t('hr.time.theirInterviews', { n: r.preview.interviews })}
                         </Text>
                       ) : null}
                       {r.preview.alsoOff.length ? (

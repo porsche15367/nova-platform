@@ -21,7 +21,7 @@ import {
 import { addDays, businessDay } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx } from '../database/db';
-import { attendanceDays, attendanceFixes, attendanceRules, clients, commissionApprovals, commissionParts, commissionShares, deals, employeeLeavings, employees, employeeSalaries, leaveRequests, payrollExtras, payrollRuns, payrollSettings, payrollSlips } from '../database/schema';
+import { attendanceDays, attendanceFixes, attendanceRules, clients, commissionApprovals, commissionParts, commissionShares, deals, employeeLeavings, employees, employeeSalaries, leaveRequests, payrollExtras, payrollRuns, payrollSettings, payrollSlips, users } from '../database/schema';
 import { unusedDays } from './leave.service';
 
 type Employee = typeof employees.$inferSelect;
@@ -118,6 +118,8 @@ export class PayrollCalc {
       .from(leaveRequests)
       .where(and(eq(leaveRequests.companyId, companyId), eq(leaveRequests.status, 'APPROVED'), lt(leaveRequests.pay, 100), gte(leaveRequests.toDay, first), lte(leaveRequests.fromDay, period.through)));
     const waiting = await db.selectDistinct({ id: attendanceFixes.employeeId }).from(attendanceFixes).where(and(eq(attendanceFixes.companyId, companyId), eq(attendanceFixes.status, 'PENDING'), lte(attendanceFixes.day, period.through)));
+    const asked = await db.selectDistinct({ id: leaveRequests.employeeId }).from(leaveRequests).where(and(eq(leaveRequests.companyId, companyId), inArray(leaveRequests.status, ['MANAGER', 'HR']), lte(leaveRequests.fromDay, period.through)));
+    const off = await db.select({ id: employees.id }).from(employees).innerJoin(users, eq(users.id, employees.userId)).where(and(eq(employees.companyId, companyId), eq(users.isActive, false)));
     const extras = runId ? await db.select().from(payrollExtras).where(eq(payrollExtras.runId, runId)).orderBy(asc(payrollExtras.createdAt)) : [];
     const shares = await db
       .select({ v: commissionApprovals, unit: deals.unit, client: clients.name })
@@ -135,6 +137,8 @@ export class PayrollCalc {
     const [bySalary, byDays, byLeave, byExtra, byAdvance] = [of(salaries), of(days), of(leaves), of(extras), of(advances)];
     const bySlip = groupBy(slips, (x) => x.s.employeeId);
     const late = new Set(waiting.map((w) => w.id));
+    const leaveWaits = new Set(asked.map((w) => w.id));
+    const loginOff = new Set(off.map((w) => w.id));
     const law: Omit<InsuranceLaw, 'from'> = s.law ?? insuranceLaw(month);
 
     const people: Draft[] = [];
@@ -203,6 +207,9 @@ export class PayrollCalc {
       const penalties = sumOf(own.filter((x) => x.kind === 'PENALTY').map((x) => x.amount));
       if (penalties > Math.round((now.base.monthly * PENALTY_DAYS) / PAY_DAYS)) flags.push('PENALTY_LIMIT');
       if (late.has(e.id)) flags.push('FIXES_WAITING');
+      if (leaveWaits.has(e.id)) flags.push('LEAVE_WAITING');
+      // Nobody whose login is off is ever counted absent, so they would be paid in full for good.
+      if (loginOff.has(e.id) && !e.leftOn) flags.push('LOGIN_OFF');
 
       // Law 148 of 2019, article 115: not for a first month that isn't whole, and in full for the last one.
       let [insurance, companyInsurance] = [0, 0];

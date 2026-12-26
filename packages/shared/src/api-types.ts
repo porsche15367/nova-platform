@@ -229,6 +229,8 @@ export interface NotificationItem {
   | 'FIX_REJECTED'
   | 'ATTENDANCE_CHANGED'
   | 'EMPLOYEE_JOINED'
+  | 'STAFF_MOVED'
+  | 'STAFF_OFF'
   | 'RESIGNED'
   | 'RESIGNATION_WITHDRAWN'
   | 'RESIGNATION_ACCEPTED'

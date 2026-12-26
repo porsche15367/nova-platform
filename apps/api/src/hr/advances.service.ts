@@ -1,11 +1,11 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
 import { fmtEgp, type AdvanceInput, type AdvanceItem, type NotificationItem } from '@nova/shared';
 import { hasRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
 import { DB } from '../common/tokens';
-import type { Db, Tx } from '../database/db';
-import { employeeAdvances, employees } from '../database/schema';
+import type { Db, DbOrTx, Tx } from '../database/db';
+import { employeeAdvances, employeeLeavings, employees } from '../database/schema';
 import { payrollOn } from '../finance/payroll-on';
 import { PaymentsService } from '../finance/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -64,6 +64,7 @@ export class AdvancesService {
       const [e] = await tx.select().from(employees).where(and(eq(employees.companyId, a.companyId), eq(employees.userId, a.userId), isNull(employees.leftOn))).for('update');
       if (!e) hrRefuse('NO_FILE');
       if (!(await payrollOn(tx, a.companyId))) hrRefuse('PAY_NOT_SET');
+      await this.assertPaid(tx, e);
       const [waiting] = await tx.select({ id: employeeAdvances.id }).from(employeeAdvances).where(and(eq(employeeAdvances.employeeId, e.id), eq(employeeAdvances.status, 'ASKED')));
       if (waiting) hrRefuse('ADVANCE_WAITING');
       await tx.insert(employeeAdvances).values({ companyId: a.companyId, employeeId: e.id, ...b, askedBy: a.userId });
@@ -71,6 +72,13 @@ export class AdvancesService {
     });
     await this.tell(a, await this.attendance.deciders(a.companyId, a.userId), 'ADVANCE_ASKED', `${e.name} asks for an advance`, `EGP ${fmtEgp(b.amount)}: ${b.reason}`, { name: e.name, amount: b.amount, reason: b.reason });
     return { ok: true };
+  }
+
+  /** An advance comes back out of salaries, so nobody gets one after their last salary was sent. */
+  private async assertPaid(db: DbOrTx, e: typeof employees.$inferSelect) {
+    if (e.leftOn) hrRefuse('HAS_LEFT');
+    const [settled] = await db.select({ id: employeeLeavings.id }).from(employeeLeavings).where(and(eq(employeeLeavings.employeeId, e.id), eq(employeeLeavings.status, 'ACCEPTED'), isNotNull(employeeLeavings.settledRunId))).limit(1);
+    if (settled) hrRefuse('HAS_LEFT');
   }
 
   private async lock(tx: Tx, a: CompanyActor, id: string) {
@@ -85,7 +93,7 @@ export class AdvancesService {
       const { x, e } = await this.lock(tx, a, id);
       if (x.status !== 'ASKED') hrRefuse('ADVANCE_MOVED');
       if (e.userId === a.userId) hrRefuse('OWN_FILE');
-      if (e.leftOn && b.approve) hrRefuse('HAS_LEFT');
+      if (b.approve) await this.assertPaid(tx, e);
       const months = b.months ?? x.months;
       await tx.update(employeeAdvances).set({ status: b.approve ? 'AGREED' : 'REJECTED', months, decidedBy: a.userId, decidedAt: new Date(), note: b.note }).where(eq(employeeAdvances.id, id));
       return { x, e };
@@ -113,8 +121,9 @@ export class AdvancesService {
 
   /** The accountant prepares the payment, which then needs approval like any other. */
   async pay(a: CompanyActor, id: string, b: { moneyAccountId: string; memo: string }) {
-    const [x] = await this.db.select({ amount: employeeAdvances.amount }).from(employeeAdvances).where(and(eq(employeeAdvances.id, id), eq(employeeAdvances.companyId, a.companyId)));
+    const [x] = await this.db.select({ amount: employeeAdvances.amount, e: employees }).from(employeeAdvances).innerJoin(employees, eq(employees.id, employeeAdvances.employeeId)).where(and(eq(employeeAdvances.id, id), eq(employeeAdvances.companyId, a.companyId)));
     if (!x) throw new NotFoundException('Advance not found');
+    await this.assertPaid(this.db, x.e);
     const { rows } = await this.db.execute(sql`select 1 from finance_payments where advance_id = ${id} and status <> 'CANCELLED' limit 1`);
     if (rows.length) hrRefuse('ADVANCE_PAID');
     return this.payments.create(a, { payee: '', memo: b.memo, moneyAccountId: b.moneyAccountId, alreadyPaid: false, advanceId: id, lines: [] });

@@ -67,6 +67,8 @@ const LOOK: Partial<Record<NotificationItem['type'], { icon: IconName; tint: Tin
   RESIGNATION_WITHDRAWN: { icon: 'user', tint: 'positive' },
   RESIGNATION_ACCEPTED: { icon: 'user', tint: 'positive' },
   RESIGNATION_REFUSED: { icon: 'user', tint: 'urgent' },
+  STAFF_MOVED: { icon: 'user', tint: 'action' },
+  STAFF_OFF: { icon: 'user', tint: 'urgent' },
   LEAVING_SET: { icon: 'user', tint: 'clock' },
   LEAVING_DUE: { icon: 'user', tint: 'clock' },
   LETTER_ASKED: { icon: 'mail', tint: 'clock' },

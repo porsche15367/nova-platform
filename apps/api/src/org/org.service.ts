@@ -10,8 +10,8 @@ import { LiveSockets } from '../redis/live-sockets';
 import { hashPassword } from '../auth/password';
 import { hasRole, type Actor } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
-import { assertEmployed, assertMayWork, fileForLogin, keepsFiles, linkLogin } from '../hr/employment';
-import { askWhoTakesThem, nothingAfter, type AfterCommit, type Leaving, type LeavingHandler } from './leaving';
+import { assertEmployed, assertMayWork, fileForLogin, keepsFiles, linkLogin, renameFiles } from '../hr/employment';
+import { askWhoTakesThem, nothingAfter, type AfterCommit, type Leaving, type LeavingHandler, type StaffHandler } from './leaving';
 
 export interface PlacedMember {
   userId: string;
@@ -38,6 +38,7 @@ const PEOPLE_KEYS: Key[] = [
 @Injectable()
 export class OrgService {
   private leaving?: LeavingHandler;
+  private staffChanged: StaffHandler = async () => {};
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -47,6 +48,11 @@ export class OrgService {
   /** The sales module passes on open leads when someone leaves. Without it, there is nothing to pass on. */
   onLeaving(handler: LeavingHandler) {
     this.leaving = handler;
+  }
+
+  /** HR follows people who change role or can't work any more. */
+  onStaffChange(handler: StaffHandler) {
+    this.staffChanged = handler;
   }
 
   // ---------- reads used by the sales module ----------
@@ -387,6 +393,12 @@ export class OrgService {
       return this.passOn(tx, placeOf(m), handover, actor.userId);
     });
     await after();
+    const [place] = await this.db
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(and(eq(memberships.userId, m.userId), eq(memberships.companyId, companyId), eq(memberships.isActive, true)))
+      .limit(1);
+    if (!place) await this.staffChanged(actor, { userId: m.userId, companyId });
   }
 
   /** What this person would leave behind: everywhere if their login goes, or through one place. */
@@ -584,6 +596,7 @@ export class OrgService {
       const changes = auditChanges(was, patch as Partial<typeof was> & Record<string, string | null>);
       if (!changes.length) return;
       await tx.update(users).set(patch).where(eq(users.id, userId));
+      await renameFiles(tx, actor.userId, userId, changes);
       await logLoginChange(tx, actor, userId, 'LOGIN_CHANGED', { changes });
     });
     return { ok: true };
@@ -613,7 +626,7 @@ export class OrgService {
   async setActive(actor: Actor, userId: string, active: boolean, handover?: HandoverChoice) {
     if (userId === actor.userId) throw new BadRequestException('You can’t turn off your own login');
     await this.assertCanManage(actor, userId);
-    const after = await this.db.transaction(async (tx) => {
+    const { was, after } = await this.db.transaction(async (tx) => {
       const [was] = await tx.select({ isActive: users.isActive }).from(users).where(eq(users.id, userId)).for('update');
       if (active) await assertMayWork(tx, userId);
       else await this.assertTakers(tx, { userId }, handover);
@@ -622,12 +635,13 @@ export class OrgService {
         .set(active ? { isActive: true, failedLogins: 0, lockedUntil: null } : { isActive: false })
         .where(eq(users.id, userId));
       if (was.isActive !== active) await logLoginChange(tx, actor, userId, active ? 'LOGIN_ON' : 'LOGIN_OFF');
-      if (active) return nothingAfter;
+      if (active) return { was, after: nothingAfter };
       await tx.delete(sessions).where(eq(sessions.userId, userId));
-      return this.passOn(tx, { userId }, handover, actor.userId);
+      return { was, after: await this.passOn(tx, { userId }, handover, actor.userId) };
     });
     if (!active) this.live.dropUser(userId);
     await after();
+    if (was.isActive && !active) await this.staffChanged(actor, { userId });
     return { ok: true };
   }
 
@@ -646,14 +660,15 @@ export class OrgService {
     await this.endablePlace(actor, companyId, membershipId);
     const passOn = m.role !== input.role;
     if (passOn) await this.assertTakers(this.db, placeOf(m), input.handover);
-    const { next, after } = await this.db.transaction(async (tx) => {
+    const { next, unit, after } = await this.db.transaction(async (tx) => {
       const { membership, unit } = await this.place(tx, actor, { userId: m.userId, companyId, orgUnitId: input.orgUnitId, role: input.role });
       await tx.update(memberships).set({ isActive: false }).where(eq(memberships.id, membershipId));
       const data = { role: input.role, unit, fromRole: m.role, fromUnit: (await this.unit(companyId, m.orgUnitId, tx))?.name };
       await logAudit(tx, { companyId, actorId: actor.userId, subjectId: m.userId, type: 'ROLE_MOVED', data });
-      return { next: membership, after: passOn ? await this.passOn(tx, placeOf(m), input.handover, actor.userId) : nothingAfter };
+      return { next: membership, unit, after: passOn ? await this.passOn(tx, placeOf(m), input.handover, actor.userId) : nothingAfter };
     });
     await after();
+    if (passOn) await this.staffChanged(actor, { userId: m.userId, companyId, moved: { role: input.role, unit } });
     return next;
   }
 

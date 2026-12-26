@@ -1,4 +1,4 @@
-import { fmtClock, fmtTime, type AttendanceToday } from '@nova/shared';
+import { fmtClock, fmtDay, fmtTime, type AttendanceToday } from '@nova/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
@@ -118,6 +118,12 @@ export function CheckInCard() {
     return (
       <Panel style={s.card}>
         <Text tone="muted">{i.t('hr.att.notReadyMine')}</Text>
+      </Panel>
+    );
+  if (t.startsOn)
+    return (
+      <Panel style={s.card}>
+        <Text variant="heading">{i.t('hr.att.startsOn', { day: fmtDay(t.startsOn, i.locale) })}</Text>
       </Panel>
     );
   const { checkIn, checkOut, dueIn, dueOut, state } = t.day;

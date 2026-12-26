@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
   accruedDays,
   CALENDAR_KINDS,
@@ -30,8 +30,9 @@ import type { CompanyActor } from '../auth/decorators';
 import { STRUCTURE_MAX } from '../common/page';
 import { addDays, businessDay } from '../common/time';
 import { DB } from '../common/tokens';
+import { env } from '../config/env';
 import type { Db, DbOrTx, Tx } from '../database/db';
-import { employeeEvents, employeeLeavings, employees, leaveAdjustments, leaveRequests, memberships, orgUnits, users } from '../database/schema';
+import { employeeEvents, employeeLeavings, employees, interviews, leaveAdjustments, leaveRequests, memberships, orgUnits, users } from '../database/schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { awayToday } from '../org/away';
 import { OrgService } from '../org/org.service';
@@ -166,10 +167,16 @@ export class LeaveService {
           )
       : [];
     const booked = e.userId ? await this.attendance.booked(db, e.companyId, e.userId, b.from, b.to) : 0;
+    const [{ interviewing }] = e.userId
+      ? await db
+          .select({ interviewing: sql<number>`count(*)::int` })
+          .from(interviews)
+          .where(and(eq(interviews.companyId, e.companyId), eq(interviews.interviewerId, e.userId), isNull(interviews.cancelledAt), gte(interviews.at, new Date()), sql`(${interviews.at} at time zone ${env().BUSINESS_TZ})::date between ${b.from}::date and ${b.to}::date`))
+      : [{ interviewing: 0 }];
     // The balance already has the request itself taken off once it is sent.
     const days = await this.days(db, e.companyId, b);
     const left = FROM_BALANCE.includes(b.kind) ? (await leaveBalance(db, e, b.from)).left - (except ? 0 : days) : null;
-    return { days, left, meetings: booked, alsoOff: off.map((o) => o.name) };
+    return { days, left, meetings: booked, interviews: interviewing, alsoOff: off.map((o) => o.name) };
   }
 
   // ---------- reading ----------

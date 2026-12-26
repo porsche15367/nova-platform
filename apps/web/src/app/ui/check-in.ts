@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { fmtTime, type AttendanceToday } from '@nova/shared';
+import { fmtDay, fmtTime, type AttendanceToday } from '@nova/shared';
 import { api, query, QueryRegistry } from '../core/api';
 import { clockOf, hrMessage, whereAmI } from '../core/hr';
 import { I18n } from '../core/i18n';
@@ -70,6 +70,8 @@ export class CheckInBar extends Checks {}
         <div class="min-w-0 flex-[1_1_260px]">
           @if (!t.ready) {
             <span class="text-ink-muted">{{ i.t('hr.att.notReadyMine') }}</span>
+          } @else if (t.startsOn) {
+            <div class="text-lg font-semibold">{{ i.t('hr.att.startsOn', { day: day(t.startsOn) }) }}</div>
           } @else {
             @if (t.day.checkIn) {
               <div class="text-lg font-semibold">
@@ -89,7 +91,7 @@ export class CheckInBar extends Checks {}
             }
           }
         </div>
-        @if (t.ready && t.day.state !== 'FREE') {
+        @if (t.ready && !t.startsOn && t.day.state !== 'FREE') {
           <div class="flex flex-col gap-1 max-sm:w-full">
             <button type="button" class="btn" [class]="t.day.checkIn && t.due !== 'OUT' ? 'btn-secondary' : 'btn-primary'" [disabled]="busy()" (click)="go(t.day.checkIn ? 'out' : 'in')">
               {{ i.t(busy() ? 'hr.att.finding' : !t.day.checkIn ? 'hr.att.in' : t.day.checkOut ? 'hr.att.outAgain' : 'hr.att.out') }}
@@ -105,6 +107,7 @@ export class CheckInBar extends Checks {}
   `,
 })
 export class CheckInCard extends Checks {
+  protected readonly day = (d: string) => fmtDay(d, this.i.locale);
   protected readonly note = (t: AttendanceToday): string => {
     if (t.day.checkIn) return '';
     if (t.day.leave) return this.i.t(`hr.time.kind.${t.day.leave}`);

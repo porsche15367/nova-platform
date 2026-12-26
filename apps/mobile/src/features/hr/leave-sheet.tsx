@@ -126,6 +126,9 @@ export const LeaveSheet = forwardRef<SheetRef, { onClose: () => void }>(function
       {preview?.meetings && !hours ? (
         <Notice tone="warn" text={i.t('hr.time.meetings', { n: preview.meetings })} />
       ) : null}
+      {preview?.interviews && !hours ? (
+        <Notice tone="warn" text={i.t('hr.time.interviews', { n: preview.interviews })} />
+      ) : null}
       <PickList
         titled
         label={i.t('hr.time.which')}

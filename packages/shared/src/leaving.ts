@@ -39,7 +39,7 @@ export interface Leaving {
 export const JOIN_STEPS = ['FILE', 'SALARY', 'LOGIN', 'PLACE'] as const;
 export type JoinStep = (typeof JOIN_STEPS)[number];
 /** What has to be closed when someone leaves. */
-export const LEAVE_STEPS = ['LOGIN', 'PROPERTY', 'CASH', 'ADVANCE', 'DAYS', 'CERTIFICATE'] as const;
+export const LEAVE_STEPS = ['LOGIN', 'PROPERTY', 'CASH', 'ADVANCE', 'DAYS', 'COMMISSION', 'INTERVIEWS', 'CERTIFICATE'] as const;
 export type LeaveStep = (typeof LEAVE_STEPS)[number];
 export interface LeaveStepItem {
   step: LeaveStep;

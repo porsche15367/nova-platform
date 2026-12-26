@@ -45,6 +45,9 @@ import { Notice } from '../../ui/ui';
           @if (p.meetings) {
             <nv-notice tone="warn">{{ i.t('hr.time.meetings', { n: p.meetings }) }}</nv-notice>
           }
+          @if (p.interviews) {
+            <nv-notice tone="warn">{{ i.t('hr.time.interviews', { n: p.interviews }) }}</nv-notice>
+          }
         }
       }
       @if (error()) {

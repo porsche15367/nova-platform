@@ -336,12 +336,13 @@ export class AttendanceService {
     const now = businessTime();
     const day = businessDay();
     const c = await this.calendar(a.companyId, day, day);
+    const startsOn = w.e.startDate && w.e.startDate > day ? w.e.startDate : null;
     const [row] = await this.db.select().from(attendanceDays).where(and(eq(attendanceDays.employeeId, w.e.id), eq(attendanceDays.day, day)));
     const list = (await this.meetings(a.companyId, [a.userId], day, day)).get(`${a.userId}:${day}`);
     const d = this.read(c, w, day, row, list, await this.more(row ? [row] : []));
     const ready = (await this.ready(c, a.companyId)) && day >= c.rules!.since;
-    const due = !ready || !d.dueIn || !d.dueOut ? null : d.state === 'NOT_YET' && now < d.dueOut ? 'IN' : d.checkIn && !d.checkOut && now >= d.dueOut ? 'OUT' : null;
-    return { ready, day: d, away: list?.[0] ? { leadId: list[0].leadId, client: list[0].client, at: list[0].at.toISOString() } : null, due };
+    const due = !ready || startsOn || !d.dueIn || !d.dueOut ? null : d.state === 'NOT_YET' && now < d.dueOut ? 'IN' : d.checkIn && !d.checkOut && now >= d.dueOut ? 'OUT' : null;
+    return { ready, day: d, away: list?.[0] ? { leadId: list[0].leadId, client: list[0].client, at: list[0].at.toISOString() } : null, due, startsOn };
   }
 
   /** Where they are standing: inside an office, or away with a client meeting today. Anywhere else is refused. */
@@ -359,7 +360,7 @@ export class AttendanceService {
   async checkIn(a: CompanyActor, at: CheckInput): Promise<AttendanceToday> {
     await this.db.transaction(async (tx) => {
       const { e } = await this.self(tx, a);
-      if (e.leftOn) hrRefuse('NOT_WORKING');
+      if (e.leftOn || (e.startDate && e.startDate > businessDay())) hrRefuse('NOT_WORKING');
       // One at a time for each person, so two taps never make two check-ins.
       await tx.select({ id: employees.id }).from(employees).where(eq(employees.id, e.id)).for('update');
       const now = new Date();

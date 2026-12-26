@@ -115,6 +115,8 @@ export interface LeavePreview {
   left: number | null;
   /** Client meetings already booked in these days. */
   meetings: number;
+  /** Candidates they are booked to interview in these days. */
+  interviews: number;
   /** Colleagues of the same team who are off in these days. */
   alsoOff: string[];
 }

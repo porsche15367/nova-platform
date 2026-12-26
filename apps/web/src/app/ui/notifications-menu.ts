@@ -73,6 +73,8 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   RESIGNATION_WITHDRAWN: { icon: 'check', tint: 'bg-positive-soft text-positive' },
   RESIGNATION_ACCEPTED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
   RESIGNATION_REFUSED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
+  STAFF_MOVED: { icon: 'user', tint: 'bg-action-soft text-action' },
+  STAFF_OFF: { icon: 'logout', tint: 'bg-urgent-soft text-urgent' },
   LEAVING_SET: { icon: 'logout', tint: 'bg-clock-soft text-clock-ink' },
   LEAVING_DUE: { icon: 'logout', tint: 'bg-clock-soft text-clock-ink' },
   LETTER_ASKED: { icon: 'mail', tint: 'bg-clock-soft text-clock-ink' },

@@ -1,11 +1,13 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, isNull, lt, lte, sql } from 'drizzle-orm';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { and, eq, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
 import { LEAVING_LAW, REMIND_HOUR, type NotificationItem } from '@nova/shared';
 import { addDays, businessDay, businessTime } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db } from '../database/db';
 import { employeeEvents, employeeLeavings, employees } from '../database/schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import type { Actor } from '../auth/actor';
+import type { StaffChange } from '../org/leaving';
 import { OrgService } from '../org/org.service';
 import { managerOf } from './manager';
 
@@ -14,12 +16,35 @@ type Row = typeof employeeLeavings.$inferSelect;
 
 /** Tells everyone concerned that someone is leaving, accepts a resignation nobody answered in time, and reminds on the last day. */
 @Injectable()
-export class LeavingReminders {
+export class LeavingReminders implements OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly org: OrgService,
     private readonly notify: NotificationsService,
   ) {}
+
+  onModuleInit() {
+    this.org.onStaffChange((by, change) => this.staffChanged(by, change));
+  }
+
+  /** The org chart moved someone or stopped them working. Pay follows the file, so HR has to look at it. */
+  private async staffChanged(by: Actor, c: StaffChange) {
+    const files = await this.db
+      .select()
+      .from(employees)
+      .where(and(eq(employees.userId, c.userId), isNull(employees.leftOn), c.companyId ? eq(employees.companyId, c.companyId) : undefined));
+    for (const e of files) {
+      const facts = { employeeId: e.id, name: e.name, by: by.name };
+      const hr = await this.hr(e.companyId, c.userId);
+      if (c.moved) {
+        await this.tell(e.companyId, hr, by.userId, 'STAFF_MOVED', `${e.name} has a new role`, `In ${c.moved.unit}. Check the job title and the salary on their file.`, { ...facts, ...c.moved });
+        continue;
+      }
+      // Someone whose last day is known is meant to lose their login.
+      const [leaving] = await this.db.select({ id: employeeLeavings.id }).from(employeeLeavings).where(and(eq(employeeLeavings.employeeId, e.id), inArray(employeeLeavings.status, ['ASKED', 'ACCEPTED']))).limit(1);
+      if (!leaving) await this.tell(e.companyId, hr, by.userId, 'STAFF_OFF', `${e.name} can no longer work in Nova`, `Turned off by ${by.name}. The salary goes on until you enter a last day.`, facts);
+    }
+  }
 
   /** The company's HR, or the CEO when there is nobody else in HR. */
   async hr(companyId: string, except?: string | null): Promise<string[]> {
