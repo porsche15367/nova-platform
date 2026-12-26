@@ -32,10 +32,11 @@ export const ICONS = {
     ['circle', 12, 12, 9],
     ['path', 'M12 11v6M12 7.5h.01'],
   ],
-  home: [
-    ['path', 'M3 10.5 12 3l9 7.5'],
-    ['path', 'M5 9v12h14V9'],
-    ['path', 'M10 21v-6h4v6'],
+  buildings: [
+    ['path', 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16'],
+    ['path', 'M14 10h4a2 2 0 0 1 2 2v9'],
+    ['path', 'M2.5 21h19'],
+    ['path', 'M7.5 7.5h3M7.5 11.5h3M7.5 15.5h3M17 14h.01M17 17.5h.01'],
   ],
   users: [
     ['path', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'],

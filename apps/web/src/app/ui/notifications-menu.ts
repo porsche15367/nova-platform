@@ -24,7 +24,7 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   DEAL_CREATED: { icon: 'wallet', tint: 'bg-positive-soft text-positive' },
   LEAD_MOVED: { icon: 'users', tint: 'bg-sunken text-ink-muted' },
   AUTO_SWITCHED: { icon: 'users', tint: 'bg-sunken text-ink-muted' },
-  UNIT_RELEASED: { icon: 'home', tint: 'bg-sunken text-ink-muted' },
+  UNIT_RELEASED: { icon: 'buildings', tint: 'bg-sunken text-ink-muted' },
   RESERVATION_ENDING: { icon: 'clock', tint: 'bg-clock-soft text-clock-ink' },
   RESERVATION_ENDED: { icon: 'clock', tint: 'bg-urgent-soft text-urgent' },
   COLLECT_DUE: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },

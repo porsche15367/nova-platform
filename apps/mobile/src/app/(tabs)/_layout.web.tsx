@@ -64,7 +64,7 @@ export default function TabsLayout() {
             href: seesInsights(roles) ? undefined : null,
           }}
         />
-        <Tabs.Screen name="inventory" options={{ title: t('nav.inventory'), tabBarIcon: icon('home') }} />
+        <Tabs.Screen name="inventory" options={{ title: t('nav.inventory'), tabBarIcon: icon('buildings') }} />
         <Tabs.Screen
           name="alerts"
           options={{ title: t('nav.alerts'), tabBarIcon: icon('bell'), tabBarBadge: unread || undefined }}

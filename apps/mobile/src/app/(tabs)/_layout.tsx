@@ -68,7 +68,7 @@ export default function TabsLayout() {
     </NativeTabs.Trigger>,
     <NativeTabs.Trigger key="inventory" name="inventory">
       <NativeTabs.Trigger.Label>{t('nav.inventory')}</NativeTabs.Trigger.Label>
-      <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/home.png')} renderingMode="template" />
+      <NativeTabs.Trigger.Icon src={require('../../../assets/tabs/buildings.png')} renderingMode="template" />
     </NativeTabs.Trigger>,
     <NativeTabs.Trigger key="alerts" name="alerts">
       <NativeTabs.Trigger.Label>{t('mobile.tabAlerts')}</NativeTabs.Trigger.Label>
