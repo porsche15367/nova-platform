@@ -5,10 +5,11 @@ import type { CompanyActor } from '../auth/decorators';
 import { businessDay } from '../common/time';
 import { DB } from '../common/tokens';
 import { env } from '../config/env';
-import type { Db, Tx } from '../database/db';
+import type { Db, DbOrTx, Tx } from '../database/db';
 import { financeAccounts, financePayments, financeRegularLines, financeRegulars } from '../database/schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrgService } from '../org/org.service';
+import { payrollOn } from './payroll-on';
 import { BooksService } from './books.service';
 import { refuse } from './finance.errors';
 
@@ -77,6 +78,7 @@ export class RegularsService {
     const by = new Map(accounts.map((x) => [x.id, x]));
     if (by.get(b.moneyAccountId)!.moneyKind !== 'CASH') refuse('PAYMENT_ACCOUNT');
     if (b.lines.some((l) => by.get(l.accountId)!.moneyKind || !takesCosts(by.get(l.accountId)!.purpose))) refuse('PAYMENT_LINES');
+    if (b.lines.some((l) => by.get(l.accountId)!.purpose === 'SALARIES') && (await payrollOn(tx, a.companyId))) refuse('PAYROLL_ACCOUNT');
     const moved = b.nextDue !== was?.nextDue;
     const values = {
       payee: b.payee,
@@ -115,10 +117,29 @@ export class RegularsService {
     await this.db.transaction(async (tx) => {
       const r = await this.lock(tx, a.companyId, id);
       if (r.active === active) return;
+      if (active && (await payrollOn(tx, a.companyId))) {
+        const lines = await tx.select({ purpose: financeAccounts.purpose }).from(financeRegularLines).innerJoin(financeAccounts, eq(financeAccounts.id, financeRegularLines.accountId)).where(eq(financeRegularLines.regularId, id));
+        if (lines.some((l) => l.purpose === 'SALARIES')) refuse('PAYROLL_ACCOUNT');
+      }
       await tx.update(financeRegulars).set({ active, lastSentAt: null }).where(eq(financeRegulars.id, id));
       await this.books.log(tx, a, active ? 'REGULAR_CHANGED' : 'REGULAR_STOPPED', { regularId: id, payee: r.payee });
     });
     return { ok: true };
+  }
+
+  /** The regular payments that pay salaries, which payroll replaces. */
+  async ofSalaries(db: DbOrTx, companyId: string): Promise<Array<{ id: string; payee: string; memo: string }>> {
+    const { rows } = await db.execute(sql`
+      select r.id, r.payee, r.memo from finance_regulars r where r.company_id = ${companyId} and r.active
+         and exists (select 1 from finance_regular_lines l join finance_accounts x on x.id = l.account_id where l.regular_id = r.id and x.purpose = 'SALARIES') order by r.payee`);
+    return rows as Array<{ id: string; payee: string; memo: string }>;
+  }
+
+  async stopSalaries(tx: Tx, a: CompanyActor) {
+    for (const r of await this.ofSalaries(tx, a.companyId)) {
+      await tx.update(financeRegulars).set({ active: false, lastSentAt: null }).where(eq(financeRegulars.id, r.id));
+      await this.books.log(tx, a, 'REGULAR_STOPPED', { regularId: r.id, payee: r.payee });
+    }
   }
 
   async skip(a: CompanyActor, id: string, due: string): Promise<{ nextDue: string }> {

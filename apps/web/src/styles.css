@@ -343,3 +343,17 @@ body {
 @media (max-width: 639.98px) and (prefers-reduced-motion: reduce) {
   nv-move-lead-dialog.nv-dialog { animation: none; }
 }
+
+/* Printing a payslip prints only the payslip. */
+@media print {
+  body:has(.nv-print) * {
+    visibility: hidden;
+  }
+  body:has(.nv-print) :is(.nv-print, .nv-print *) {
+    visibility: visible;
+  }
+  .nv-print {
+    position: fixed;
+    inset: 0;
+  }
+}

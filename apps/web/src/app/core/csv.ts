@@ -52,7 +52,7 @@ const COLUMNS: Record<string, string[]> = {
 };
 
 /** One CSV field, quoted when it holds a comma, a quote or a line break. */
-const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+export const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 /** The header row of the import template. */
 export const TEMPLATE_HEADER = ['name', 'phone', 'campaign', 'source', 'referred_by', 'kind', 'type', 'rooms', 'baths', 'project', 'developer', 'budget_from', 'budget_to', 'note'];

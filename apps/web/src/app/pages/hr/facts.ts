@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import type { EmployeeFile } from '@nova/shared';
+import { fmtEgp, type EmployeeFile } from '@nova/shared';
 import { dayOf } from '../../core/hr';
 import { I18n } from '../../core/i18n';
 import { PanelTitle } from '../../ui/ui';
@@ -7,10 +7,10 @@ import { PanelTitle } from '../../ui/ui';
 const GROUPS = [
   ['hr.personal', ['name', 'nameAr', 'phone', 'idNumber', 'birthDate', 'address', 'emergencyName', 'emergencyPhone']],
   ['hr.job', ['jobTitle', 'startDate', 'trialEnd', 'contractKind', 'contractEnd']],
-  ['hr.money', ['insuranceNumber', 'bankName', 'bankAccount']],
+  ['hr.money', ['insuranceNumber', 'insuredPay', 'bankName', 'bankAccount']],
 ] as const satisfies ReadonlyArray<readonly [string, ReadonlyArray<keyof EmployeeFile>]>;
 const DAYS: ReadonlySet<string> = new Set(['birthDate', 'startDate', 'trialEnd', 'contractEnd']);
-const CODES: ReadonlySet<string> = new Set(['phone', 'idNumber', 'emergencyPhone', 'insuranceNumber', 'bankAccount']);
+const CODES: ReadonlySet<string> = new Set(['phone', 'idNumber', 'emergencyPhone', 'insuranceNumber', 'insuredPay', 'bankAccount']);
 
 /** The details on an employee file, to read. HR also sees which ones are empty. */
 @Component({
@@ -44,7 +44,7 @@ export class EmployeeFacts {
       rows: keys
         .map((key) => {
           const v = this.e()[key];
-          const text = !v ? '' : DAYS.has(key) ? dayOf(this.i, v) : key === 'contractKind' ? this.i.t(`hr.contract.${v}`) : v;
+          const text = !v ? '' : typeof v === 'number' ? fmtEgp(v) : DAYS.has(key) ? dayOf(this.i, v) : key === 'contractKind' ? this.i.t(`hr.contract.${v}`) : v;
           return { key, text, ltr: CODES.has(key) };
         })
         // An open-ended contract has no end, so its row would only confuse.

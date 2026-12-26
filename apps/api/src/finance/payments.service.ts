@@ -1,14 +1,15 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, desc, eq, gt, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { fmtEgp, type AccountName, type Page, type PaymentDecision, type PaymentDetail, type PaymentInput, type PaymentItem, type PaymentStatus } from '@nova/shared';
+import { fmtEgp, type AccountName, type Page, type PayMethod, type PaymentDecision, type PaymentDetail, type PaymentInput, type PaymentItem, type PaymentStatus } from '@nova/shared';
 import type { CompanyActor } from '../auth/decorators';
 import { keyset, type Key } from '../common/page';
 import { businessDay, minutesFromNow } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx, Tx } from '../database/db';
-import { financeAccounts, financeApprovals, financeBooks, financeCheques, financeEntries, financeInvoices, financeLines, financePaymentLines, financePayments, financeSettlements, financeSuppliers, notifications, teamPayouts, users } from '../database/schema';
+import { financeAccounts, financeApprovals, financeBooks, financeCheques, financeEntries, financeInvoices, financeLines, financePaymentLines, financePayments, financeSettlements, financeSuppliers, employeeAdvances, employees, notifications, payrollRuns, teamPayouts, users } from '../database/schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { payrollOn } from './payroll-on';
 import { ApproverService } from './approver.service';
 import { BooksService } from './books.service';
 import { RegularsService } from './regulars.service';
@@ -152,6 +153,7 @@ export class PaymentsService {
       .from(financePayments)
       .innerJoin(financeSuppliers, eq(financeSuppliers.id, financePayments.supplierId))
       .where(eq(financePayments.id, id));
+    const [run] = await this.db.select({ month: payrollRuns.month, method: financePayments.payMethod }).from(financePayments).innerJoin(payrollRuns, eq(payrollRuns.id, financePayments.payrollRunId)).where(eq(financePayments.id, id));
     const invoices = await this.db
       .select({ id: financeInvoices.id, number: financeInvoices.number, supplierNumber: financeInvoices.supplierNumber, date: financeInvoices.date, total: financeInvoices.amount, amount: financeSettlements.amount })
       .from(financeSettlements)
@@ -166,6 +168,7 @@ export class PaymentsService {
       invoices,
       held: p.heldKind ? { kind: p.heldKind, amount: -lines.filter((l) => l.amount < 0).reduce((n, l) => n + l.amount, 0) } : null,
       team: await this.payouts.ofPayment(id),
+      payroll: run ? { month: run.month, method: run.method! } : null,
       lines,
       decisions,
       entry: entry ? { id: entry.id, number: entry.number! } : null,
@@ -178,7 +181,16 @@ export class PaymentsService {
   /** Staff cash, paying the team, and paying a supplier: the payee and the lines come from the supplier and their invoices, so the approver sees each one. */
   private async fill(tx: Tx, companyId: string, b: PaymentInput): Promise<PaymentInput> {
     if (b.staff) return { ...b, supplier: null, lines: [{ accountId: await this.books.accountFor(tx, companyId, 'STAFF_CASH'), amount: b.staff.amount }] };
+    if (b.advanceId) {
+      const [x] = await tx.select({ e: employeeAdvances, name: employees.name }).from(employeeAdvances).innerJoin(employees, eq(employees.id, employeeAdvances.employeeId)).where(and(eq(employeeAdvances.id, b.advanceId), eq(employeeAdvances.companyId, companyId)));
+      if (!x) throw new NotFoundException('Advance not found');
+      if (x.e.status !== 'AGREED') refuse('ADVANCE_STATE');
+      return { ...b, payee: x.name, supplier: null, lines: [{ accountId: await this.books.accountFor(tx, companyId, 'ADVANCES'), amount: x.e.amount, memo: x.e.reason }] };
+    }
     if (b.team) {
+      // Once payroll is on, commission reaches people with their salary, after the CEO approves it.
+      const [file] = await tx.select({ id: employees.id }).from(employees).where(and(eq(employees.companyId, companyId), eq(employees.userId, b.team.id)));
+      if (file && (await payrollOn(tx, companyId))) refuse('PAYROLL_PAYS');
       const { name, units } = await this.payouts.payee(tx, companyId, b.team.id, b.team.shares.map((s) => s.id));
       const accountId = await this.books.accountFor(tx, companyId, 'TEAM_OWED');
       return { ...b, payee: name, supplier: null, lines: b.team.shares.map((s) => ({ accountId, amount: s.amount, memo: units.get(s.id) ?? refuse('SHARE_STATE') })) };
@@ -224,6 +236,8 @@ export class PaymentsService {
     if (b.lines.some((l) => by.get(l.accountId)!.moneyKind)) refuse('PAYMENT_LINES');
     // Otherwise nobody would be asked to settle it.
     if (!b.staff && rows.some((r) => r.purpose === 'STAFF_CASH')) refuse('STAFF_ACCOUNT');
+    if (rows.some((r) => r.purpose === 'SALARIES' || r.purpose === 'SALARIES_DUE') && (await payrollOn(tx, companyId))) refuse('PAYROLL_ACCOUNT');
+    if (!b.advanceId && rows.some((r) => r.purpose === 'ADVANCES') && (await payrollOn(tx, companyId))) refuse('ADVANCE_ACCOUNT');
     if (!b.team) await this.payouts.assertExtra(tx, companyId, b.lines.filter((l) => by.get(l.accountId)!.purpose === 'TEAM_OWED'));
     const amount = b.lines.reduce((n, l) => n + l.amount, 0);
     const none = { chequeNumber: null, chequeBankId: null, passChequeId: null };
@@ -279,7 +293,7 @@ export class PaymentsService {
           const b = await this.fill(tx, a.companyId, input);
           const how = await this.check(tx, a.companyId, b);
           if (b.regular) await this.regulars.take(tx, a.companyId, b.regular);
-          const [row] = await tx.insert(financePayments).values({ companyId: a.companyId, number, ...this.content(b, how), regularId: b.regular?.id ?? null, regularDue: b.regular?.due ?? null, preparedBy: a.userId }).returning();
+          const [row] = await tx.insert(financePayments).values({ companyId: a.companyId, number, ...this.content(b, how), regularId: b.regular?.id ?? null, regularDue: b.regular?.due ?? null, advanceId: b.advanceId ?? null, preparedBy: a.userId }).returning();
           await this.writeLines(tx, a.companyId, row.id, b);
           await this.settle(tx, a.companyId, row.id, b);
           return row;
@@ -305,8 +319,9 @@ export class PaymentsService {
     const p = await asRefusal(() =>
       this.db.transaction(async (tx) => {
         const was = await this.lock(tx, a, id);
+        if (was.payrollRunId) refuse('PAYROLL_STATE');
         if (was.kind !== 'PAYMENT' || was.status === 'PAID' || was.status === 'CANCELLED') refuse('PAYMENT_STATE');
-        const b = await this.fill(tx, a.companyId, input);
+        const b = await this.fill(tx, a.companyId, { ...input, advanceId: was.advanceId });
         const how = await this.check(tx, a.companyId, b);
         const [row] = await tx
           .update(financePayments)
@@ -327,6 +342,7 @@ export class PaymentsService {
   async cancel(a: CompanyActor, id: string) {
     await this.db.transaction(async (tx) => {
       const p = await this.lock(tx, a, id);
+      if (p.payrollRunId) refuse('PAYROLL_STATE');
       if (p.status === 'PAID' || p.status === 'CANCELLED') refuse('PAYMENT_STATE');
       await tx.update(financePayments).set({ status: 'CANCELLED' }).where(eq(financePayments.id, id));
       if (p.regularId) await this.regulars.giveBack(tx, p.regularId, p.regularDue!);
@@ -377,10 +393,11 @@ export class PaymentsService {
         // In id order, so two people deciding on overlapping lists can't block each other.
         for (const item of [...new Map(b.items.map((i) => [i.id, i])).values()].sort((x, y) => x.id.localeCompare(y.id))) {
           const p = await this.lock(tx, a, item.id);
+          if (p.payrollRunId) refuse('PAYROLL_STATE');
           if (p.version !== item.version) refuse('PAYMENT_CHANGED');
           // An approval can still be withdrawn until the money is paid.
           if (p.status !== 'PENDING' && !(p.status === 'APPROVED' && b.decision === 'REJECTED')) refuse('PAYMENT_STATE');
-          if (b.decision === 'APPROVED' && p.teamUserId === a.userId) refuse('OWN_PAYOUT');
+          if (b.decision === 'APPROVED' && (p.teamUserId === a.userId || (p.advanceId && (await this.advanceOf(tx, p.advanceId)) === a.userId))) refuse('OWN_PAYOUT');
           const lines = await tx.select().from(financePaymentLines).where(eq(financePaymentLines.paymentId, p.id)).orderBy(asc(financePaymentLines.position));
           const shares = await tx.select({ entryId: teamPayouts.entryId, amount: teamPayouts.amount }).from(teamPayouts).where(eq(teamPayouts.paymentId, p.id));
           const settles = await tx.select({ invoiceId: financeSettlements.invoiceId, amount: financeSettlements.amount }).from(financeSettlements).where(eq(financeSettlements.paymentId, p.id));
@@ -402,6 +419,44 @@ export class PaymentsService {
     );
     for (const p of done) await this.tellPreparer(a, p, b.decision, b.reason ?? null);
     return { ok: true };
+  }
+
+  private async advanceOf(tx: Tx, id: string): Promise<string | null> {
+    const [e] = await tx.select({ userId: employees.userId }).from(employeeAdvances).innerJoin(employees, eq(employees.id, employeeAdvances.employeeId)).where(eq(employeeAdvances.id, id));
+    return e?.userId ?? null;
+  }
+
+  // ---------- salaries ----------
+
+  /**
+   * The payments of a payroll, one by bank and one in cash. The CEO approved the payslips behind them, so they are approved
+   * as they are made, in the same step that books the payroll.
+   */
+  async paySalaries(tx: Tx, a: CompanyActor, r: { runId: string; preparedBy: string; payee: string; memo: string; standingInFor: string | null; parts: Array<{ method: PayMethod; accountId: string; amount: number }> }) {
+    const due = await this.books.accountFor(tx, a.companyId, 'SALARIES_DUE');
+    for (const x of r.parts) {
+      const number = await this.nextNumber(tx, a);
+      const [p] = await tx
+        .insert(financePayments)
+        .values({ companyId: a.companyId, number, payee: r.payee, memo: r.memo, moneyAccountId: x.accountId, amount: x.amount, payrollRunId: r.runId, payMethod: x.method, preparedBy: r.preparedBy })
+        .returning();
+      const line = { accountId: due, amount: x.amount, memo: r.memo };
+      await tx.insert(financePaymentLines).values({ companyId: a.companyId, paymentId: p.id, ...line, position: 0 });
+      await tx.insert(financeApprovals).values({ companyId: a.companyId, paymentId: p.id, version: p.version, decision: 'APPROVED', decidedBy: a.userId, standingInFor: r.standingInFor, snapshot: { ...p, lines: [line], invoices: [], shares: [] } });
+      await tx.update(financePayments).set({ status: 'APPROVED' }).where(eq(financePayments.id, p.id));
+    }
+  }
+
+  /** The payroll is taken back before anyone was paid. */
+  async dropSalaries(tx: Tx, runId: string) {
+    const rows = await tx.select().from(financePayments).where(and(eq(financePayments.payrollRunId, runId), ne(financePayments.status, 'CANCELLED'))).for('update');
+    for (const p of rows) {
+      if (p.status !== 'PAID') continue;
+      // One that was undone gave the money back, so the payroll can start again.
+      const { rows: x } = await tx.execute(sql`select finance_payment_live(${p.id}) as live`);
+      if (x[0].live) refuse('PAYROLL_PAID');
+    }
+    for (const p of rows.filter((x) => x.status !== 'PAID')) await tx.update(financePayments).set({ status: 'CANCELLED' }).where(eq(financePayments.id, p.id));
   }
 
   // ---------- paying ----------

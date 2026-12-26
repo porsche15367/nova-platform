@@ -44,6 +44,7 @@ const COLUMNS = {
   invoiceId: financeEntries.invoiceId,
   settlesId: financeEntries.settlesId,
   commissionDealId: sql<string | null>`(select deal_id from commission_parts cp where cp.id = coalesce(${financeEntries.commissionPartId}, ${financeEntries.sharePartId}, ${financeEntries.vatPartId}))`,
+  payrollMonth: sql<string | null>`(select month from payroll_runs pr where pr.id = ${financeEntries.payrollRunId})`,
 };
 
 /** Journal entries: drafts that can change, and posted ones that never do. */
@@ -302,6 +303,19 @@ export class EntriesService {
     return { id: e.id, number };
   }
 
+  /** Book a month of salaries once the CEO approved it. The database checks it against the payslips. */
+  async bookPayroll(tx: Tx, a: CompanyActor, p: { runId: string; date: string; memo: string; lines: EntryInput['lines'] }): Promise<{ id: string; number: number }> {
+    this.assertDate(p.date);
+    const [e] = await tx
+      .insert(financeEntries)
+      .values({ companyId: a.companyId, entryDate: p.date, memo: p.memo, source: 'PAYROLL', payrollRunId: p.runId, createdBy: a.userId })
+      .returning({ id: financeEntries.id });
+    await this.writeLines(tx, a.companyId, e.id, p.lines);
+    const number = await this.markPosted(tx, a, e.id);
+    await this.books.log(tx, a, 'ENTRY_POSTED', { entryId: e.id, number, memo: p.memo, opening: false });
+    return { id: e.id, number };
+  }
+
   /** Book what became of staff cash. The database takes it off what the person holds. */
   async bookSettlement(tx: Tx, a: CompanyActor, s: { paymentId: string; date: string; memo: string; lines: EntryInput['lines'] }): Promise<{ id: string; number: number }> {
     const [e] = await tx
@@ -329,7 +343,7 @@ export class EntriesService {
 
 type Row = {
   [K in keyof typeof COLUMNS]: unknown;
-} & { id: string; number: number | null; date: string; memo: string; status: EntryStatus; source: EntryItem['source']; total: string; createdByName: string; createdAt: Date; postedByName: string | null; postedAt: Date | null; undoneId: string | null; undoneNumber: number | null; undoId: string | null; undoNumber: number | null; paymentId: string | null; paymentNumber: number | null; chequeId: string | null; invoiceId: string | null; settlesId: string | null; commissionDealId: string | null };
+} & { id: string; number: number | null; date: string; memo: string; status: EntryStatus; source: EntryItem['source']; total: string; createdByName: string; createdAt: Date; postedByName: string | null; postedAt: Date | null; undoneId: string | null; undoneNumber: number | null; undoId: string | null; undoNumber: number | null; paymentId: string | null; paymentNumber: number | null; chequeId: string | null; invoiceId: string | null; settlesId: string | null; commissionDealId: string | null; payrollMonth: string | null };
 
 function toItem(r: Row): EntryItem {
   return {
@@ -351,5 +365,6 @@ function toItem(r: Row): EntryItem {
     invoiceId: r.invoiceId,
     settlesId: r.settlesId,
     commissionDealId: r.commissionDealId,
+    payrollMonth: r.payrollMonth,
   };
 }

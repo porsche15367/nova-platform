@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CONTRACT_KINDS, type ContractKind, type EmployeeInput } from '@nova/shared';
+import { CONTRACT_KINDS, parseEgp, type ContractKind, type EmployeeInput } from '@nova/shared';
 import { hrMessage } from '../../core/hr';
 import { I18n } from '../../core/i18n';
 import { Select, type SelectOption } from '../../ui/select';
@@ -42,6 +42,7 @@ const FIELDS = ['name', 'nameAr', 'phone', 'idNumber', 'address', 'emergencyName
       <fieldset class="m-0 grid grid-cols-2 gap-4 border-0 p-0 max-sm:grid-cols-1">
         <legend class="mb-3 p-0 text-base font-semibold">{{ i.t('hr.money') }}</legend>
         <label class="field">{{ i.t('hr.f.insuranceNumber') }}<input class="input" name="insuranceNumber" maxlength="20" dir="ltr" [(ngModel)]="f.insuranceNumber" /></label>
+        <label class="field">{{ i.t('hr.f.insuredPay') }}<input class="input" name="insuredPay" dir="ltr" inputmode="decimal" [(ngModel)]="insured" /><span class="text-xs font-normal text-ink-muted">{{ i.t('hr.insuredHint') }}</span></label>
         <label class="field">{{ i.t('hr.f.bankName') }}<input class="input" name="bankName" maxlength="120" dir="auto" [(ngModel)]="f.bankName" /></label>
         <label class="field">{{ i.t('hr.f.bankAccount') }}<input class="input" name="bankAccount" maxlength="40" dir="ltr" [(ngModel)]="f.bankAccount" /></label>
       </fieldset>
@@ -63,12 +64,15 @@ export class EmployeeForm {
   readonly save = input.required<(b: Partial<EmployeeInput>) => Promise<unknown>>();
   readonly closed = output<void>();
   protected readonly f = Object.fromEntries(FIELDS.map((k) => [k, ''])) as Record<(typeof FIELDS)[number], string>;
+  protected insured = '';
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly kinds: SelectOption[] = CONTRACT_KINDS.map((k) => ({ value: k, label: this.i.t(`hr.contract.${k}`) }));
 
   ngOnInit() {
     for (const k of FIELDS) this.f[k] = this.value()?.[k] ?? '';
+    const insured = this.value()?.insuredPay;
+    if (insured) this.insured = String(insured / 100);
   }
 
   protected async go() {
@@ -81,6 +85,9 @@ export class EmployeeForm {
     };
     // Only what changed is sent, so two people editing different parts don't undo each other.
     const changed = Object.fromEntries(FIELDS.filter((k) => !was || (was[k] ?? null) !== (next[k] ?? null)).map((k) => [k, next[k]])) as Partial<EmployeeInput>;
+    const insuredPay = this.insured.trim() ? parseEgp(this.insured) : null;
+    if (insuredPay === 0 || (this.insured.trim() && !insuredPay)) return this.error.set(this.i.t('hr.err.amount'));
+    if (insuredPay !== (was?.insuredPay ?? null)) changed.insuredPay = insuredPay;
     this.busy.set(true);
     this.error.set('');
     try {

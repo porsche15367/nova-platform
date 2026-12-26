@@ -7,14 +7,16 @@ import type { Db, Tx } from '../database/db';
 import { financePayments, memberships, users } from '../database/schema';
 import { refuse } from './finance.errors';
 
-/** Shares in the books that aren't fully paid, with what can be paid of each now. */
+/** Shares in the books that aren't fully paid, with what can be paid of each now. What was approved for a salary waits until that payroll is approved. */
 export const owedShares = (where: SQL) => sql`
-  select s.entry_id, s.user_id, s.percent, s.usual, s.amount, c.deal_id, c.position, c.earned_on, p.paid, p.waiting,
-         greatest(0, team_share_released(s.entry_id, s.user_id) - p.paid - p.waiting) as payable
+  select s.entry_id, s.user_id, s.percent, s.usual, s.amount, c.deal_id, c.position, c.earned_on, p.paid + g.paid as paid, p.waiting + g.waiting as waiting,
+         greatest(0, team_share_released(s.entry_id, s.user_id) - p.paid - p.waiting - g.paid - g.waiting) as payable
     from commission_shares s join commission_parts c on c.id = s.part_id
     cross join lateral (select coalesce(sum(x.amount) filter (where f.status = 'PAID'), 0)::bigint as paid, coalesce(sum(x.amount) filter (where f.status <> 'PAID'), 0)::bigint as waiting
       from team_payouts x join finance_payments f on f.id = x.payment_id where x.entry_id = s.entry_id and x.user_id = s.user_id and finance_payment_live(f.id)) p
-   where ${where} and p.paid < s.amount and not exists (select 1 from finance_entries u where u.reverses_entry_id = s.entry_id and u.status = 'POSTED')`;
+    cross join lateral (select coalesce(sum(v.amount) filter (where r.status = 'APPROVED'), 0)::bigint as paid, coalesce(sum(v.amount) filter (where r.status is distinct from 'APPROVED'), 0)::bigint as waiting
+      from commission_approvals v left join payroll_runs r on r.id = v.run_id where v.entry_id = s.entry_id and v.user_id = s.user_id) g
+   where ${where} and p.paid + g.paid < s.amount and not exists (select 1 from finance_entries u where u.reverses_entry_id = s.entry_id and u.status = 'POSTED')`;
 
 const sums = sql`sum(t.amount - t.paid) as owed, sum(t.payable) as payable, sum(t.waiting) as waiting`;
 const PAYMENTS = 50;

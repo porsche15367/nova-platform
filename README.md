@@ -3,7 +3,7 @@
 The Nova group's internal system. This first release is the **brokerage (sales) module**: leads from
 marketing, routed through Operations, sales managers, team leaders and salesmen, with a response clock
 on every hand-off, alerts up the chain, automatic switching, a full history, deals sent to Finance, and
-dashboards for every level up to the CEO. Finance has started with the accounting books and payments that the CEO approves before any money goes out, payment plans on deals, and the accountant's "To collect" list with its reminders, cheques received and given, matching bank statements, a monthly summary for the CEO, and suppliers with their invoices, never the same one twice, cash that staff hold until they settle it, regular payments such as rent, the profit and loss and balance sheet, and the commission each developer owes, with what is expected each month and paying the team its share, and tax rates entered as settings. HR has started with employee files; Back Office comes later as its own module.
+dashboards for every level up to the CEO. Finance has started with the accounting books and payments that the CEO approves before any money goes out, payment plans on deals, and the accountant's "To collect" list with its reminders, cheques received and given, matching bank statements, a monthly summary for the CEO, and suppliers with their invoices, never the same one twice, cash that staff hold until they settle it, regular payments such as rent, the profit and loss and balance sheet, and the commission each developer owes, with what is expected each month and paying the team its share, and tax rates entered as settings. HR has employee files, attendance, time off and payroll; Back Office comes later as its own module.
 
 ## What's in the repo
 
@@ -30,6 +30,13 @@ sets an office and the hours. Browsers give a location only over HTTPS.
 Time off (`src/hr/leave.service.ts`) goes to the closest head in the org chart who is not away, then to HR, whose answer is
 final. Yearly days follow Egypt's labour law 14 of 2025 (`LEAVE_LAW` in `packages/shared/src/leave.ts`) and count by year of
 service from the start date. An approved leave shows on the attendance, and new leads skip whoever is away.
+
+Payroll (`src/hr/payroll.service.ts`) works a month's salaries out from the approved salary, attendance, leave, advances
+and the team's commission the CEO approved the month before. HR or Finance sends it, the payment approver answers, and it
+is then booked and turned into payments in Accounting. Days after the cut are counted in the next payroll, and a later
+correction of a paid day comes back as its own line. Tax and insurance figures are in `packages/shared/src/payroll.ts` and
+need a look every January. Once payroll is set up, salaries and commission can't be paid by hand; that rule and the locks on
+approved salaries are triggers in `apps/api/drizzle/0049_payroll_rules.sql`.
 
 The brokerage module (`apps/api/src/brokerage.module.ts`) depends only on the core (companies, org
 tree, users, settings, notifications, clock), never on HR or Finance, so it can be sold on its own.
@@ -173,7 +180,7 @@ One Railway project, these services, all from this repo:
 | --- | --- | --- |
 | Postgres, Redis | Railway databases | |
 | `api` | `apps/api/railway.json` | Runs migrations before each deploy. Private only. Variables: `DATABASE_URL`, `REDIS_URL`, `APP_SECRET`, `STORAGE_DRIVER=s3`, `S3_*` from the storage bucket, `PORT=4000`, `NODE_ENV=production` |
-| `worker` | `apps/api/railway.worker.json` | Same image, runs `dist/worker.js`. Same variables as `api` |
+| `worker` | `apps/api/railway.worker.json` | Same image, runs `dist/worker.js`. Same variables as `api`. Waits for the API's migrations before its jobs start |
 | `web` | `apps/web/railway.json` | Public domain. Caddy serves the Angular build and forwards `/api`. Variables: `API_URL=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:4000`, `PORT=8080` |
 | Bucket | Railway storage | Private contract pages, opened through 5-minute signed links |
 

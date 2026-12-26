@@ -15,13 +15,14 @@ import { AttendanceMonthPanel } from './attendance-month';
 import { EmployeeFacts } from './facts';
 import { HoursPanel } from './hours-panel';
 import { LeavePanel } from './leave-panel';
+import { PayPanel } from './pay-panel';
 import { Papers } from './papers';
 import { SalaryPanel } from './salary-panel';
 
 /** One employee's file: details, place in the org chart, salary, papers and everything that happened to it. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, AttendanceMonthPanel, HoursPanel, Empty, EmployeeFacts, EmployeeForm, Icon, LeavePanel, Notice, PanelTitle, Papers, SalaryPanel],
+  imports: [FormsModule, RouterLink, AttendanceMonthPanel, HoursPanel, Empty, EmployeeFacts, EmployeeForm, Icon, LeavePanel, Notice, PanelTitle, Papers, PayPanel, SalaryPanel],
   host: { class: 'contents' },
   template: `
     <div class="flex flex-wrap items-center gap-3">
@@ -79,6 +80,7 @@ import { SalaryPanel } from './salary-panel';
         </div>
         <div class="flex min-w-0 flex-col gap-6">
           <nv-salary-panel [e]="e" (changed)="refresh()" />
+          <nv-pay-panel [employeeId]="e.id" />
           <nv-leave-panel [employeeId]="e.id" [editable]="!e.leftOn && (e.userId !== s.me()?.id || s.has('CEO'))" />
           <nv-hours-panel [e]="e" (changed)="refresh()" />
           <section class="panel">

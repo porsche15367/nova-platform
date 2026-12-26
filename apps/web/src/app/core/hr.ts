@@ -1,4 +1,4 @@
-import { fmtDay, HR_ERRORS, type CheckInput, type HrError, type LeaveItem } from '@nova/shared';
+import { FINANCE_ERRORS, fmtDay, HR_ERRORS, type CheckInput, type FinanceError, type HrError, type LeaveItem } from '@nova/shared';
 import { ApiError, errorMessage } from './api';
 import type { I18n } from './i18n';
 
@@ -12,8 +12,10 @@ class NoLocation extends Error {
 /** A refusal by HR in the reader's language; anything else as the server said it. */
 export function hrMessage(i: I18n, e: unknown): string {
   if (e instanceof NoLocation) return i.t(`hr.err.${e.why}`);
-  const body = e instanceof ApiError ? (e.body as { code?: HrError; meters?: number; office?: string; left?: number; day?: string } | undefined) : undefined;
-  return body?.code && HR_ERRORS.includes(body.code) ? i.t(`hr.err.${body.code}`, { far: farOf(i, body.meters ?? 0), office: body.office ?? '', left: body.left ?? 0, day: body.day ? dayOf(i, body.day) : '' }) : errorMessage(e);
+  const body = e instanceof ApiError ? (e.body as { code?: HrError | FinanceError; meters?: number; office?: string; left?: number; day?: string } | undefined) : undefined;
+  // Payroll works on the books, which have refusals of their own.
+  if (body?.code && !HR_ERRORS.includes(body.code as HrError) && FINANCE_ERRORS.includes(body.code as FinanceError)) return i.t(`fin.err.${body.code}`);
+  return body?.code && HR_ERRORS.includes(body.code as HrError) ? i.t(`hr.err.${body.code}`, { far: farOf(i, body.meters ?? 0), office: body.office ?? '', left: body.left ?? 0, day: body.day ? dayOf(i, body.day) : '' }) : errorMessage(e);
 }
 
 const farOf = (i: I18n, m: number) => (m < 1000 ? i.t('hr.att.meters', { n: m }) : i.t('hr.att.km', { n: (m / 1000).toFixed(1) }));

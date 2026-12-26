@@ -44,6 +44,17 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   FIX_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
   FIX_REJECTED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
   ATTENDANCE_CHANGED: { icon: 'clock', tint: 'bg-clock-soft text-clock-ink' },
+  COMMISSION_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
+  SHARE_TO_APPROVE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
+  PAYROLL_DUE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
+  PAYROLL_TO_APPROVE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
+  PAYROLL_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
+  PAYROLL_REJECTED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
+  SALARY_PAID: { icon: 'wallet', tint: 'bg-positive-soft text-positive' },
+  ADVANCE_ASKED: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
+  ADVANCE_AGREED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
+  ADVANCE_REJECTED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
+  ADVANCE_TO_PAY: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   LEAVE_ASKED: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
   LEAVE_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
   LEAVE_REJECTED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
@@ -75,6 +86,11 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | Ur
   if (n.data['leave']) return s.modules().has('hr') && s.has('CEO', 'HR', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER') ? ['/leave'] : null;
   if (n.data['attendance']) return s.modules().has('hr') && s.has('CEO', 'HR') ? s.url('/attendance', { day: String(n.data['attendance']) }) : null;
   if (n.data['employeeId']) return s.modules().has('hr') && s.has('CEO', 'HR') ? ['/employees', String(n.data['employeeId'])] : null;
+  if (n.type.startsWith('PAYROLL_') || n.type.startsWith('ADVANCE_')) {
+    if (!s.modules().has('hr') || !s.modules().has('finance') || !s.has('CEO', 'HR', 'FINANCE', 'GM')) return null;
+    return n.data['month'] ? ['/payroll', String(n.data['month'])] : ['/payroll'];
+  }
+  if (n.type === 'SHARE_TO_APPROVE') return s.modules().has('finance') && s.has('CEO', 'GM', 'FINANCE') ? ['/accounting/commissions/pay-team'] : null;
   if (n.type.startsWith('COLLECT_')) {
     if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;
     return n.data['dealId'] ? ['/to-collect', String(n.data['dealId'])] : ['/to-collect'];
