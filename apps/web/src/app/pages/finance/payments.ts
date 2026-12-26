@@ -60,8 +60,8 @@ import { Decide, PAY_TONE } from './decide';
               }
               <a class="flex min-w-0 flex-1 flex-wrap items-start gap-x-6 gap-y-1 text-ink no-underline" [routerLink]="['/accounting/payments', p.id]">
                 <span class="min-w-0 flex-[1_1_240px]">
-                  <span class="block font-semibold"><bdi>{{ p.payee }}</bdi></span>
-                  <span class="block text-[13px] text-ink-muted"><bdi>{{ p.memo }}</bdi></span>
+                  <span class="block font-semibold"><bdi>{{ b.text(p.payee) }}</bdi></span>
+                  <span class="block text-[13px] text-ink-muted"><bdi>{{ b.text(p.memo) }}</bdi></span>
                   <span class="block text-xs text-ink-muted">
                     {{ i.t('fin.paymentN', { n: p.number }) }} · {{ p.moneyAccount ? b.name(p.moneyAccount) + ' · ' : '' }}{{ p.paidOn ? i.t('fin.paidOn') + ' ' + b.day(p.paidOn) : i.dt(p.createdAt) }}
                     @if (p.decision?.forName) {

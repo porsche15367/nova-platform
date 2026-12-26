@@ -44,7 +44,7 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
       <section class="panel overflow-hidden">
         <div class="flex flex-wrap gap-x-10 gap-y-3 border-b border-line px-5 py-4">
           <div><div class="text-[13px] text-ink-muted">{{ i.t('fin.date') }}</div>{{ b.day(e.date) }}</div>
-          <div class="min-w-0 flex-1"><div class="text-[13px] text-ink-muted">{{ i.t('fin.memo') }}</div><bdi>{{ e.memo }}</bdi></div>
+          <div class="min-w-0 flex-1"><div class="text-[13px] text-ink-muted">{{ i.t('fin.memo') }}</div><bdi>{{ b.text(e.memo) }}</bdi></div>
         </div>
         <div class="overflow-x-auto">
           <table class="table-std">
@@ -55,7 +55,7 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
                   <td>
                     <a class="link" [routerLink]="['/accounting/tree', l.accountId]">{{ l.accountCode }} {{ i.locale === 'ar' ? l.accountNameAr : l.accountNameEn }}</a>
                     @if (l.memo) {
-                      <span class="block text-xs text-ink-muted"><bdi>{{ l.memo }}</bdi></span>
+                      <span class="block text-xs text-ink-muted"><bdi>{{ b.text(l.memo) }}</bdi></span>
                     }
                   </td>
                   <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ l.amount > 0 ? egp(l.amount) : '' }}</bdi></td>

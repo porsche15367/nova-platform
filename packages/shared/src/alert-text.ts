@@ -1,6 +1,7 @@
 import { ar, en, type Dict } from './dict';
 import type { NotificationItem } from './api-types';
 import { fmtEgp } from './finance';
+import { savedText } from './saved-text';
 import { fmtDateTime, fmtDay, fmtMonth, type Locale } from './format';
 
 /** What alertText needs from a translator: the I18n of the web and mobile apps fits. */
@@ -40,8 +41,10 @@ export function alertText(
   const d = (n.data ?? {}) as Record<string, string | number | null | undefined>;
   const mine = !!meId && d.holderUserId === meId && n.type === 'CLOCK_EXPIRED';
   const pair = i.raw<string[]>(mine ? 'alerts.text.CLOCK_EXPIRED_MINE' : `alerts.text.${n.type}`);
+  // Titles such as "You have not checked in yet" name nobody: the day or the amount shows that the alert has its facts.
+  const plain = !!pair && !/\{(?!day\})/.test(pair[0]!);
   // Older alerts, and an approval handed over for good, read as they were written.
-  const about = n.type === 'APPROVAL_HANDED' ? d.until : n.type.endsWith('_MANY') ? d.n : (d.client ?? d.payee ?? d.month ?? d.developer ?? d.shareRole ?? d.name ?? d.job ?? d.leaveKind ?? d.letter ?? d.item ?? (n.type.startsWith('RESIGNATION_') ? d.day : null));
+  const about = n.type === 'APPROVAL_HANDED' ? d.until : n.type.endsWith('_MANY') ? d.n : (d.client ?? d.payee ?? d.month ?? d.developer ?? d.shareRole ?? d.name ?? d.job ?? d.leaveKind ?? d.letter ?? d.item ?? (plain ? (d.day ?? d.amount) : null));
   if (!pair || !about) return { title: n.title, body: n.body };
   const vars: Record<string, string | number> = {
     client: String(d.client),
@@ -59,7 +62,7 @@ export function alertText(
     developer: String(d.developer ?? ''),
     who: d.shareRole ? i.t(`roles.${d.shareRole}`) : String(d.name ?? ''),
     percent: String(d.percent ?? ''),
-    payee: String(d.payee ?? ''),
+    payee: savedText(i, String(d.payee ?? '')),
     name: String(d.name ?? ''),
     paper: d.paper ? i.t(`hr.paper.${d.paper}`) : '',
     leave: d.leaveKind ? i.t(`hr.time.kind.${d.leaveKind}`).toLowerCase() : '',
@@ -70,7 +73,7 @@ export function alertText(
     job: String(d.job ?? ''),
     room: String(d.room ?? ''),
     verdict: d.verdict ? i.t(`hr.hiring.verdict.${d.verdict}`) : '',
-    memo: String(d.memo ?? ''),
+    memo: savedText(i, String(d.memo ?? '')),
     number: String(d.number ?? ''),
     amount: fmtEgp(Number(d.amount ?? 0)),
     from: d.from ? fmtDay(String(d.from), i.locale) : '',

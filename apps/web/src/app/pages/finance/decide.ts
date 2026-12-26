@@ -28,7 +28,7 @@ export class Decide {
     const one = items.length === 1;
     let reason: string | undefined;
     if (decision === 'APPROVED') {
-      const title = one ? t('fin.approveOne', { amount, payee: items[0].payee }) : t('fin.approveTitle', { n: items.length, amount });
+      const title = one ? t('fin.approveOne', { amount, payee: b.text(items[0].payee) }) : t('fin.approveTitle', { n: items.length, amount });
       if (!(await this.confirm.ask({ title, body: t('fin.approveBody'), confirm: t('fin.approve') }))) return false;
     } else {
       const r = await this.confirm.askReason({ title: one ? t('fin.rejectTitle') : t('fin.rejectMany', { n: items.length }), confirm: t('fin.reject'), reasonLabel: t('fin.rejectReason'), danger: true });

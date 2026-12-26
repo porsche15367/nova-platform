@@ -26,3 +26,4 @@ export * from './payroll';
 export * from './leaving';
 export * from './hiring';
 export * from './hr-text';
+export * from './saved-text';

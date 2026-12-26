@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { alertText, wordsFor } from './alert-text';
+import { SALARIES_PAYEE, salariesMemo, savedText } from './saved-text';
 import type { NotificationItem } from './api-types';
 
 const read = (type: NotificationItem['type'], data: Record<string, unknown>) => alertText(wordsFor('ar'), { type, data, title: 'fallback', body: 'fallback' } as never);
@@ -12,6 +13,31 @@ describe('commission alerts', () => {
     expect(read('COMMISSION_MANY', { n: 5 }).title).toContain('5');
     expect(read('RATE_TO_APPROVE', { shareRole: 'SALESMAN', percent: '20%', reason: 'x' }).body).not.toMatch(/fallback|SALESMAN|\{/);
     expect(read('RATE_APPROVED', { name: 'Youssef', percent: '20%' }).body).toContain('Youssef');
+  });
+});
+
+describe('alerts about someone’s own work', () => {
+  it('read in the reader’s language when they carry only a day or an amount', () => {
+    const facts = { myWork: true, day: '2026-12-26', by: 'Yasmin', reason: null, amount: 100_00 };
+    for (const type of ['CHECK_IN_REMINDER', 'CHECK_OUT_REMINDER', 'FIX_APPROVED', 'FIX_REJECTED', 'ATTENDANCE_CHANGED', 'RESIGNATION_ACCEPTED', 'RESIGNATION_REFUSED', 'SHARE_TO_APPROVE'] as const) {
+      const t = read(type, facts);
+      expect(`${t.title} ${t.body}`, type).not.toMatch(/fallback|\{|undefined/);
+    }
+    // An alert that names someone still needs the name.
+    expect(read('SALARY_APPROVED', { day: '2026-12-26' }).title).toBe('fallback');
+  });
+});
+
+describe('texts Nova saves', () => {
+  const [ar, en] = [wordsFor('ar'), wordsFor('en')];
+  it('are shown in the reader’s language, and typed ones as they are', () => {
+    for (let m = 1; m <= 12; m++) expect(savedText(en, salariesMemo(`2026-${String(m).padStart(2, '0')}`))).toBe(salariesMemo(`2026-${String(m).padStart(2, '0')}`));
+    expect(savedText(ar, salariesMemo('2026-12'))).toBe('رواتب ديسمبر 2026');
+    expect(savedText(ar, SALARIES_PAYEE)).toBe('الموظفون');
+    expect(savedText(ar, 'Advance to Mona Ashraf')).toBe('سلفة إلى Mona Ashraf');
+    expect(savedText(ar, `${SALARIES_PAYEE}: ${salariesMemo('2026-12')}`)).toBe('الموظفون: رواتب ديسمبر 2026');
+    expect(savedText(en, 'سلفة إلى منى')).toBe('Advance to منى');
+    for (const typed of ['Salaries of everyone 2026', 'Maadi: rent: December', 'Office rent', 'Employees lunch']) expect(savedText(ar, typed)).toBe(typed);
   });
 });
 

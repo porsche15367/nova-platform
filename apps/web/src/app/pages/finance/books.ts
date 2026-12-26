@@ -1,5 +1,5 @@
 import { computed, inject, Injectable } from '@angular/core';
-import { addMonths, FINANCE_ERRORS, fmtDay, fmtMonth, type FinanceError } from '@nova/shared';
+import { addMonths, FINANCE_ERRORS, fmtDay, fmtMonth, savedText, type FinanceError } from '@nova/shared';
 import { api, ApiError, errorMessage, query } from '../../core/api';
 import { I18n } from '../../core/i18n';
 import { Session } from '../../core/session';
@@ -19,6 +19,9 @@ export class Books {
   readonly name = (a: { nameEn: string; nameAr: string }) => (this.i.locale === 'ar' ? a.nameAr : a.nameEn);
   readonly day = (d: string) => fmtDay(d, this.i.locale);
   readonly month = (m: string) => fmtMonth(m, this.i.locale);
+
+  /** A payee or memo as it was typed, or in the reader's language when Nova wrote it. */
+  readonly text = (s: string) => savedText(this.i, s);
 
   /** A refusal by the books in the reader's language; anything else as the server said it. */
   readonly error = (e: unknown): string => {

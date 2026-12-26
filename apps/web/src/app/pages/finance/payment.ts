@@ -110,16 +110,16 @@ import { PayTeam, shareLine } from './pay-team';
         <div class="flex flex-wrap items-start gap-x-10 gap-y-3 px-5 py-4">
           <div class="min-w-0 flex-[1_1_260px]">
             @if (p.supplier; as sup) {
-              <a class="link text-lg" [routerLink]="['/accounting/suppliers', sup.id]"><bdi>{{ p.payee }}</bdi></a>
+              <a class="link text-lg" [routerLink]="['/accounting/suppliers', sup.id]"><bdi>{{ b.text(p.payee) }}</bdi></a>
             } @else if (p.team; as t) {
-              <a class="link text-lg" [routerLink]="['/accounting/commissions/pay-team', t.id]"><bdi>{{ p.payee }}</bdi></a>
+              <a class="link text-lg" [routerLink]="['/accounting/commissions/pay-team', t.id]"><bdi>{{ b.text(p.payee) }}</bdi></a>
             } @else {
-              <div class="text-lg font-semibold"><bdi>{{ p.payee }}</bdi></div>
+              <div class="text-lg font-semibold"><bdi>{{ b.text(p.payee) }}</bdi></div>
               @if (p.payroll; as r) {
                 <a class="link" [routerLink]="['/payroll', r.month]">{{ i.t('nav.payroll') }}: {{ b.month(r.month) }}</a>
               }
             }
-            <div class="text-ink-muted"><bdi>{{ p.memo }}</bdi></div>
+            <div class="text-ink-muted"><bdi>{{ b.text(p.memo) }}</bdi></div>
           </div>
           <div class="tabular text-[28px] leading-9 font-medium"><bdi dir="ltr">{{ egp(p.amount) }}</bdi><span class="ms-2 text-base text-ink-muted">{{ i.t('common.egp') }}</span></div>
         </div>
@@ -217,7 +217,7 @@ import { PayTeam, shareLine } from './pay-team';
             <tbody>
               @for (l of p.lines; track $index) {
                 <tr>
-                  <td>{{ l.accountCode }} {{ i.locale === 'ar' ? l.accountNameAr : l.accountNameEn }}@if (l.memo) {<span class="block text-xs text-ink-muted"><bdi>{{ l.memo }}</bdi></span>}</td>
+                  <td>{{ l.accountCode }} {{ i.locale === 'ar' ? l.accountNameAr : l.accountNameEn }}@if (l.memo) {<span class="block text-xs text-ink-muted"><bdi>{{ b.text(l.memo) }}</bdi></span>}</td>
                   <td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ egp(l.amount) }}</bdi></td>
                 </tr>
               }
@@ -258,7 +258,8 @@ import { PayTeam, shareLine } from './pay-team';
           </form>
         } @else if (b.canWrite() || b.approver.data()?.canApprove) {
           <div class="flex flex-wrap gap-2 border-t border-line px-5 py-4 empty:hidden">
-            @if (b.approver.data()?.canApprove) {
+            <!-- The salaries of a month are approved, sent back and taken back in Payroll. -->
+            @if (b.approver.data()?.canApprove && !p.payroll) {
               @if (p.status === 'PENDING') {
                 <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="decide(p, 'APPROVED')">{{ i.t('fin.approve') }}</button>
                 <button type="button" class="btn btn-move" [disabled]="busy()" (click)="decide(p, 'REJECTED')">{{ i.t('fin.reject') }}</button>
@@ -270,10 +271,12 @@ import { PayTeam, shareLine } from './pay-team';
               @if (p.status === 'APPROVED') {
                 <button type="button" class="btn btn-primary" (click)="startPaying()">{{ i.t(p.cheque ? 'fin.handedOver' : 'fin.markPaid') }}</button>
               }
-              @if (p.kind === 'PAYMENT') {
+              @if (p.kind === 'PAYMENT' && !p.payroll) {
                 <button type="button" class="btn btn-secondary" (click)="edit(p)">{{ i.t('common.edit') }}</button>
               }
-              <button type="button" class="btn btn-move ms-auto" [disabled]="busy()" (click)="cancel(p)">{{ i.t('fin.cancelPayment') }}</button>
+              @if (!p.payroll) {
+                <button type="button" class="btn btn-move ms-auto" [disabled]="busy()" (click)="cancel(p)">{{ i.t('fin.cancelPayment') }}</button>
+              }
             }
           </div>
         }
@@ -590,7 +593,7 @@ export class PaymentPage {
     });
   }
   protected async cancel(p: PaymentDetail) {
-    if (!(await this.confirm.ask({ title: `${this.i.t('fin.cancelPayment')}: ${p.payee}`, body: this.i.t('fin.cancelBody'), confirm: this.i.t('fin.cancelPayment'), cancel: this.i.t('fin.keep'), danger: true }))) return;
+    if (!(await this.confirm.ask({ title: `${this.i.t('fin.cancelPayment')}: ${this.b.text(p.payee)}`, body: this.i.t('fin.cancelBody'), confirm: this.i.t('fin.cancelPayment'), cancel: this.i.t('fin.keep'), danger: true }))) return;
     await this.run(async () => {
       await api.finance.cancelPayment(p.id);
       await this.q.reload();
