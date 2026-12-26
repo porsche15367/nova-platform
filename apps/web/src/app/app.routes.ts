@@ -32,6 +32,8 @@ export const appRoutes: Routes = [
       { path: 'payroll', canActivate: [needsModule('hr'), needsModule('finance'), roles('CEO', 'HR', 'FINANCE', 'GM')], loadComponent: () => import('./pages/hr/payroll').then((m) => m.PayrollPage) },
       { path: 'payroll/setup', canActivate: [needsModule('hr'), needsModule('finance'), roles('CEO', 'HR', 'FINANCE')], loadComponent: () => import('./pages/hr/payroll-setup').then((m) => m.PayrollSetupPage) },
       { path: 'payroll/:month', canActivate: [needsModule('hr'), needsModule('finance'), roles('CEO', 'HR', 'FINANCE', 'GM')], loadComponent: () => import('./pages/hr/payroll-month').then((m) => m.PayrollMonthPage) },
+      { path: 'moves', canActivate: [needsModule('hr'), roles('CEO', 'HR')], loadComponent: () => import('./pages/hr/moves').then((m) => m.MovesPage) },
+      { path: 'moves/letters/:id', canActivate: [needsModule('hr'), roles('CEO', 'HR')], loadComponent: () => import('./pages/hr/letter').then((m) => m.LetterPage) },
       { path: 'my-work', canActivate: [needsModule('hr')], loadComponent: () => import('./pages/hr/my-work').then((m) => m.MyWorkPage) },
       { path: 'team', canActivate: [sales, roles(...MANAGERS), ownScopeOr('TEAM_LEADER')], loadComponent: () => import('./pages/dashboards').then((m) => m.TeamPage) },
       { path: 'unit', canActivate: [sales, roles('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER'), ownScopeOr('SALES_MANAGER')], loadComponent: () => import('./pages/dashboards').then((m) => m.UnitPage) },

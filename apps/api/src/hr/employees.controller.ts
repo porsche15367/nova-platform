@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
-import { CONTRACT_KINDS, EMPLOYEE_PAPERS, EMPLOYEE_VIEWS, MAX_PIASTERS } from '@nova/shared';
+import { CONTRACT_KINDS, EMPLOYEE_PAPERS, EMPLOYEE_VIEWS, LEAVING_KINDS, MAX_PIASTERS } from '@nova/shared';
 import { FILE_TYPES, MAX_FILE_BYTES } from '../attachments/file-types';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { pageQuery } from '../common/page';
@@ -41,7 +41,7 @@ const employeeSchema = z.object({
 const ownSchema = z.object(own);
 const salarySchema = z.object({ salary: positive, allowances: z.union([z.literal(0), positive]), startsOn: day, reason: text(300) });
 const decideSchema = z.object({ approve: z.boolean(), note: text(300) });
-const leaveSchema = z.object({ day, reason: z.string().trim().min(2).max(300) });
+const leaveSchema = z.object({ day, reason: z.string().trim().min(2).max(300), kind: z.enum(LEAVING_KINDS).optional() });
 const paperSchema = z.object({ kind: z.enum(EMPLOYEE_PAPERS), expiresOn: z.union([z.literal('').transform(() => null), day]).nullish() });
 const listSchema = z.object({ q: z.string().max(80).optional(), view: z.enum(EMPLOYEE_VIEWS).optional(), ...pageQuery });
 

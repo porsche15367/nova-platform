@@ -74,6 +74,10 @@ import {
   type CheckPlace,
   type FixStatus,
   type LeaveKind,
+  type LeavingKind,
+  type LeavingStatus,
+  type LetterKind,
+  type LetterStatus,
   type LeaveStatus,
   type AdvanceStatus,
   type ExtraKind,
@@ -368,6 +372,87 @@ export const employeeReminders = pgTable(
     sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.subjectId, t.kind, t.day, t.onDay] })],
+);
+
+/** How someone's work here ends: a resignation, or HR's own decision with a last day. The file is closed once it is DONE. */
+export const employeeLeavings = pgTable(
+  'employee_leavings',
+  {
+    id: id(),
+    companyId: companyId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    kind: text('kind').$type<LeavingKind>().notNull(),
+    status: text('status').$type<LeavingStatus>().notNull(),
+    lastDay: date('last_day').notNull(),
+    reason: text('reason').notNull(),
+    askedBy: uuid('asked_by')
+      .notNull()
+      .references(() => users.id),
+    /** Null when nobody answered in time, and the law accepted it. */
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    note: text('note'),
+    remindedAt: timestamp('reminded_at', { withTimezone: true }),
+    /** The payroll that pays the last salary, and the unused days of leave it pays, in hundredths. */
+    settledRunId: uuid('settled_run_id').references((): AnyPgColumn => payrollRuns.id),
+    settledDays: integer('settled_days'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('employee_leavings_open_uq').on(t.employeeId).where(sql`${t.status} in ('ASKED', 'ACCEPTED')`),
+    index('employee_leavings_idx').on(t.companyId, t.status),
+    index('employee_leavings_run_idx').on(t.settledRunId),
+  ],
+);
+
+/** A laptop, a phone, a SIM or keys that someone holds for the company. */
+export const employeeProperty = pgTable(
+  'employee_property',
+  {
+    id: id(),
+    companyId: companyId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    name: text('name').notNull(),
+    details: text('details'),
+    givenOn: date('given_on').notNull(),
+    givenBy: uuid('given_by')
+      .notNull()
+      .references(() => users.id),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    returnedOn: date('returned_on'),
+    returnedTo: uuid('returned_to').references(() => users.id),
+    returnNote: text('return_note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('employee_property_idx').on(t.employeeId), check('employee_property_dates', sql`${t.returnedOn} >= ${t.givenOn}`)],
+);
+
+/** A letter from HR, such as a salary letter for a bank. */
+export const employeeLetters = pgTable(
+  'employee_letters',
+  {
+    id: id(),
+    companyId: companyId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    kind: text('kind').$type<LetterKind>().notNull(),
+    language: text('language').$type<'ar' | 'en'>().notNull(),
+    addressedTo: text('addressed_to'),
+    status: text('status').$type<LetterStatus>().notNull().default('ASKED'),
+    askedBy: uuid('asked_by')
+      .notNull()
+      .references(() => users.id),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('employee_letters_idx').on(t.employeeId), index('employee_letters_open_idx').on(t.companyId).where(sql`${t.status} = 'ASKED'`)],
 );
 
 // ---------- Attendance ----------

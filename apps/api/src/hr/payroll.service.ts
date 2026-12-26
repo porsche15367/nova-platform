@@ -22,7 +22,7 @@ import type { CompanyActor } from '../auth/decorators';
 import { businessDay } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx, Tx } from '../database/db';
-import { commissionApprovals, employees, financeAccounts, financeEntries, financePayments, advanceRepayments, payrollExtras, payrollRuns, payrollSettings, payrollSlips, users } from '../database/schema';
+import { commissionApprovals, employeeLeavings, employees, financeAccounts, financeEntries, financePayments, advanceRepayments, payrollExtras, payrollRuns, payrollSettings, payrollSlips, users } from '../database/schema';
 import { ApproverService } from '../finance/approver.service';
 import { BooksService } from '../finance/books.service';
 import { EntriesService } from '../finance/entries.service';
@@ -283,6 +283,7 @@ export class PayrollService {
       if (repay.length) await tx.insert(advanceRepayments).values(repay);
       const approvals = paid.flatMap((p) => p.approvalIds);
       if (approvals.length) await tx.update(commissionApprovals).set({ runId: run.id }).where(inArray(commissionApprovals.id, approvals));
+      for (const { last } of paid) if (last) await tx.update(employeeLeavings).set({ settledRunId: run.id, settledDays: last.days }).where(eq(employeeLeavings.id, last.leavingId));
       await tx
         .update(payrollRuns)
         .set({ status: 'PENDING', fromDay: period.from, throughDay: period.through, preparedBy: a.userId, sentAt: new Date(), decidedBy: null, decidedAt: null, note: null })
@@ -363,6 +364,7 @@ export class PayrollService {
   private async thaw(tx: Tx, run: Run) {
     await tx.update(payrollRuns).set({ status: 'DRAFT', entryId: null, sentAt: null, fromDay: null, throughDay: null }).where(eq(payrollRuns.id, run.id));
     await tx.update(commissionApprovals).set({ runId: null }).where(eq(commissionApprovals.runId, run.id));
+    await tx.update(employeeLeavings).set({ settledRunId: null, settledDays: null }).where(eq(employeeLeavings.settledRunId, run.id));
     await tx.delete(advanceRepayments).where(eq(advanceRepayments.runId, run.id));
     await tx.delete(payrollSlips).where(eq(payrollSlips.runId, run.id));
   }
