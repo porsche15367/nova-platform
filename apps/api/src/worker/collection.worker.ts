@@ -8,11 +8,12 @@ import { CommissionReminders } from '../finance/commission-forecast.service';
 import { CommissionFiller } from '../finance/commissions.service';
 import { StaffCashReminders } from '../finance/staff-cash.service';
 import { MonthlyAlerts } from '../finance/summary.service';
+import { AttendanceClock } from '../hr/attendance-clock.service';
 import { FileReminders } from '../hr/file-reminders.service';
 
 const EVERY_MS = 60_000;
 
-/** Every minute, sends the reminders that have come due: the accountant's, reservations about to end, and contracts and papers about to end. Each one is claimed in the database, so replicas don't repeat it. */
+/** Every minute, sends the reminders that have come due: the accountant's, reservations about to end, contracts and papers about to end, and forgotten check-ins. Each one is claimed in the database, so replicas don't repeat it. */
 @Injectable()
 export class CollectionWorker implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly log = new Logger('CollectionWorker');
@@ -29,6 +30,7 @@ export class CollectionWorker implements OnApplicationBootstrap, OnApplicationSh
     private readonly monthly: MonthlyAlerts,
     private readonly reservations: ReservationsService,
     private readonly files: FileReminders,
+    private readonly attendance: AttendanceClock,
   ) {}
 
   onApplicationBootstrap() {
@@ -39,7 +41,7 @@ export class CollectionWorker implements OnApplicationBootstrap, OnApplicationSh
   async run() {
     if (this.busy) return;
     this.busy = true;
-    for (const [name, list] of [['Collection', this.reminders], ['Cheque', this.cheques], ['Staff cash', this.staff], ['Regular payment', this.regulars], ['Commission', this.commissions], ['Commission due', this.earned], ['Monthly', this.monthly], ['Reservation', this.reservations], ['Employee file', this.files]] as const) {
+    for (const [name, list] of [['Collection', this.reminders], ['Cheque', this.cheques], ['Staff cash', this.staff], ['Regular payment', this.regulars], ['Commission', this.commissions], ['Commission due', this.earned], ['Monthly', this.monthly], ['Reservation', this.reservations], ['Employee file', this.files], ['Attendance', this.attendance]] as const) {
       try {
         await list.sweep();
       } catch (e) {

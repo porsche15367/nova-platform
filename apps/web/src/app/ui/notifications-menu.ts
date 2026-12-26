@@ -38,6 +38,12 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   CONTRACT_ENDING: { icon: 'id-card', tint: 'bg-clock-soft text-clock-ink' },
   TRIAL_ENDING: { icon: 'id-card', tint: 'bg-clock-soft text-clock-ink' },
   PAPER_ENDING: { icon: 'id-card', tint: 'bg-clock-soft text-clock-ink' },
+  CHECK_IN_REMINDER: { icon: 'clock', tint: 'bg-clock-soft text-clock-ink' },
+  CHECK_OUT_REMINDER: { icon: 'clock', tint: 'bg-clock-soft text-clock-ink' },
+  FIX_ASKED: { icon: 'clock', tint: 'bg-clock-soft text-clock-ink' },
+  FIX_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
+  FIX_REJECTED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
+  ATTENDANCE_CHANGED: { icon: 'clock', tint: 'bg-clock-soft text-clock-ink' },
   RATE_TO_APPROVE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   RATE_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
   RATE_REJECTED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
@@ -61,6 +67,8 @@ export const notificationLook = (n: NotificationItem): Look => LOOK[n.type] ?? {
 
 /** Where a notification leads: deal news opens Deals (or My deals for a salesman), the rest opens the lead. */
 export function notificationLink(s: Session, n: NotificationItem): string[] | UrlTree | null {
+  if (n.data['myWork']) return s.modules().has('hr') ? ['/my-work'] : null;
+  if (n.data['attendance']) return s.modules().has('hr') && s.has('CEO', 'HR') ? s.url('/attendance', { day: String(n.data['attendance']) }) : null;
   if (n.data['employeeId']) return s.modules().has('hr') && s.has('CEO', 'HR') ? ['/employees', String(n.data['employeeId'])] : null;
   if (n.type.startsWith('COLLECT_')) {
     if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;

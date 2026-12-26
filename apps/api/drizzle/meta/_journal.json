@@ -323,6 +323,13 @@
       "when": 1798303322821,
       "tag": "0045_employee_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798304794504,
+      "tag": "0046_attendance",
+      "breakpoints": true
     }
   ]
 }

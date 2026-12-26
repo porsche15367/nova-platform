@@ -21,6 +21,12 @@ The finance module (`apps/api/src/finance`) keeps a company's books: the tree of
 
 The HR module (`apps/api/src/hr`) keeps a file for everyone who works in a company whose `modules` include `hr`: details, papers, contract and salary, seen only by the HR role and the CEO, with each employee seeing their own under My work. HR asks for a salary and the CEO approves it. In such a company logins and places in the org chart go only to people who have a file (`src/hr/employment.ts`), so nobody is typed in from the org chart. A file and its login always share one name and phone; that rule, the fixed salaries and the append-only history are triggers in `apps/api/drizzle/0045_employee_rules.sql`. HR is told 30 days before a contract, trial period or paper ends, and on the day.
 
+Attendance (`src/hr/attendance.service.ts`) lets people check in and out only inside an office HR has marked, or from
+anywhere on a day with a client meeting outside, read from the leads. A meeting at or before the start of work stands for
+the morning check-in. `attendance-clock.service.ts` closes each day once, writing down who was absent, and reminds people
+who forgot. Each day keeps the hours it had, so a change of the rules never changes the past. Nothing is counted until HR
+sets an office and the hours. Browsers give a location only over HTTPS.
+
 The brokerage module (`apps/api/src/brokerage.module.ts`) depends only on the core (companies, org
 tree, users, settings, notifications, clock), never on HR or Finance, so it can be sold on its own.
 Every business table carries `company_id`; a company bought by an outside client is just another row.

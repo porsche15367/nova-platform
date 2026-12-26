@@ -137,6 +137,8 @@ if (require.main === module) {
       await tidyDemo(db);
       if (await ensureSuperAdmin(db)) console.log('Super admin added: admin@nova.test');
       console.log('Demo employee files:', JSON.stringify(await seedHr(db, demoPassword())));
+      const { seedAttendance } = await import('./demo/attendance');
+      console.log('Demo attendance:', JSON.stringify(await seedAttendance(db)));
       const { seedInventory } = await import('./demo/inventory');
       console.log('Demo inventory:', JSON.stringify(await seedInventory(db)));
       const { seedCampaigns } = await import('./demo/campaigns');

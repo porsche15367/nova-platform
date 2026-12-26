@@ -16,8 +16,21 @@ const MESSAGES: Record<HrError, string> = {
   SALARY_DATE: 'A salary can’t start before the employee did',
   OWN_FILE: 'Someone else has to do this on your own file',
   IS_CEO: 'The CEO has no employee file',
+  NOT_READY: 'HR has not set the working hours and the office yet',
+  FAR: 'You are not inside the office',
+  VAGUE: 'Your location is not exact enough. Turn on precise location and try again',
+  ALREADY_IN: 'You already checked in today',
+  NOT_IN: 'You have not checked in today',
+  NOT_WORKING: 'This person was not working here on that day',
+  FIX_DAY: 'This day can’t be corrected',
+  FIX_TIMES: 'These times don’t fit together',
+  FIX_WAITING: 'A correction for this day is already waiting for HR',
+  FIX_MOVED: 'This request was already decided',
+  HOLIDAY_TAKEN: 'This day is already a holiday',
+  HOURS: 'Work has to end after it starts',
+  NEEDS_PLACE: 'Attendance needs at least one office',
 };
 
-export function hrRefuse(code: HrError): never {
-  throw new ConflictException({ code, message: MESSAGES[code] });
+export function hrRefuse(code: HrError, more: object = {}): never {
+  throw new ConflictException({ code, message: MESSAGES[code], ...more });
 }
