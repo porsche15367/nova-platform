@@ -90,7 +90,7 @@ const LOOK: Partial<Record<NotificationItem['type'], { icon: IconName; tint: Tin
   MONTH_SUMMARY: { icon: 'wallet', tint: 'action' },
   BANK_CHECK: { icon: 'wallet', tint: 'clock' },
   CLIENT_LATE: { icon: 'wallet', tint: 'clock' },
-  UNIT_RELEASED: { icon: 'home', tint: 'muted' },
+  UNIT_RELEASED: { icon: 'building-search', tint: 'muted' },
   RESERVATION_ENDING: { icon: 'calendar', tint: 'clock' },
   RESERVATION_ENDED: { icon: 'calendar', tint: 'urgent' },
 };
