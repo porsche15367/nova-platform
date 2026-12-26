@@ -45,6 +45,7 @@ export class HistoryPage {
     if (d['tax']) vars['taxName'] = this.i.t(`fin.tax.kind.${d['tax']}`);
     for (const k of ['month', 'from']) if (d[k]) vars[k] = this.b.month(String(d[k]));
     for (const k of ['fromDay', 'untilDay']) if (d[k]) vars[k] = this.b.day(String(d[k]));
+    for (const k of ['memo', 'payee']) if (d[k]) vars[k] = this.b.text(String(d[k]));
     return this.i.t(`fin.ev.${e.type}`, vars);
   }
 }

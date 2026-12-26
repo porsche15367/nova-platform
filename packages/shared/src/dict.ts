@@ -373,6 +373,7 @@ export const en = {
   modules: { brokerage: 'Brokerage', finance: 'Accounting', hr: 'HR' },
   hr: hrEn,
   fin: {
+    byNova: { employees: 'Employees', salaries: 'Salaries of {month}' },
     title: 'Accounting', tabs: { entries: 'Entries', payments: 'Payments', suppliers: 'Suppliers', commissions: 'Commissions', 'staff-cash': 'Staff cash', cheques: 'Cheques', bank: 'Bank matching', reports: 'Reports', taxes: 'Taxes', tree: 'Tree', balance: 'Trial balance', months: 'Months', summary: 'Summary', history: 'History' },
     readOnly: 'You can see everything here. Only the accountant can change the books.',
     setupTitle: 'Set up the books', setupBody: 'Pick the first month the books cover. Nova then builds a ready tree of accounts for a brokerage, which you can change.',
@@ -1042,6 +1043,7 @@ export const ar: Dict = {
   modules: { brokerage: 'الوساطة', finance: 'الحسابات', hr: 'الموارد البشرية' },
   hr: hrAr,
   fin: {
+    byNova: { employees: 'الموظفون', salaries: 'رواتب {month}' },
     title: 'الحسابات', tabs: { entries: 'القيود', payments: 'المدفوعات', suppliers: 'الموردون', commissions: 'العمولات', 'staff-cash': 'العهد', cheques: 'الشيكات', bank: 'مطابقة البنك', reports: 'التقارير', taxes: 'الضرائب', tree: 'شجرة الحسابات', balance: 'ميزان المراجعة', months: 'الشهور', summary: 'الملخص', history: 'السجل' },
     readOnly: 'يمكنك الاطلاع على كل شيء هنا، وتعديل الدفاتر للمحاسب فقط.',
     setupTitle: 'تجهيز الدفاتر', setupBody: 'اختر أول شهر تغطيه الدفاتر، وستُنشئ نوفا شجرة حسابات جاهزة لشركة تسويق عقاري يمكنك تعديلها.',

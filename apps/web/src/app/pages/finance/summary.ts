@@ -56,7 +56,7 @@ import { Books } from './books';
                     <div class="font-medium">{{ i.t(g.key) }}</div>
                     <ul class="m-0 list-none p-0 text-ink-muted">
                       @for (l of g.lines.slice(0, 10); track l.id) {
-                        <li class="flex justify-between gap-4 py-0.5"><span class="min-w-0"><bdi>{{ l.description }}</bdi>, {{ b.day(l.date) }}</span><bdi class="tabular whitespace-nowrap" dir="ltr">{{ egp(l.amount) }}</bdi></li>
+                        <li class="flex justify-between gap-4 py-0.5"><span class="min-w-0"><bdi>{{ b.text(l.description) }}</bdi>, {{ b.day(l.date) }}</span><bdi class="tabular whitespace-nowrap" dir="ltr">{{ egp(l.amount) }}</bdi></li>
                       }
                       @if (g.n > 10) {
                         <li>{{ i.t('fin.sum.more', { n: g.n - 10 }) }}</li>
@@ -138,8 +138,8 @@ export class SummaryPage {
     const { t, dt } = { t: this.i.t.bind(this.i), dt: this.i.dt.bind(this.i) };
     type Line = { title: string; detail: string; amount?: number; link?: string[] };
     const groups: Array<{ key: string; rows: Line[] }> = [
-      { key: 'standIns', rows: s.standIns.map((x) => ({ title: x.payee, detail: `${t('fin.sum.standIn', { by: x.byName, forName: x.forName })}, ${dt(x.at)}`, amount: x.amount, link: ['/accounting/payments', x.paymentId] })) },
-      { key: 'reversals', rows: s.reversals.map((x) => ({ title: t('fin.sum.undid', { n: x.number, m: x.undoes }), detail: `${x.memo}, ${x.byName}`, amount: x.amount, link: ['/accounting/entries', x.entryId] })) },
+      { key: 'standIns', rows: s.standIns.map((x) => ({ title: this.b.text(x.payee), detail: `${t('fin.sum.standIn', { by: x.byName, forName: x.forName })}, ${dt(x.at)}`, amount: x.amount, link: ['/accounting/payments', x.paymentId] })) },
+      { key: 'reversals', rows: s.reversals.map((x) => ({ title: t('fin.sum.undid', { n: x.number, m: x.undoes }), detail: `${this.b.text(x.memo)}, ${x.byName}`, amount: x.amount, link: ['/accounting/entries', x.entryId] })) },
       { key: 'reopened', rows: s.reopened.map((x) => ({ title: this.b.month(x.month), detail: `${x.reason}, ${x.byName}, ${dt(x.at)}` })) },
       { key: 'newAccounts', rows: s.newAccounts.map((x) => ({ title: `${x.code} ${this.b.name(x)}`, detail: `${x.byName}, ${dt(x.at)}` })) },
       { key: 'bounced', rows: s.bounced.map((x) => ({ title: `${t('fin.chq.title', { n: x.number })}, ${x.party}`, detail: `${t('fin.chq.' + x.direction)}, ${this.b.day(x.date)}`, amount: x.amount, link: ['/accounting/cheques', x.id] })) },

@@ -45,7 +45,7 @@ import { Books } from './books';
                   <td>{{ e.number ?? '—' }}</td>
                   <td class="whitespace-nowrap">{{ b.day(e.date) }}</td>
                   <td class="min-w-48">
-                    <a class="font-semibold text-ink no-underline" [routerLink]="['/accounting/entries', e.id]" (click)="$event.stopPropagation()"><bdi>{{ e.memo }}</bdi></a>
+                    <a class="font-semibold text-ink no-underline" [routerLink]="['/accounting/entries', e.id]" (click)="$event.stopPropagation()"><bdi>{{ b.text(e.memo) }}</bdi></a>
                     @if (e.reverses; as r) {
                       <span class="block text-xs text-ink-muted">{{ i.t('fin.reversesN', { n: r.number }) }}</span>
                     }

@@ -72,7 +72,7 @@ interface Task {
           @for (p of pending.data()?.items; track p.id) {
             <li class="border-t border-line">
               <a class="flex flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3 text-ink no-underline hover:bg-sunken/50" [routerLink]="['/accounting/payments', p.id]">
-                <span class="min-w-0 flex-[1_1_220px]"><span class="block font-semibold"><bdi>{{ p.payee }}</bdi></span><span class="block text-[13px] text-ink-muted"><bdi>{{ p.memo }}</bdi></span></span>
+                <span class="min-w-0 flex-[1_1_220px]"><span class="block font-semibold"><bdi>{{ b.text(p.payee) }}</bdi></span><span class="block text-[13px] text-ink-muted"><bdi>{{ b.text(p.memo) }}</bdi></span></span>
                 <bdi class="tabular font-semibold" dir="ltr">{{ egp(p.amount) }}</bdi>
               </a>
             </li>

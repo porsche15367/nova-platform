@@ -4,6 +4,8 @@ import {
   addMonths,
   insuranceLaw,
   monthEnd,
+  SALARIES_PAYEE,
+  salariesMemo,
   STARTER_TREE,
   type AccountPurpose,
   type ExtraInput,
@@ -316,15 +318,14 @@ export class PayrollService {
         const s = await this.settings(tx, a.companyId);
         const today = businessDay();
         const locked = !!books.lockedThrough && monthEnd(month) <= books.lockedThrough;
-        const name = monthName(month);
-        const entry = await this.entries.bookPayroll(tx, a, { runId: run.id, date: locked ? today : monthEnd(month), memo: `Salaries of ${name}`, lines: await this.lines(tx, a.companyId, slips) });
+        const entry = await this.entries.bookPayroll(tx, a, { runId: run.id, date: locked ? today : monthEnd(month), memo: salariesMemo(month), lines: await this.lines(tx, a.companyId, slips) });
         const parts = (['BANK', 'CASH'] as PayMethod[]).flatMap((method) => {
           const list = slips.filter((p) => p.method === method && p.net);
           const accountId = method === 'BANK' ? s.bankAccountId : s.cashAccountId;
           if (!list.length) return [];
           return [{ method, accountId: accountId ?? hrRefuse('PAY_ACCOUNT'), amount: list.reduce((n, p) => n + p.net, 0) }];
         });
-        await this.payments.paySalaries(tx, a, { runId: run.id, preparedBy: run.preparedBy!, payee: 'Employees', memo: `Salaries of ${name}`, standingInFor, parts });
+        await this.payments.paySalaries(tx, a, { runId: run.id, preparedBy: run.preparedBy!, payee: SALARIES_PAYEE, memo: salariesMemo(month), standingInFor, parts });
         await tx.update(payrollRuns).set({ status: 'APPROVED', entryId: entry.id, decidedBy: a.userId, decidedAt: new Date(), note: null }).where(eq(payrollRuns.id, run.id));
         return run;
       }),

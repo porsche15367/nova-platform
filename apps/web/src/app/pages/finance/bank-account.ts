@@ -86,7 +86,7 @@ const total = (xs: Array<{ amount: number }>) => xs.reduce((n, x) => n + x.amoun
                   <table class="table-std">
                     <tbody>
                       @for (r of f.rows.slice(0, 5); track $index) {
-                        <tr><td class="whitespace-nowrap">{{ b.day(r.date) }}</td><td><bdi>{{ r.description }}</bdi></td><td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ egp(r.amount) }}</bdi></td></tr>
+                        <tr><td class="whitespace-nowrap">{{ b.day(r.date) }}</td><td><bdi>{{ b.text(r.description) }}</bdi></td><td class="text-end whitespace-nowrap"><bdi dir="ltr">{{ egp(r.amount) }}</bdi></td></tr>
                       }
                     </tbody>
                   </table>
@@ -127,7 +127,7 @@ const total = (xs: Array<{ amount: number }>) => xs.reduce((n, x) => n + x.amoun
                       <input type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-action" [attr.aria-label]="l.description + ' ' + egp(l.amount)" [checked]="picked().has(l.id)" (change)="toggle(l.id)" />
                     }
                     <span class="min-w-0 flex-1">
-                      <span class="block break-words"><bdi>{{ l.description || '—' }}</bdi></span>
+                      <span class="block break-words"><bdi>{{ b.text(l.description) || '—' }}</bdi></span>
                       <span class="block text-[13px] text-ink-muted">{{ b.day(l.date) }}@if (l.entry; as e) { · <a class="link" [routerLink]="['/accounting/entries', e.id]">{{ i.t('fin.entryN', { n: e.number }) }}</a> }@if (l.settledOn) { · {{ i.t('fin.bank.later', { day: b.day(l.settledOn) }) }} }</span>
                       @if (edits() && side === 'bank' && !l.settledOn) {
                         <span class="mt-1 flex gap-4 text-[13px]">
@@ -163,14 +163,14 @@ const total = (xs: Array<{ amount: number }>) => xs.reduce((n, x) => n + x.amoun
                 <li class="flex flex-wrap items-start gap-x-6 gap-y-1 border-t border-line px-5 py-3">
                   <span class="min-w-0 flex-[1_1_200px]">
                     @for (l of m.bank; track l.id) {
-                      <span class="block"><bdi>{{ l.description || '—' }}</bdi> <span class="text-[13px] text-ink-muted">{{ b.day(l.date) }}</span></span>
+                      <span class="block"><bdi>{{ b.text(l.description) || '—' }}</bdi> <span class="text-[13px] text-ink-muted">{{ b.day(l.date) }}</span></span>
                     } @empty {
                       <span class="text-ink-muted">{{ i.t('fin.bank.cancelOut') }}</span>
                     }
                   </span>
                   <span class="min-w-0 flex-[1_1_200px]">
                     @for (l of m.books; track l.id) {
-                      <span class="block"><bdi>{{ l.description }}</bdi>@if (l.entry; as e) { <a class="link text-[13px]" [routerLink]="['/accounting/entries', e.id]">{{ i.t('fin.entryN', { n: e.number }) }}</a> }</span>
+                      <span class="block"><bdi>{{ b.text(l.description) }}</bdi>@if (l.entry; as e) { <a class="link text-[13px]" [routerLink]="['/accounting/entries', e.id]">{{ i.t('fin.entryN', { n: e.number }) }}</a> }</span>
                     }
                   </span>
                   <bdi class="tabular font-semibold" dir="ltr">{{ egp(sum(m.books)) }}</bdi>
