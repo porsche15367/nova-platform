@@ -1,18 +1,39 @@
 import {
   BottomSheetBackdrop,
   BottomSheetFooter,
+  BottomSheetHandle,
   BottomSheetModal,
   BottomSheetScrollView,
   type BottomSheetBackdropProps,
   type BottomSheetFooterProps,
+  type BottomSheetHandleProps,
   type BottomSheetModal as SheetRef,
   type BottomSheetScrollViewMethods,
 } from '@gorhom/bottom-sheet';
-import { createContext, forwardRef, useCallback, useContext, useMemo, useRef, type ReactNode } from 'react';
-import { Dimensions, Keyboard, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  createContext,
+  forwardRef,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  Dimensions,
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '@/lib/i18n';
-import { radius, space } from '@/lib/theme';
+import { radius, space, TAP } from '@/lib/theme';
 import { useColors } from '@/lib/use-theme';
 import { Icon } from './icon';
 import { Text } from './text';
@@ -28,6 +49,52 @@ export const useSheetScroll = () => useContext(SheetScrollContext);
 
 /** Space kept between a focused field and whatever covers it. */
 const REVEAL_GAP = 16;
+
+/**
+ * Space under the last button of a sheet, given the phone's bottom inset. Buttons sit at the very end: on a phone
+ * with a home indicator or gesture bar they keep just clear of the bar, not of the whole inset. Android's three
+ * navigation buttons (48 tall) take taps themselves, so there the sheet's buttons stay fully above them.
+ */
+export function endGap(inset: number) {
+  if (inset >= 40) return inset + space.sm;
+  return Math.max(space.sm, Math.min(inset, 20));
+}
+
+/** The pinned buttons. With the keyboard open there is no bar under them, so they sit right on the keyboard. */
+export function FooterBar({
+  children,
+  onLayout,
+}: {
+  children: ReactNode;
+  onLayout: (e: LayoutChangeEvent) => void;
+}) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const [typing, setTyping] = useState(() => Keyboard.isVisible());
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const subs = [
+      Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setTyping(true)),
+      Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setTyping(false)),
+    ];
+    return () => subs.forEach((x) => x.remove());
+  }, []);
+  return (
+    <View
+      onLayout={onLayout}
+      style={[
+        s.footer,
+        {
+          borderTopColor: c.line,
+          backgroundColor: c.surface,
+          paddingBottom: typing ? space.sm : endGap(insets.bottom),
+        },
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
 
 interface Props {
   title: string;
@@ -64,18 +131,10 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet(
   const renderFooter = useCallback(
     (p: BottomSheetFooterProps) => (
       <BottomSheetFooter {...p}>
-        <View
-          onLayout={(e) => (footerHeight.current = e.nativeEvent.layout.height)}
-          style={[
-            s.footer,
-            { borderTopColor: c.line, backgroundColor: c.surface, paddingBottom: insets.bottom + space.sm },
-          ]}
-        >
-          {footer}
-        </View>
+        <FooterBar onLayout={(e) => (footerHeight.current = e.nativeEvent.layout.height)}>{footer}</FooterBar>
       </BottomSheetFooter>
     ),
-    [footer, c, insets.bottom],
+    [footer],
   );
   const scrollRef = useRef<BottomSheetScrollViewMethods>(null);
   const offset = useRef(0);
@@ -104,7 +163,30 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet(
     }),
     [],
   );
-  const close = () => (ref && typeof ref !== 'function' ? ref.current?.dismiss() : undefined);
+  // The title row is part of the handle, so a sheet sized to its content counts it. As a plain child it was left
+  // out of the height, and the last line of the content ended up hidden behind the buttons.
+  const renderHandle = useCallback(
+    (p: BottomSheetHandleProps) => (
+      <View>
+        <BottomSheetHandle {...p} />
+        <View style={[s.head, { borderBottomColor: c.line }]}>
+          <Text variant="heading" style={s.title} accessibilityRole="header" numberOfLines={2}>
+            {title}
+          </Text>
+          <Pressable
+            onPress={() => (ref && typeof ref !== 'function' ? ref.current?.dismiss() : undefined)}
+            hitSlop={10}
+            style={s.close}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.close')}
+          >
+            <Icon name="x" size={22} color={c.inkMuted} />
+          </Pressable>
+        </View>
+      </View>
+    ),
+    [title, c, t, ref],
+  );
   return (
     <BottomSheetModal
       ref={ref}
@@ -114,6 +196,7 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet(
       backdropComponent={backdrop}
       onDismiss={onDismiss}
       stackBehavior={stack}
+      handleComponent={renderHandle}
       footerComponent={footer ? renderFooter : undefined}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
@@ -125,27 +208,10 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet(
       // Not one grouped element, or screen readers can't reach the title, fields and buttons inside.
       accessible={false}
     >
-      <View style={[s.head, { borderBottomColor: c.line }]}>
-        <Text variant="heading" style={s.title} accessibilityRole="header" numberOfLines={2}>
-          {title}
-        </Text>
-        <Pressable
-          onPress={close}
-          hitSlop={10}
-          style={s.close}
-          accessibilityRole="button"
-          accessibilityLabel={t('common.close')}
-        >
-          <Icon name="x" size={22} color={c.inkMuted} />
-        </Pressable>
-      </View>
       <BottomSheetScrollView
         ref={scrollRef}
         onScroll={(e) => (offset.current = e.nativeEvent.contentOffset.y)}
-        contentContainerStyle={[
-          s.body,
-          { paddingBottom: footer ? FOOTER + insets.bottom : insets.bottom + space.lg },
-        ]}
+        contentContainerStyle={[s.body, { paddingBottom: endGap(insets.bottom) + (footer ? FOOTER : 0) }]}
         keyboardShouldPersistTaps="handled"
       >
         <SheetScrollContext.Provider value={scroll}>{children}</SheetScrollContext.Provider>
@@ -160,8 +226,8 @@ export function useSheet() {
   return { ref, open: () => ref.current?.present(), close: () => ref.current?.dismiss() };
 }
 
-/** Room left under the content for the pinned footer. */
-const FOOTER = 80;
+/** The pinned footer without the gap under it (its padding and a button), and the space between it and the content. */
+const FOOTER = space.sm + TAP + 4 + space.lg;
 
 const s = StyleSheet.create({
   head: {
