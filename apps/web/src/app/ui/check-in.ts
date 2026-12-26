@@ -79,7 +79,7 @@ export class CheckInBar extends Checks {}
                 }
               </div>
             } @else {
-              <div class="text-lg font-semibold">{{ i.t(t.day.state === 'OFF' ? 'hr.att.offToday' : t.day.state === 'FREE' ? 'hr.att.neverHint' : t.day.state === 'EXCUSED' ? 'hr.att.state.EXCUSED' : 'hr.att.dueIn') }}</div>
+              <div class="text-lg font-semibold">{{ i.t(t.day.state === 'OFF' ? 'hr.att.offToday' : t.day.state === 'FREE' ? 'hr.att.neverHint' : t.day.state === 'EXCUSED' || t.day.state === 'LEAVE' ? 'hr.att.state.' + t.day.state : 'hr.att.dueIn') }}</div>
             }
             @if (t.day.dueIn && t.day.dueOut) {
               <div class="text-[13px] text-ink-muted">{{ i.t('hr.att.hours', { from: time(t.day.dueIn), to: time(t.day.dueOut) }) }}</div>
@@ -107,6 +107,7 @@ export class CheckInBar extends Checks {}
 export class CheckInCard extends Checks {
   protected readonly note = (t: AttendanceToday): string => {
     if (t.day.checkIn) return '';
+    if (t.day.leave) return this.i.t(`hr.time.kind.${t.day.leave}`);
     if (t.day.state === 'EXCUSED' && t.day.meeting) return this.i.t('hr.att.morning', { client: t.day.meeting.client, time: this.at(t.day.meeting.at) });
     return t.away ? this.i.t('hr.att.awayToday', { client: t.away.client, time: this.at(t.away.at) }) : '';
   };

@@ -6,6 +6,7 @@ export const STATE_CHIP: Record<AttendanceState, string> = {
   PRESENT: 'bg-positive-soft! text-positive!',
   LATE: 'bg-clock-soft! text-clock-ink!',
   EXCUSED: 'bg-action-soft! text-action!',
+  LEAVE: 'bg-action-soft! text-action!',
   ABSENT: 'bg-urgent-soft! text-urgent!',
   NOT_YET: '',
   OFF: '',
@@ -28,6 +29,7 @@ export function notesOf(i: I18n, d: AttendanceDay, over: boolean): string[] {
   ].filter(Boolean);
   return [
     facts.join(' · '),
+    d.leave ? i.t(`hr.time.kind.${d.leave}`) : '',
     d.holiday ? i.t('hr.att.holiday', { name: d.holiday }) : '',
     d.meeting ? i.t('hr.att.atMeeting', { client: d.meeting.client, time: fmtTime(d.meeting.at, i.locale) }) : '',
     d.fix ? i.t('hr.att.byHr', { by: d.fix.by, reason: d.fix.reason }) : '',

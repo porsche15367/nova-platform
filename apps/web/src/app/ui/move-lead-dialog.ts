@@ -5,6 +5,7 @@ import { Session } from '../core/session';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '@nova/api-client';
 import { api, errorMessage, QueryRegistry } from '../core/api';
+import { dayOf } from '../core/hr';
 import { I18n } from '../core/i18n';
 import { Flash } from './flash';
 import { Icon } from './icons';
@@ -160,6 +161,9 @@ interface Ctx {
                 <span class="min-w-0 flex-1">
                   <span class="block truncate font-medium">{{ t.name }}</span>
                   <span class="block truncate text-xs text-ink-muted">{{ i.t('roles.' + t.role) }}@if (t.teamName) {{{ ' · ' }}<bdi>{{ t.teamName }}</bdi>}</span>
+                  @if (t.awayUntil) {
+                    <span class="block text-xs font-medium text-clock-ink">{{ i.t('hr.time.away', { day: day(t.awayUntil) }) }}</span>
+                  }
                 </span>
                 <span class="shrink-0 text-xs text-ink-muted tabular">{{ i.t('moveDlg.open', { n: t.openFresh }) }}</span>
               </button>
@@ -215,6 +219,7 @@ interface Ctx {
 })
 export class MoveLeadDialogView {
   protected readonly i = inject(I18n);
+  protected readonly day = (d: string) => dayOf(this.i, d);
   protected readonly txt = inject(LeadText);
   protected readonly c = injectBrnDialogContext<Ctx>();
   private readonly registry = inject(QueryRegistry);

@@ -227,7 +227,11 @@ export interface NotificationItem {
   | 'FIX_ASKED'
   | 'FIX_APPROVED'
   | 'FIX_REJECTED'
-  | 'ATTENDANCE_CHANGED';
+  | 'ATTENDANCE_CHANGED'
+  | 'LEAVE_ASKED'
+  | 'LEAVE_APPROVED'
+  | 'LEAVE_REJECTED'
+  | 'LEAVE_CHANGED';
   title: string;
   body: string;
   leadId: string | null;
@@ -313,6 +317,8 @@ export interface AssignableTarget {
   role: Role;
   teamName: string | null;
   openFresh: number;
+  /** The last day of the leave they are on today. */
+  awayUntil: string | null;
 }
 
 export interface OrgUnitItem {

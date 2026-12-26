@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import {
   FIX_DAYS,
   lateAndEarly,
@@ -33,19 +33,22 @@ import { addDays, businessDay, businessTime } from '../common/time';
 import { DB } from '../common/tokens';
 import { env } from '../config/env';
 import type { Db, DbOrTx, Tx } from '../database/db';
-import { attendanceDays, attendanceFixes, attendanceRules, clients, employeeEvents, employees, holidays, leads, memberships, orgUnits, users, workPlaces } from '../database/schema';
+import { attendanceClosed, attendanceDays, attendanceFixes, attendanceRules, clients, employeeEvents, employees, holidays, leads, leaveRequests, memberships, orgUnits, users, workPlaces } from '../database/schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrgService } from '../org/org.service';
 import { hrRefuse } from './hr.errors';
 
 type Employee = typeof employees.$inferSelect;
 type DayRow = typeof attendanceDays.$inferSelect;
+type Leave = typeof leaveRequests.$inferSelect;
 type Meeting = { leadId: string; client: string; at: Date };
 
 /** What a company's calendar says: its hours, and the days off among the days asked about. */
 export interface WorkCalendar {
   rules: AttendanceRules | null;
   holidays: Map<string, string>;
+  /** Approved leave that touches these days. */
+  leaves: Leave[];
 }
 /** Someone who works here, and whether they can check in at all. */
 export interface Worker {
@@ -55,7 +58,7 @@ export interface Worker {
 
 const hhmm = (t: string) => t.slice(0, 5);
 const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
-const isWorkday = (c: WorkCalendar, day: string) => !!c.rules && c.rules.workDays.includes(weekday(day)) && !c.holidays.has(day);
+export const isWorkday = (c: WorkCalendar, day: string) => !!c.rules && c.rules.workDays.includes(weekday(day)) && !c.holidays.has(day);
 
 /** Who checked in and out, where and when. Late and absent are worked out from the company's hours and the client meetings in Nova. */
 @Injectable()
@@ -70,17 +73,37 @@ export class AttendanceService {
 
   async calendar(companyId: string, from: string, to: string, db: DbOrTx = this.db): Promise<WorkCalendar> {
     const [r] = await db.select().from(attendanceRules).where(eq(attendanceRules.companyId, companyId)).orderBy(desc(attendanceRules.id)).limit(1);
+    const leaves = await db
+      .select()
+      .from(leaveRequests)
+      .where(and(eq(leaveRequests.companyId, companyId), eq(leaveRequests.status, 'APPROVED'), lte(leaveRequests.fromDay, to), gte(leaveRequests.toDay, from)));
     const off = await db.select().from(holidays).where(and(eq(holidays.companyId, companyId), gte(holidays.day, from), lte(holidays.day, to)));
     return {
       rules: r ? { workDays: r.workDays, startsAt: hhmm(r.startsAt), endsAt: hhmm(r.endsAt), grace: r.grace, since: r.since } : null,
       holidays: new Map(off.map((h) => [h.day, h.name])),
+      leaves,
     };
   }
 
   /** The hours that count for someone on a day. Nothing is due on a day off, before the start, or from people who don't check in. */
   hours(c: WorkCalendar, e: Employee, day: string) {
-    const due = isWorkday(c, day) && day >= c.rules!.since && e.checksIn;
-    return { dueIn: due ? hhmm(e.startsAt ?? c.rules!.startsAt) : null, dueOut: due ? hhmm(e.endsAt ?? c.rules!.endsAt) : null, grace: c.rules?.grace ?? 0 };
+    const grace = c.rules?.grace ?? 0;
+    const leave = this.leaveOn(c, e.id, day);
+    if (!isWorkday(c, day) || day < c.rules!.since || !e.checksIn || (leave && leave.kind !== 'HOURS')) return { dueIn: null, dueOut: null, grace };
+    let [dueIn, dueOut] = [hhmm(e.startsAt ?? c.rules!.startsAt), hhmm(e.endsAt ?? c.rules!.endsAt)];
+    // A permission at either end of the day moves that end.
+    if (leave) {
+      const [from, to] = [hhmm(leave.startsAt!), hhmm(leave.endsAt!)];
+      if (from <= dueIn && to < dueOut) dueIn = to > dueIn ? to : dueIn;
+      else if (to >= dueOut && from > dueIn) dueOut = from < dueOut ? from : dueOut;
+    }
+    return { dueIn, dueOut, grace };
+  }
+
+  /** Someone's approved leave on a day. A whole day comes before a permission of some hours. */
+  leaveOn(c: WorkCalendar, employeeId: string, day: string): Leave | undefined {
+    const on = c.leaves.filter((l) => l.employeeId === employeeId && l.fromDay <= day && l.toDay >= day);
+    return on.find((l) => l.kind !== 'HOURS') ?? on[0];
   }
 
   /**
@@ -136,9 +159,12 @@ export class AttendanceService {
 
   private read(c: WorkCalendar, w: Worker, day: string, row: DayRow | undefined, list: Meeting[] | undefined, more: { clients: Map<string, string>; fixes: Map<string, { by: string; reason: string }> }): AttendanceDay {
     const h = row ? { dueIn: row.dueIn && hhmm(row.dueIn), dueOut: row.dueOut && hhmm(row.dueOut) } : this.hours(c, w.e, day);
+    const leave = this.leaveOn(c, w.e.id, day);
+    const off = !!leave && leave.kind !== 'HOURS' && isWorkday(c, day);
     const morning = row ? null : this.morning(list, h.dueIn);
     let state: AttendanceState;
-    if (row) state = row.status === 'PRESENT' && row.late > 0 ? 'LATE' : row.status;
+    if (off && (!row || (row.status !== 'PRESENT' && !row.fixId))) state = 'LEAVE';
+    else if (row) state = row.status === 'PRESENT' && row.late > 0 ? 'LATE' : row.status;
     else if (!w.e.checksIn) state = 'FREE';
     else if (!h.dueIn) state = 'OFF';
     else if (!w.canCheckIn || day < businessDay()) state = 'NO_LOGIN';
@@ -161,6 +187,7 @@ export class AttendanceService {
       early: row?.early ?? 0,
       meeting,
       fix: (row?.fixId && more.fixes.get(row.fixId)) || null,
+      leave: leave?.kind ?? null,
     };
   }
 
@@ -187,6 +214,36 @@ export class AttendanceService {
     return !!p;
   }
 
+  /** The logins a manager looks after: everyone in their units but themselves. Null for those who see the whole company. */
+  async under(a: CompanyActor): Promise<string[] | null> {
+    if (hasRole(a, 'CEO', 'HR', 'GM', 'DIRECTOR')) return null;
+    const own = [...unitsWithRole(a, 'SALES_MANAGER'), ...unitsWithRole(a, 'TEAM_LEADER')];
+    if (!own.length) return [];
+    const rows = await this.db
+      .selectDistinct({ userId: memberships.userId })
+      .from(memberships)
+      .innerJoin(orgUnits, eq(orgUnits.id, memberships.orgUnitId))
+      .where(and(eq(memberships.companyId, a.companyId), eq(memberships.isActive, true), or(inArray(orgUnits.id, own), inArray(orgUnits.parentId, own)), ne(memberships.userId, a.userId)));
+    return rows.map((r) => r.userId);
+  }
+
+  /** How many client meetings of someone are booked between two days, wherever they are. */
+  async booked(db: DbOrTx, companyId: string, userId: string, from: string, to: string): Promise<number> {
+    const tz = env().BUSINESS_TZ;
+    const [{ n }] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(leads)
+      .where(
+        and(
+          eq(leads.companyId, companyId),
+          eq(leads.holderUserId, userId),
+          eq(leads.status, 'MEETING'),
+          sql`${leads.meetingAt} >= greatest(now(), ${from}::date::timestamp at time zone ${tz}) and ${leads.meetingAt} < (${to}::date + 1)::timestamp at time zone ${tz}`,
+        ),
+      );
+    return n;
+  }
+
   /** One day for everyone the reader may see: the whole company for HR and its top, their own unit for managers. */
   async board(a: CompanyActor, day = businessDay()): Promise<AttendanceBoard> {
     const c = await this.calendar(a.companyId, day, day);
@@ -198,13 +255,8 @@ export class AttendanceService {
       .innerJoin(orgUnits, eq(orgUnits.id, memberships.orgUnitId))
       .where(and(eq(memberships.companyId, a.companyId), eq(memberships.isActive, true)))
       .orderBy(asc(memberships.createdAt));
-    if (!hasRole(a, 'CEO', 'HR', 'GM', 'DIRECTOR')) {
-      const own = [...unitsWithRole(a, 'SALES_MANAGER'), ...unitsWithRole(a, 'TEAM_LEADER')];
-      const under = own.length ? await this.db.select({ id: orgUnits.id }).from(orgUnits).where(and(eq(orgUnits.companyId, a.companyId), inArray(orgUnits.parentId, own))) : [];
-      const units = new Set([...own, ...under.map((u) => u.id)]);
-      const people = new Set(places.filter((p) => units.has(p.unitId)).map((p) => p.userId));
-      workers = workers.filter((w) => w.e.userId && w.e.userId !== a.userId && people.has(w.e.userId));
-    }
+    const under = await this.under(a);
+    if (under) workers = workers.filter((w) => w.e.userId && under.includes(w.e.userId));
     const unit = new Map<string, string>();
     for (const p of places) if (!unit.has(p.userId)) unit.set(p.userId, p.unit);
     const all = await this.db.select().from(attendanceDays).where(and(eq(attendanceDays.companyId, a.companyId), eq(attendanceDays.day, day)));
@@ -261,7 +313,7 @@ export class AttendanceService {
       if (!row && (!c.rules || day < c.rules.since || (w.e.startDate && day < w.e.startDate) || (w.e.leftOn && day > w.e.leftOn))) continue;
       days.push(this.read(c, w, day, row, meetings.get(`${w.e.userId}:${day}`), more));
     }
-    return { ready: await this.ready(c, companyId), month, days, sums: sumsOf(list), fixes: await this.fixes(companyId, { employeeId, from: first, to: last }) };
+    return { ready: await this.ready(c, companyId), month, days, sums: { ...sumsOf(list), leave: days.filter((d) => d.state === 'LEAVE').length }, fixes: await this.fixes(companyId, { employeeId, from: first, to: last }) };
   }
 
   // ---------- checking in and out ----------
@@ -367,6 +419,47 @@ export class AttendanceService {
         .where(eq(attendanceDays.id, row.id));
     });
     return this.today(a);
+  }
+
+  // ---------- days without a check-in ----------
+
+  /** Everyone who was due on a day gone by and never came is absent, or excused when a client meeting covered the morning. */
+  async fill(tx: Tx, companyId: string, day: string, employeeId?: string) {
+    const c = await this.calendar(companyId, day, day, tx);
+    const here = new Set((await tx.select({ id: attendanceDays.employeeId }).from(attendanceDays).where(and(eq(attendanceDays.companyId, companyId), eq(attendanceDays.day, day)))).map((r) => r.id));
+    const missing = (await this.workers(companyId, day, day, tx, employeeId))
+      // Nobody is absent on the day their file was opened or before it.
+      .filter((w) => w.canCheckIn && !here.has(w.e.id) && this.hours(c, w.e, day).dueIn && businessDay(w.e.createdAt) < day);
+    const meetings = await this.meetings(companyId, missing.map((w) => w.e.userId!), day, day, tx);
+    const lines = missing.map((w) => {
+      const h = this.hours(c, w.e, day);
+      const m = this.morning(meetings.get(`${w.e.userId}:${day}`), h.dueIn);
+      return { companyId, employeeId: w.e.id, day, status: m ? ('EXCUSED' as const) : ('ABSENT' as const), dueIn: h.dueIn, dueOut: h.dueOut, meetingLeadId: m?.leadId ?? null, meetingAt: m?.at ?? null };
+    });
+    if (lines.length) await tx.insert(attendanceDays).values(lines).onConflictDoNothing();
+  }
+
+  /** After a leave was approved, shortened or cancelled, the days it touches are worked out again. */
+  async leaveChanged(tx: Tx, e: Employee, from: string, to: string) {
+    const today = businessDay();
+    const last = to < today ? to : today;
+    if (from > last) return;
+    const c = await this.calendar(e.companyId, from, last, tx);
+    if (!c.rules) return;
+    const rows = await tx.select().from(attendanceDays).where(and(eq(attendanceDays.employeeId, e.id), gte(attendanceDays.day, from), lte(attendanceDays.day, last)));
+    for (const row of rows) {
+      const h = this.hours(c, e, row.day);
+      const leave = this.leaveOn(c, e.id, row.day);
+      if (row.status !== 'PRESENT') {
+        if (leave && leave.kind !== 'HOURS' && !row.fixId) await tx.delete(attendanceDays).where(eq(attendanceDays.id, row.id));
+        continue;
+      }
+      const excused = !!row.meetingAt && !!h.dueIn && businessTime(row.meetingAt) <= h.dueIn;
+      const sums = lateAndEarly(h, row.checkIn && businessTime(row.checkIn), row.checkOut && businessTime(row.checkOut), excused);
+      await tx.update(attendanceDays).set({ dueIn: h.dueIn, dueOut: h.dueOut, ...sums }).where(eq(attendanceDays.id, row.id));
+    }
+    const closed = await tx.select({ day: attendanceClosed.day }).from(attendanceClosed).where(and(eq(attendanceClosed.companyId, e.companyId), gte(attendanceClosed.day, from), lte(attendanceClosed.day, last)));
+    for (const { day } of closed) await this.fill(tx, e.companyId, day, e.id);
   }
 
   // ---------- corrections ----------
@@ -613,7 +706,7 @@ export class AttendanceService {
 /** Roles that see the attendance board. Managers see their own people. */
 export const BOARD_ROLES: Role[] = ['HR', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'];
 
-export function sumsOf(rows: Array<Pick<DayRow, 'status' | 'late' | 'early'>>): AttendanceSums {
+export function sumsOf(rows: Array<Pick<DayRow, 'status' | 'late' | 'early'>>): Omit<AttendanceSums, 'leave'> {
   const n = (f: (r: (typeof rows)[number]) => number) => rows.reduce((s, r) => s + f(r), 0);
   return {
     present: n((r) => (r.status === 'ABSENT' ? 0 : 1)),

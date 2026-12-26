@@ -14,13 +14,14 @@ import { EmployeeForm } from './employee-form';
 import { AttendanceMonthPanel } from './attendance-month';
 import { EmployeeFacts } from './facts';
 import { HoursPanel } from './hours-panel';
+import { LeavePanel } from './leave-panel';
 import { Papers } from './papers';
 import { SalaryPanel } from './salary-panel';
 
 /** One employee's file: details, place in the org chart, salary, papers and everything that happened to it. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, AttendanceMonthPanel, HoursPanel, Empty, EmployeeFacts, EmployeeForm, Icon, Notice, PanelTitle, Papers, SalaryPanel],
+  imports: [FormsModule, RouterLink, AttendanceMonthPanel, HoursPanel, Empty, EmployeeFacts, EmployeeForm, Icon, LeavePanel, Notice, PanelTitle, Papers, SalaryPanel],
   host: { class: 'contents' },
   template: `
     <div class="flex flex-wrap items-center gap-3">
@@ -78,6 +79,7 @@ import { SalaryPanel } from './salary-panel';
         </div>
         <div class="flex min-w-0 flex-col gap-6">
           <nv-salary-panel [e]="e" (changed)="refresh()" />
+          <nv-leave-panel [employeeId]="e.id" [editable]="!e.leftOn && (e.userId !== s.me()?.id || s.has('CEO'))" />
           <nv-hours-panel [e]="e" (changed)="refresh()" />
           <section class="panel">
             <nv-panel-title>{{ i.t('hr.place') }}</nv-panel-title>
@@ -149,6 +151,7 @@ export class EmployeePage {
       reason: d.reason ?? '',
       role: d.role ? this.i.t(`roles.${d.role}`) : '',
       unit: d.unit ?? '',
+      days: d.days ?? this.i.t('hr.time.byLaw'),
       hours: d.checksIn === false ? this.i.t('hr.att.never') : (d.hours ?? this.i.t('hr.att.companyHours')),
     });
   }

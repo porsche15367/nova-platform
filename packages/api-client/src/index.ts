@@ -151,6 +151,13 @@ import type {
   FixInput,
   Holiday,
   OwnHours,
+  EmployeeLeave,
+  LeaveInput,
+  LeaveItem,
+  LeaveKind,
+  LeavePreview,
+  LeaveToDecide,
+  OwnLeave,
   WorkPlaceInput,
 } from '@nova/shared';
 
@@ -564,6 +571,25 @@ export function createApiClient(opts: ClientOptions) {
       me: () => call<EmployeeFile>('GET', '/hr/me'),
       updateMe: (b: OwnFileInput) => call('PATCH', '/hr/me', b),
       myPaperUrl: (paperId: string) => call<{ url: string }>('GET', `/hr/me/papers/${paperId}/url`),
+      leaveWaiting: () => call<LeaveToDecide[]>('GET', '/hr/leave/waiting'),
+      leaveUpcoming: () => call<LeaveItem[]>('GET', '/hr/leave'),
+      decideLeave: (id: string, b: { approve: boolean; note?: string; pay?: number }) => call('POST', `/hr/leave/${id}/decide`, b),
+      cutLeave: (id: string, b: { lastDay: string | null; note: string }) => call('POST', `/hr/leave/${id}/cut`, b),
+      leaveOf: (id: string) => call<EmployeeLeave>('GET', `/hr/leave/employees/${id}`),
+      enterLeave: (id: string, b: LeaveInput & { pay?: number }) => call<{ id: string }>('POST', `/hr/leave/employees/${id}`, b),
+      adjustLeave: (id: string, b: { days: number; reason: string }) => call('POST', `/hr/leave/employees/${id}/adjust`, b),
+      setLeaveDays: (id: string, days: number | null) => call('PUT', `/hr/leave/employees/${id}/days`, { days }),
+      leavePaperUrl: (id: string) => call<{ url: string }>('GET', `/hr/leave/${id}/paper/url`),
+      myLeave: () => call<OwnLeave>('GET', '/hr/me/leave'),
+      previewLeave: (q: { kind: LeaveKind; from: string; to: string }) => call<LeavePreview>('GET', '/hr/me/leave/preview', undefined, q),
+      askLeave: (b: LeaveInput) => call<{ id: string }>('POST', '/hr/me/leave', b),
+      cancelLeave: (id: string) => call('POST', `/hr/me/leave/${id}/cancel`),
+      addLeavePaper: (id: string, file: Blob, name?: string) => {
+        const fd = new FormData();
+        fd.append('file', file, name);
+        return call('POST', `/hr/me/leave/${id}/paper`, fd);
+      },
+      myLeavePaperUrl: (id: string) => call<{ url: string }>('GET', `/hr/me/leave/${id}/paper/url`),
       attendance: (day?: string) => call<AttendanceBoard>('GET', '/hr/attendance', undefined, { day }),
       attendanceOf: (id: string, month?: string) => call<AttendanceMonth>('GET', `/hr/attendance/employees/${id}`, undefined, { month }),
       fixDay: (id: string, day: string, b: DayFixInput) => call('PUT', `/hr/attendance/employees/${id}/days/${day}`, b),

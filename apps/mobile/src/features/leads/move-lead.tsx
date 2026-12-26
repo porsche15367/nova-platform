@@ -1,5 +1,5 @@
 import { ApiError } from '@nova/api-client';
-import { RECYCLABLE_STATUSES, type AssignableTarget, type LeadSummary } from '@nova/shared';
+import { fmtDay, RECYCLABLE_STATUSES, type AssignableTarget, type LeadSummary } from '@nova/shared';
 import { useQuery } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { forwardRef, useMemo, useState } from 'react';
@@ -144,7 +144,7 @@ export const MoveLead = forwardRef<SheetRef, Props>(function MoveLead({ lead, on
           onChange={setTo}
           options={list.map((x) => ({
             key: x.id,
-            label: [x.name, x.teamName, i.t('moveDlg.open', { n: x.openFresh })].filter(Boolean).join(' · '),
+            label: [x.name, x.teamName, i.t('moveDlg.open', { n: x.openFresh }), x.awayUntil && i.t('hr.time.away', { day: fmtDay(x.awayUntil, i.locale) })].filter(Boolean).join(' · '),
           }))}
         />
       ) : (

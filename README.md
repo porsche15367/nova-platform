@@ -27,6 +27,10 @@ the morning check-in. `attendance-clock.service.ts` closes each day once, writin
 who forgot. Each day keeps the hours it had, so a change of the rules never changes the past. Nothing is counted until HR
 sets an office and the hours. Browsers give a location only over HTTPS.
 
+Time off (`src/hr/leave.service.ts`) goes to the closest head in the org chart who is not away, then to HR, whose answer is
+final. Yearly days follow Egypt's labour law 14 of 2025 (`LEAVE_LAW` in `packages/shared/src/leave.ts`) and count by year of
+service from the start date. An approved leave shows on the attendance, and new leads skip whoever is away.
+
 The brokerage module (`apps/api/src/brokerage.module.ts`) depends only on the core (companies, org
 tree, users, settings, notifications, clock), never on HR or Finance, so it can be sold on its own.
 Every business table carries `company_id`; a company bought by an outside client is just another row.

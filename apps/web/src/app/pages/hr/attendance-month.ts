@@ -24,7 +24,7 @@ import { notesOf, STATE_CHIP, timesOf } from './day-text';
     }
     @if (q.data(); as m) {
       @if (m.days.length) {
-        <div class="border-b border-line px-5 py-3 text-[13px] font-medium">{{ i.t('hr.att.sums', { present: m.sums.present, absent: m.sums.absent, late: m.sums.lateDays, minutes: i.dur(m.sums.lateMinutes) }) }}</div>
+        <div class="border-b border-line px-5 py-3 text-[13px] font-medium">{{ i.t('hr.att.sums', { present: m.sums.present, absent: m.sums.absent, leave: m.sums.leave, late: m.sums.lateDays, minutes: i.dur(m.sums.lateMinutes) }) }}</div>
         <ul class="m-0 max-h-[420px] list-none overflow-y-auto p-0">
           @for (d of m.days; track d.day) {
             <li class="flex flex-col gap-2 border-b border-line px-5 py-2.5 last:border-b-0">

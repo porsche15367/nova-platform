@@ -44,6 +44,10 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   FIX_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
   FIX_REJECTED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
   ATTENDANCE_CHANGED: { icon: 'clock', tint: 'bg-clock-soft text-clock-ink' },
+  LEAVE_ASKED: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
+  LEAVE_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
+  LEAVE_REJECTED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
+  LEAVE_CHANGED: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
   RATE_TO_APPROVE: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   RATE_APPROVED: { icon: 'check', tint: 'bg-positive-soft text-positive' },
   RATE_REJECTED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
@@ -68,6 +72,7 @@ export const notificationLook = (n: NotificationItem): Look => LOOK[n.type] ?? {
 /** Where a notification leads: deal news opens Deals (or My deals for a salesman), the rest opens the lead. */
 export function notificationLink(s: Session, n: NotificationItem): string[] | UrlTree | null {
   if (n.data['myWork']) return s.modules().has('hr') ? ['/my-work'] : null;
+  if (n.data['leave']) return s.modules().has('hr') && s.has('CEO', 'HR', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER') ? ['/leave'] : null;
   if (n.data['attendance']) return s.modules().has('hr') && s.has('CEO', 'HR') ? s.url('/attendance', { day: String(n.data['attendance']) }) : null;
   if (n.data['employeeId']) return s.modules().has('hr') && s.has('CEO', 'HR') ? ['/employees', String(n.data['employeeId'])] : null;
   if (n.type.startsWith('COLLECT_')) {

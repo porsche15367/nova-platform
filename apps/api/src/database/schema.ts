@@ -73,6 +73,8 @@ import {
   type AttendanceStatus,
   type CheckPlace,
   type FixStatus,
+  type LeaveKind,
+  type LeaveStatus,
 } from '@nova/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -255,6 +257,8 @@ export const employees = pgTable(
     endsAt: time('ends_at'),
     /** False for people who never check in, such as the general manager. */
     checksIn: boolean('checks_in').notNull().default(true),
+    /** Days of annual leave in their contract, when it is not the law's number. */
+    leaveDays: integer('leave_days'),
     leftOn: date('left_on'),
     leftReason: text('left_reason'),
     createdAt: createdAt(),
@@ -501,6 +505,70 @@ export const attendanceTold = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.employeeId, t.day, t.kind] })],
+);
+
+// ---------- Leave ----------
+
+/** Requests for time off: the manager answers first, then HR. HR can also enter one. */
+export const leaveRequests = pgTable(
+  'leave_requests',
+  {
+    id: id(),
+    companyId: companyId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    kind: text('kind').$type<LeaveKind>().notNull(),
+    fromDay: date('from_day').notNull(),
+    toDay: date('to_day').notNull(),
+    /** For a permission of some hours on one day. */
+    startsAt: time('starts_at'),
+    endsAt: time('ends_at'),
+    /** Working days, or calendar days for the kinds counted so. */
+    days: integer('days').notNull(),
+    /** Percent of the day's pay. */
+    pay: integer('pay').notNull(),
+    reason: text('reason'),
+    status: text('status').$type<LeaveStatus>().notNull(),
+    managerId: uuid('manager_id').references(() => users.id),
+    managerSaidAt: timestamp('manager_said_at', { withTimezone: true }),
+    askedBy: uuid('asked_by')
+      .notNull()
+      .references(() => users.id),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    note: text('note'),
+    paperKey: text('paper_key'),
+    paperName: text('paper_name'),
+    paperType: text('paper_type'),
+    paperSize: integer('paper_size'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('leave_requests_idx').on(t.employeeId, t.fromDay),
+    index('leave_requests_days_idx').on(t.companyId, t.toDay),
+    index('leave_requests_waiting_idx').on(t.companyId, t.createdAt).where(sql`${t.status} in ('MANAGER', 'HR')`),
+    check('leave_requests_ck', sql`${t.fromDay} <= ${t.toDay} and ${t.days} >= 0 and ${t.pay} between 0 and 100 and (${t.kind} = 'HOURS') = (${t.startsAt} is not null and ${t.endsAt} is not null) and (${t.kind} <> 'HOURS' or (${t.fromDay} = ${t.toDay} and ${t.startsAt} < ${t.endsAt}))`),
+  ],
+);
+
+/** Days HR added to or took off someone's balance, such as leave taken before Nova. */
+export const leaveAdjustments = pgTable(
+  'leave_adjustments',
+  {
+    id: id(),
+    companyId: companyId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    days: integer('days').notNull(),
+    reason: text('reason').notNull(),
+    addedBy: uuid('added_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('leave_adjustments_idx').on(t.employeeId)],
 );
 
 // ---------- Rules and targets ----------

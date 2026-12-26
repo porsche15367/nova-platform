@@ -11,7 +11,7 @@ import { Empty, Notice, PageHeader, PanelTitle } from '../../ui/ui';
 import { DayFix } from './day-fix';
 import { notesOf, STATE_CHIP, timesOf } from './day-text';
 
-const FILTERS = { ALL: null, IN: ['PRESENT', 'LATE'], LATE: ['LATE'], OUT: ['ABSENT', 'NOT_YET'], AWAY: ['EXCUSED'] } as const satisfies Record<string, readonly AttendanceState[] | null>;
+const FILTERS = { ALL: null, IN: ['PRESENT', 'LATE'], LATE: ['LATE'], OUT: ['ABSENT', 'NOT_YET'], AWAY: ['EXCUSED'], LEAVE: ['LEAVE'] } as const satisfies Record<string, readonly AttendanceState[] | null>;
 type Filter = keyof typeof FILTERS;
 
 /** Who is in on a day. HR also corrects days and decides on what employees asked for; managers see their own people. */

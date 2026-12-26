@@ -1,4 +1,5 @@
 import type { PersonRef } from './api-types';
+import type { LeaveKind } from './leave';
 
 /** What the record of a day says. Everything else about the day is worked out from the times. */
 export const ATTENDANCE_STATUSES = ['PRESENT', 'EXCUSED', 'ABSENT'] as const;
@@ -8,7 +9,7 @@ export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
  * How a day reads: EXCUSED is a client meeting outside the office instead of the morning check-in, NOT_YET is today
  * before anything happened, and NO_LOGIN is someone who can't check in and counts as present unless HR says otherwise.
  */
-export const ATTENDANCE_STATES = ['PRESENT', 'LATE', 'EXCUSED', 'ABSENT', 'NOT_YET', 'OFF', 'NO_LOGIN', 'FREE'] as const;
+export const ATTENDANCE_STATES = ['PRESENT', 'LATE', 'EXCUSED', 'ABSENT', 'NOT_YET', 'LEAVE', 'OFF', 'NO_LOGIN', 'FREE'] as const;
 export type AttendanceState = (typeof ATTENDANCE_STATES)[number];
 
 /** Where someone was when they checked in or out: inside an office, out for a client meeting, or entered by HR. */
@@ -105,6 +106,8 @@ export interface AttendanceDay {
   /** The client meeting that let them check in away, or covered the morning. */
   meeting: ClientMeeting | null;
   fix: { by: string; reason: string } | null;
+  /** The approved leave, or the permission of some hours that moved the times of the day. */
+  leave: LeaveKind | null;
 }
 
 /** What only HR and the CEO see about a day. */
@@ -139,6 +142,7 @@ export interface AttendanceBoard {
 export interface AttendanceSums {
   present: number;
   absent: number;
+  leave: number;
   lateDays: number;
   lateMinutes: number;
   earlyMinutes: number;

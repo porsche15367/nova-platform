@@ -1,4 +1,4 @@
-import { fmtDay, HR_ERRORS, type CheckInput, type HrError } from '@nova/shared';
+import { fmtDay, HR_ERRORS, type CheckInput, type HrError, type LeaveItem } from '@nova/shared';
 import { ApiError, errorMessage } from './api';
 import type { I18n } from './i18n';
 
@@ -12,13 +12,27 @@ class NoLocation extends Error {
 /** A refusal by HR in the reader's language; anything else as the server said it. */
 export function hrMessage(i: I18n, e: unknown): string {
   if (e instanceof NoLocation) return i.t(`hr.err.${e.why}`);
-  const body = e instanceof ApiError ? (e.body as { code?: HrError; meters?: number; office?: string } | undefined) : undefined;
-  return body?.code && HR_ERRORS.includes(body.code) ? i.t(`hr.err.${body.code}`, { far: farOf(i, body.meters ?? 0), office: body.office ?? '' }) : errorMessage(e);
+  const body = e instanceof ApiError ? (e.body as { code?: HrError; meters?: number; office?: string; left?: number; day?: string } | undefined) : undefined;
+  return body?.code && HR_ERRORS.includes(body.code) ? i.t(`hr.err.${body.code}`, { far: farOf(i, body.meters ?? 0), office: body.office ?? '', left: body.left ?? 0, day: body.day ? dayOf(i, body.day) : '' }) : errorMessage(e);
 }
 
 const farOf = (i: I18n, m: number) => (m < 1000 ? i.t('hr.att.meters', { n: m }) : i.t('hr.att.km', { n: (m / 1000).toFixed(1) }));
 
 export const dayOf = (i: I18n, day: string) => fmtDay(day, i.locale);
+
+export const daysText = (i: I18n, n: number) => (n === 1 ? i.t('hr.time.day1') : i.t('hr.time.days', { n }));
+
+/** "5 Jan – 8 Jan", or the hours of a permission. */
+export function leaveDates(i: I18n, r: Pick<LeaveItem, 'from' | 'to' | 'startsAt' | 'endsAt'>): string {
+  if (r.startsAt && r.endsAt) return `${dayOf(i, r.from)}, ${clockOf(i, r.startsAt)} – ${clockOf(i, r.endsAt)}`;
+  return r.from === r.to ? dayOf(i, r.from) : `${dayOf(i, r.from)} – ${dayOf(i, r.to)}`;
+}
+
+export function leaveStatus(i: I18n, r: LeaveItem): { text: string; chip: string } {
+  const chip = r.status === 'APPROVED' ? 'bg-positive-soft! text-positive!' : r.status === 'REJECTED' ? 'bg-urgent-soft! text-urgent!' : r.status === 'CANCELLED' ? '' : 'bg-clock-soft! text-clock-ink!';
+  // With no manager to ask, HR answers.
+  return { text: i.t(`hr.time.status.${r.status === 'MANAGER' && !r.manager ? 'HR' : r.status}`, { name: r.manager?.name ?? '' }), chip };
+}
 
 /** Today where the company works, whatever the laptop's clock is set to. */
 export function today(): string {
