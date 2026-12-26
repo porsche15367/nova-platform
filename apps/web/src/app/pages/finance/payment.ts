@@ -115,6 +115,9 @@ import { PayTeam, shareLine } from './pay-team';
               <a class="link text-lg" [routerLink]="['/accounting/commissions/pay-team', t.id]"><bdi>{{ p.payee }}</bdi></a>
             } @else {
               <div class="text-lg font-semibold"><bdi>{{ p.payee }}</bdi></div>
+              @if (p.payroll; as r) {
+                <a class="link" [routerLink]="['/payroll', r.month]">{{ i.t('nav.payroll') }}: {{ b.month(r.month) }}</a>
+              }
             }
             <div class="text-ink-muted"><bdi>{{ p.memo }}</bdi></div>
           </div>

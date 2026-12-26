@@ -1,5 +1,6 @@
 import type { SupplierHold } from './taxes';
 import type { PaidShare } from './team-shares';
+import type { PayMethod } from './payroll';
 import { westernDigits } from './format';
 
 /** The five roots of the tree. An account keeps its root's type for life. */
@@ -14,10 +15,10 @@ export const MONEY_KINDS = ['CASH', 'CHEQUES_IN', 'CHEQUES_OUT'] as const;
 export type MoneyKind = (typeof MONEY_KINDS)[number];
 
 /** Accounts Nova books to by itself. They stay open, with nothing under them. */
-export const ACCOUNT_PURPOSES = ['SUPPLIERS', 'STAFF_CASH', 'DEVELOPERS', 'COMMISSION', 'TAX_WITHHELD', 'TEAM_OWED', 'TEAM_COST', 'VAT_OUT', 'VAT_IN', 'TAX_HELD'] as const;
+export const ACCOUNT_PURPOSES = ['SUPPLIERS', 'STAFF_CASH', 'DEVELOPERS', 'COMMISSION', 'TAX_WITHHELD', 'TEAM_OWED', 'TEAM_COST', 'VAT_OUT', 'VAT_IN', 'TAX_HELD', 'SALARIES', 'SALARIES_DUE', 'SALARY_TAX', 'INSURANCE', 'INSURANCE_COST', 'ADVANCES'] as const;
 export type AccountPurpose = (typeof ACCOUNT_PURPOSES)[number];
-/** Nova fills the accounts with a purpose by itself, except VAT to recover, which is typed as a line of what was bought. */
-export const takesCosts = (purpose: AccountPurpose | null) => !purpose || purpose === 'VAT_IN';
+/** Nova fills the accounts with a purpose by itself, except VAT to recover, typed as a line of what was bought, and salaries, typed until payroll is on. */
+export const takesCosts = (purpose: AccountPurpose | null) => !purpose || purpose === 'VAT_IN' || purpose === 'SALARIES' || purpose === 'INSURANCE_COST';
 
 /** NEW lasts only until its entry is posted. */
 export const INVOICE_STATUSES = ['NEW', 'OPEN', 'VOID'] as const;
@@ -26,7 +27,7 @@ export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export const ENTRY_STATUSES = ['DRAFT', 'POSTED'] as const;
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
 
-export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE', 'INVOICE', 'SETTLEMENT', 'COMMISSION', 'RECEIPT', 'SHARE', 'VAT'] as const;
+export const ENTRY_SOURCES = ['MANUAL', 'OPENING', 'REVERSAL', 'PAYMENT', 'CHEQUE', 'INVOICE', 'SETTLEMENT', 'COMMISSION', 'RECEIPT', 'SHARE', 'VAT', 'PAYROLL'] as const;
 export type EntrySource = (typeof ENTRY_SOURCES)[number];
 
 /** PAYMENT pays someone; REVERSAL undoes an entry that brought money in, so money goes back out. */
@@ -51,6 +52,7 @@ export type ChequeStep = (typeof CHEQUE_STEPS)[number];
 
 export const FINANCE_EVENT_TYPES = [
   'BOOKS_STARTED',
+  'PAYROLL_SET',
   'START_CHANGED',
   'ACCOUNT_ADDED',
   'ACCOUNT_CHANGED',
@@ -171,6 +173,13 @@ export const FINANCE_ERRORS = [
   'PAYOUT_OVER',
   'TEAM_ACCOUNT',
   'OWN_PAYOUT',
+  'PAYROLL_STATE',
+  'PAYROLL_PAID',
+  'PAYROLL_PAYS',
+  'PAYROLL_ACCOUNT',
+  'ADVANCE_ACCOUNT',
+  'ADVANCE_STATE',
+  'ADVANCE_REPAID',
 ] as const;
 export type FinanceError = (typeof FINANCE_ERRORS)[number];
 
@@ -255,6 +264,8 @@ export interface EntryItem {
   commissionDealId: string | null;
   /** The staff cash this entry settles, by its payment. */
   settlesId: string | null;
+  /** The month of salaries it books, YYYY-MM. */
+  payrollMonth: string | null;
 }
 
 export interface EntryDetail extends EntryItem {
@@ -692,6 +703,8 @@ export interface PaymentDetail extends PaymentItem {
   held: SupplierHold | null;
   /** Someone of the sales team, and the shares of commission it pays them. */
   team: { id: string; name: string; shares: PaidShare[] } | null;
+  /** The payroll it pays, by bank or in cash. */
+  payroll: { month: string; method: PayMethod } | null;
   lines: Array<{ accountId: string; accountCode: string; accountNameEn: string; accountNameAr: string; amount: number; memo: string | null }>;
   decisions: PaymentDecision[];
   entry: { id: string; number: number } | null;
@@ -712,6 +725,8 @@ export interface PaymentInput {
   dueDate?: string | null;
   /** Pays a supplier: these invoices, and an amount ahead of any invoice. The payee and the lines then come from here. */
   supplier?: { id: string; invoices: Array<{ id: string; amount: number }>; ahead: number; held?: SupplierHold | null } | null;
+  /** Hands an advance that HR agreed to over to an employee. The payee, the amount and the lines come from it. */
+  advanceId?: string | null;
   /** One turn of a regular payment: its date moves on once this is prepared. */
   regular?: { id: string; due: string } | null;
   /** Cash handed to someone to spend for the company and settle by a date. The payee is that person. */
@@ -923,7 +938,7 @@ export const STARTER_TREE: StarterAccount[] = [
   g('1102', 'Main bank account', 'البنك - الحساب الرئيسي', 'CASH'),
   g('12', 'Owed to the company', 'مستحقات للشركة'),
   { ...g('1201', 'Owed by developers', 'المطورون - عمولات مستحقة'), purpose: 'DEVELOPERS' },
-  g('1202', 'Staff advances', 'سلف العاملين'),
+  { ...g('1202', 'Staff advances', 'سلف العاملين'), purpose: 'ADVANCES' },
   { ...g('1203', 'VAT to recover', 'ضريبة القيمة المضافة على المشتريات'), purpose: 'VAT_IN' },
   { ...g('1204', 'Tax withheld from the company', 'ضريبة خصم وتحصيل لصالح الشركة'), purpose: 'TAX_WITHHELD' },
   g('1205', 'Cheques received', 'شيكات تحت التحصيل', 'CHEQUES_IN'),
@@ -939,14 +954,14 @@ export const STARTER_TREE: StarterAccount[] = [
   g('21', 'Owed by the company', 'مستحقات على الشركة'),
   { ...g('2101', 'Owed to suppliers', 'الموردون'), purpose: 'SUPPLIERS' },
   { ...g('2102', 'Owed to the sales team', 'عمولات مستحقة لفريق المبيعات'), purpose: 'TEAM_OWED' },
-  g('2103', 'Salaries due', 'رواتب مستحقة'),
+  { ...g('2103', 'Salaries due', 'رواتب مستحقة'), purpose: 'SALARIES_DUE' },
   g('2104', 'Client money held', 'أمانات العملاء'),
   g('2105', 'Cheques given', 'أوراق دفع', 'CHEQUES_OUT'),
   g('22', 'Taxes and insurance', 'الضرائب والتأمينات'),
   { ...g('2201', 'VAT to pay', 'ضريبة القيمة المضافة على المبيعات'), purpose: 'VAT_OUT' },
   { ...g('2202', 'Withholding to pay', 'ضريبة خصم وإضافة مستحقة'), purpose: 'TAX_HELD' },
-  g('2203', 'Salary tax', 'ضريبة كسب العمل'),
-  g('2204', 'Social insurance', 'التأمينات الاجتماعية'),
+  { ...g('2203', 'Salary tax', 'ضريبة كسب العمل'), purpose: 'SALARY_TAX' },
+  { ...g('2204', 'Social insurance', 'التأمينات الاجتماعية'), purpose: 'INSURANCE' },
   g('2205', 'Income tax', 'ضريبة الدخل'),
   g('3', 'Equity', 'حقوق الملكية'),
   g('31', 'Owners', 'الملاك'),
@@ -969,8 +984,8 @@ export const STARTER_TREE: StarterAccount[] = [
   g('5203', 'Events', 'معارض وفعاليات'),
   g('5204', 'Printing and billboards', 'مطبوعات ولوحات إعلانية'),
   g('53', 'Staff', 'العاملون'),
-  g('5301', 'Salaries', 'الرواتب'),
-  g('5302', 'Social insurance, company share', 'التأمينات - حصة الشركة'),
+  { ...g('5301', 'Salaries', 'الرواتب'), purpose: 'SALARIES' },
+  { ...g('5302', 'Social insurance, company share', 'التأمينات - حصة الشركة'), purpose: 'INSURANCE_COST' },
   g('54', 'Office', 'المكتب'),
   g('5401', 'Rent', 'الإيجار'),
   g('5402', 'Utilities and internet', 'المرافق والإنترنت'),

@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { fmtEgp, fmtPercent } from '@nova/shared';
 import { api, query } from '../../core/api';
+import { Session } from '../../core/session';
 import { Icon } from '../../ui/icons';
 import { Empty, Notice, Stat } from '../../ui/ui';
 import { Books } from './books';
@@ -20,7 +21,7 @@ import { shareLine } from './pay-team';
       <a routerLink="/accounting/commissions/pay-team" class="grid h-11 w-11 place-items-center rounded-lg text-ink hover:bg-sunken" [attr.aria-label]="i.t('common.back')"><nv-icon name="arrow-left" /></a>
       @if (person(); as p) {
         <h2 class="m-0 min-w-0 flex-1 text-xl font-semibold"><bdi>{{ p.name }}</bdi></h2>
-        @if (b.canWrite() && p.payable) {
+        @if (b.canWrite() && p.payable && !bySalary(p.id)) {
           <a class="btn btn-primary" routerLink="/accounting/payments/new" [queryParams]="{ team: p.id }">{{ i.t('fin.com.pay.pay') }}</a>
         }
       }
@@ -96,5 +97,9 @@ export class TeamOwedOnePage {
   private readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id')!)), { requireSync: true });
   protected readonly q = query(() => ['fin-team-one', this.id()], () => api.finance.teamOwedTo(this.id()));
   protected readonly person = computed(() => (this.q.data()?.id === this.id() ? this.q.data()! : null));
+  private readonly s = inject(Session);
+  private readonly approvals = query(() => (this.s.modules().has('hr') ? ['commission-approvals'] : null), () => api.hr.commission());
+  /** Paid with their salary, once the CEO approves it. */
+  protected readonly bySalary = (id: string) => !!this.approvals.data()?.waiting.some((x) => x.person.id === id);
   protected line = (s: Parameters<typeof shareLine>[1]) => shareLine(this.b, s);
 }

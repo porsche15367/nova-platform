@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
-import { CONTRACT_KINDS, EMPLOYEE_PAPERS, EMPLOYEE_VIEWS } from '@nova/shared';
+import { CONTRACT_KINDS, EMPLOYEE_PAPERS, EMPLOYEE_VIEWS, MAX_PIASTERS } from '@nova/shared';
 import { FILE_TYPES, MAX_FILE_BYTES } from '../attachments/file-types';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { pageQuery } from '../common/page';
@@ -34,6 +34,7 @@ const employeeSchema = z.object({
   contractKind: z.enum(CONTRACT_KINDS).nullish(),
   contractEnd: day.nullish(),
   insuranceNumber: compact(20),
+  insuredPay: z.number().int().min(1).max(MAX_PIASTERS).nullish(),
   bankName: text(120),
   bankAccount: compact(34),
 });

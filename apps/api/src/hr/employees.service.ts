@@ -224,6 +224,7 @@ export class EmployeesService {
       contractKind: e.contractKind,
       contractEnd: e.contractEnd,
       insuranceNumber: e.insuranceNumber,
+      insuredPay: e.insuredPay,
       bankName: e.bankName,
       bankAccount: e.bankAccount,
       userId: e.userId,
@@ -312,8 +313,8 @@ export class EmployeesService {
   async update(a: CompanyActor, id: string, b: Partial<EmployeeInput>) {
     await this.db.transaction(async (tx) => {
       const e = await this.lock(tx, a.companyId, id);
-      const { name, nameAr, phone, idNumber, address, emergencyName, emergencyPhone, jobTitle, startDate, trialEnd, contractKind, contractEnd, insuranceNumber, bankName, bankAccount } = e;
-      const was = { name, nameAr, phone, idNumber, address, emergencyName, emergencyPhone, jobTitle, startDate, trialEnd, contractKind, contractEnd, insuranceNumber, bankName, bankAccount };
+      const { name, nameAr, phone, idNumber, address, emergencyName, emergencyPhone, jobTitle, startDate, trialEnd, contractKind, contractEnd, insuranceNumber, insuredPay, bankName, bankAccount } = e;
+      const was = { name, nameAr, phone, idNumber, address, emergencyName, emergencyPhone, jobTitle, startDate, trialEnd, contractKind, contractEnd, insuranceNumber, insuredPay, bankName, bankAccount };
       const changes = auditChanges(was, b) as NonNullable<EmployeeEventData['changes']>;
       if (!changes.length) return;
       // Where someone's pay goes is never changed by the person it is paid to.

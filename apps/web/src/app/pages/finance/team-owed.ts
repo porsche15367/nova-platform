@@ -2,14 +2,16 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink } from '@angular/router';
 import { fmtEgp } from '@nova/shared';
 import { api, query } from '../../core/api';
+import { Session } from '../../core/session';
 import { Icon } from '../../ui/icons';
 import { Empty, Notice, Stat } from '../../ui/ui';
+import { CommissionApprovalPanel } from './commission-approval';
 import { Books } from './books';
 
 /** What each person of the sales team is owed, and who can be paid now. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Empty, Icon, Notice, Stat],
+  imports: [RouterLink, CommissionApprovalPanel, Empty, Icon, Notice, Stat],
   host: { class: 'contents' },
   template: `
     <div class="flex flex-wrap items-center gap-3">
@@ -27,6 +29,7 @@ import { Books } from './books';
       @if (d.extra) {
         <nv-notice tone="warn">{{ i.t(d.extra > 0 ? 'fin.com.pay.extra' : 'fin.com.pay.short', { amount: egp(size(d.extra)) }) }}</nv-notice>
       }
+      <nv-commission-approval />
       <section class="panel overflow-hidden">
         <ul class="m-0 list-none p-0">
           @for (p of d.people; track p.id) {
@@ -40,7 +43,7 @@ import { Books } from './books';
               </span>
               @if (p.payable) {
                 <span class="text-end max-sm:text-start"><span class="block text-[13px] text-ink-muted">{{ i.t('fin.com.pay.payable') }}</span><b class="tabular"><bdi dir="ltr">{{ egp(p.payable) }}</bdi></b></span>
-                @if (b.canWrite()) {
+                @if (b.canWrite() && !bySalary(p.id)) {
                   <a class="btn btn-sm btn-primary" routerLink="/accounting/payments/new" [queryParams]="{ team: p.id }">{{ i.t('fin.com.pay.pay') }}</a>
                 }
               } @else if (!p.waiting) {
@@ -58,8 +61,12 @@ import { Books } from './books';
   `,
 })
 export class TeamOwedPage {
+  private readonly s = inject(Session);
   protected readonly b = inject(Books);
   protected readonly i = this.b.i;
+  /** Once payroll is on, the commission of everyone with an employee file is paid with the salaries. */
+  private readonly approvals = query(() => (this.s.modules().has('hr') ? ['commission-approvals'] : null), () => api.hr.commission());
+  protected readonly bySalary = (id: string) => !!this.approvals.data()?.waiting.some((x) => x.person.id === id);
   protected readonly egp = fmtEgp;
   protected readonly size = Math.abs;
   protected readonly q = query(() => ['fin-team-owed'], () => api.finance.teamOwed());

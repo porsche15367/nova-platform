@@ -231,7 +231,18 @@ export interface NotificationItem {
   | 'LEAVE_ASKED'
   | 'LEAVE_APPROVED'
   | 'LEAVE_REJECTED'
-  | 'LEAVE_CHANGED';
+  | 'LEAVE_CHANGED'
+  | 'COMMISSION_APPROVED'
+  | 'SHARE_TO_APPROVE'
+  | 'PAYROLL_DUE'
+  | 'PAYROLL_TO_APPROVE'
+  | 'PAYROLL_APPROVED'
+  | 'PAYROLL_REJECTED'
+  | 'SALARY_PAID'
+  | 'ADVANCE_ASKED'
+  | 'ADVANCE_AGREED'
+  | 'ADVANCE_REJECTED'
+  | 'ADVANCE_TO_PAY';
   title: string;
   body: string;
   leadId: string | null;

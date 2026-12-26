@@ -29,10 +29,11 @@ import { SuppliersService } from './suppliers.service';
 /** The company's books. Depends only on the core, so a company can run it with or without the brokerage module. */
 @Module({
   controllers: [FinanceController, SuppliersController, StaffCashController, RegularsController, CommissionsController, TeamSharesController, TaxesController],
+  exports: [BooksService, EntriesService, ApproverService, PaymentsService, RegularsService],
   providers: [BooksService, AccountsService, EntriesService, ApproverService, PaymentsService, SuppliersService, InvoicesService, ChequesService, ChequeReminders, StaffCashService, StaffCashReminders, RegularsService, RegularReminders, CommissionsService, TeamSharesService, TeamPayoutsService, TaxesService, TaxReportService, CommissionFiller, CommissionForecast, CommissionReminders, BankService, SummaryService, MonthlyAlerts],
 })
 export class FinanceModule {}
 
 /** The reminders alone, for the worker process. */
-@Module({ providers: [ChequeReminders, StaffCashReminders, RegularReminders, CommissionFiller, CommissionReminders, MonthlyAlerts], exports: [ChequeReminders, StaffCashReminders, RegularReminders, CommissionFiller, CommissionReminders, MonthlyAlerts] })
+@Module({ providers: [BooksService, ApproverService, ChequeReminders, StaffCashReminders, RegularReminders, CommissionFiller, CommissionReminders, MonthlyAlerts], exports: [ApproverService, ChequeReminders, StaffCashReminders, RegularReminders, CommissionFiller, CommissionReminders, MonthlyAlerts] })
 export class FinanceCoreModule {}

@@ -1,6 +1,7 @@
 import { ATTENDANCE_ERRORS, type OwnHours } from './attendance';
 import type { PersonRef } from './api-types';
 import { LEAVE_ERRORS } from './leave';
+import { PAYROLL_ERRORS } from './payroll';
 import type { AuditType } from './audit';
 import type { Role } from './roles';
 
@@ -30,6 +31,7 @@ export const TRIAL_MONTHS = 3;
 export const HR_ERRORS = [
   ...ATTENDANCE_ERRORS,
   ...LEAVE_ERRORS,
+  ...PAYROLL_ERRORS,
   'NO_FILE',
   'HAS_LEFT',
   'HAS_LOGIN',
@@ -77,6 +79,8 @@ export interface EmployeeInput {
   insuranceNumber?: string | null;
   bankName?: string | null;
   bankAccount?: string | null;
+  /** What social insurance is counted on, in piasters a month, when it is not the salary. */
+  insuredPay?: number | null;
 }
 
 /** What people keep up to date themselves. Their phone is on the profile. */

@@ -86,6 +86,9 @@ const blank = (): Row => ({ key: nextKey++, account: '', debit: '', credit: '', 
           @if (e.commissionDealId) {
             <a class="link" [routerLink]="['/accounting/commissions/deals', e.commissionDealId]">{{ i.t('fin.com.openCom') }}</a>
           }
+          @if (e.payrollMonth) {
+            <a class="link" [routerLink]="['/payroll', e.payrollMonth]">{{ i.t('nav.payroll') }}</a>
+          }
           @if (e.settlesId) {
             <a class="link" [routerLink]="['/accounting/staff-cash', e.settlesId]">{{ i.t('fin.staff.open1') }}</a>
           }

@@ -54,6 +54,7 @@ const NAV: NavItem[] = [
   { href: '/employees', module: 'hr', label: 'nav.hr', icon: 'id-card', roles: ['CEO', 'HR'] },
   { href: '/attendance', module: 'hr', label: 'nav.attendance', icon: 'clock', roles: ['CEO', 'HR', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'] },
   { href: '/leave', module: 'hr', label: 'nav.time', icon: 'calendar', roles: ['CEO', 'HR', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'] },
+  { href: '/payroll', module: 'hr', label: 'nav.payroll', icon: 'wallet', roles: ['CEO', 'HR', 'FINANCE'] },
   { href: '/my-work', module: 'hr', label: 'nav.mine', icon: 'user', roles: ['GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'HR', 'ADMIN'] },
   { href: '/notifications', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'HR', 'ADMIN'], badge: 'alerts' },
   { href: '/rules', module: 'brokerage', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
