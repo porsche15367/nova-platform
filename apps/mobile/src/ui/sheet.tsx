@@ -51,9 +51,10 @@ export const useSheetScroll = () => useContext(SheetScrollContext);
 const REVEAL_GAP = 16;
 
 /**
- * Space under the last button of a sheet, given the phone's bottom inset. Buttons sit at the very end: on a phone
- * with a home indicator or gesture bar they keep just clear of the bar, not of the whole inset. Android's three
- * navigation buttons (48 tall) take taps themselves, so there the sheet's buttons stay fully above them.
+ * Space under the last button of a sheet, or of a bar pinned to the bottom of a screen, given the phone's bottom
+ * inset. Buttons sit at the very end: on a phone with a home indicator or gesture bar they keep just clear of the
+ * bar, not of the whole inset. Android's three navigation buttons (48 tall) take taps themselves, so there our
+ * buttons stay fully above them.
  */
 export function endGap(inset: number) {
   if (inset >= 40) return inset + space.sm;
