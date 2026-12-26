@@ -3,7 +3,7 @@
     "name": "Nova Sales",
     "slug": "nova-properties",
     "owner": "jimmy69",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "novaproperties",
@@ -109,6 +109,12 @@
         }
       ],
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Check that you are at the office when you press Check in or Check out. Your location is read only then."
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/images/notification-icon.png",
@@ -119,7 +125,8 @@
     "locales": {
       "ar": {
         "ios": {
-          "CFBundleDisplayName": "نوفا للمبيعات"
+          "CFBundleDisplayName": "نوفا للمبيعات",
+          "NSLocationWhenInUseUsageDescription": "للتأكد من أنك في المكتب عند الضغط على تسجيل الحضور أو الانصراف. لا يُقرأ موقعك إلا وقتها."
         },
         "android": {
           "app_name": "نوفا للمبيعات"

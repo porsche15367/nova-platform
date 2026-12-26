@@ -220,11 +220,16 @@ type Query = Record<string, string | number | boolean | undefined | null>;
 
 /** One typed client for the web and mobile apps, so request and response shapes never drift. */
 /** A form with a file beside it. Empty boxes are left out. */
-function withFile(b: object, file?: File | null): FormData {
+function withFile(b: object, file?: File | NativeFile | null): FormData {
   const fd = new FormData();
   for (const [k, v] of Object.entries(b)) if (v !== null && v !== undefined && v !== '') fd.append(k, String(v));
-  if (file) fd.append('file', file, file.name);
+  if (file) addFile(fd, file, file.name);
   return fd;
+}
+/** React Native's FormData reads { uri, name, type } and streams the file from disk. */
+function addFile(fd: FormData, file: Blob | NativeFile, name?: string) {
+  if (file instanceof Blob) fd.append('file', file, name);
+  else fd.append('file', { ...file, name: name ?? file.name } as unknown as Blob);
 }
 
 export function createApiClient(opts: ClientOptions) {
@@ -339,9 +344,7 @@ export function createApiClient(opts: ClientOptions) {
     attachments: {
       upload: (file: Blob | NativeFile, name: string) => {
         const fd = new FormData();
-        if (file instanceof Blob) fd.append('file', file, name);
-        // React Native's FormData reads { uri, name, type } and streams the file from disk.
-        else fd.append('file', { ...file, name } as unknown as Blob);
+        addFile(fd, file, name);
         return call<{ id: string; fileName: string }>('POST', '/attachments', fd);
       },
       url: (id: string) => call<{ url: string }>('GET', `/attachments/${id}/url`),
@@ -618,9 +621,9 @@ export function createApiClient(opts: ClientOptions) {
       previewLeave: (q: { kind: LeaveKind; from: string; to: string }) => call<LeavePreview>('GET', '/hr/me/leave/preview', undefined, q),
       askLeave: (b: LeaveInput) => call<{ id: string }>('POST', '/hr/me/leave', b),
       cancelLeave: (id: string) => call('POST', `/hr/me/leave/${id}/cancel`),
-      addLeavePaper: (id: string, file: Blob, name?: string) => {
+      addLeavePaper: (id: string, file: Blob | NativeFile, name?: string) => {
         const fd = new FormData();
-        fd.append('file', file, name);
+        addFile(fd, file, name);
         return call('POST', `/hr/me/leave/${id}/paper`, fd);
       },
       myLeavePaperUrl: (id: string) => call<{ url: string }>('GET', `/hr/me/leave/${id}/paper/url`),
@@ -682,7 +685,7 @@ export function createApiClient(opts: ClientOptions) {
       endOffer: (id: string, b: { status: 'DECLINED' | 'CANCELLED'; note?: string }) => call<CandidateDetail>('POST', `/hr/hiring/candidates/${id}/offer/end`, b),
       hireCandidate: (id: string) => call<{ employeeId: string }>('POST', `/hr/hiring/candidates/${id}/hire`),
       myHiring: () => call<OwnHiring>('GET', '/hr/me/hiring'),
-      sendFriend: (b: FriendInput, cv?: File | null) => call<OwnHiring>('POST', '/hr/me/hiring/friends', withFile(b, cv)),
+      sendFriend: (b: FriendInput, cv?: File | NativeFile | null) => call<OwnHiring>('POST', '/hr/me/hiring/friends', withFile(b, cv)),
       answerInterview: (id: string, b: { verdict: Verdict; feedback: string }) => call<OwnHiring>('POST', `/hr/me/hiring/interviews/${id}/answer`, b),
       myInterviewCvUrl: (id: string) => call<{ url: string }>('GET', `/hr/me/hiring/interviews/${id}/cv/url`),
       attendance: (day?: string) => call<AttendanceBoard>('GET', '/hr/attendance', undefined, { day }),

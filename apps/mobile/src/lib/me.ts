@@ -49,6 +49,19 @@ export const seesMeetings = (roles: AppRole[]) => roles.includes('SALESMAN') || 
 /** What each campaign brought: the CEO, GM and sales directors. */
 export const seesCampaigns = (roles: AppRole[]) => roles.some((r) => ['CEO', 'GM', 'DIRECTOR'].includes(r));
 
+const runsHr = (me: Me | undefined) => !!me?.activeCompany?.modules.includes('hr');
+
+/** Everyone the company employs has My work and checks in. The CEO has no employee file. */
+export const isStaff = (me: Me | undefined) => {
+  const roles = rolesOf(me);
+  return runsHr(me) && roles.length > 0 && !roles.includes('CEO');
+};
+
+/** Who answers requests for time off: managers for their own people, then HR. */
+export const answersLeave = (me: Me | undefined) =>
+  runsHr(me) &&
+  rolesOf(me).some((r) => ['CEO', 'HR', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'].includes(r));
+
 /** The user's saved language and theme come from the server, so they match the web app. */
 export function useServerPrefs() {
   const me = useMe().data;

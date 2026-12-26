@@ -3,6 +3,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
+import { CheckInBar } from '@/features/hr/check-in';
 import { api, errorText } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { space } from '@/lib/theme';
@@ -52,17 +53,20 @@ export function AllLeads({ campaignId }: { campaignId?: string }) {
         keyExtractor={(l) => l.id}
         contentInsetAdjustmentBehavior="automatic"
         ListHeaderComponent={
-          <View style={s.head}>
-            <Segmented
-              label={i.t('common.status')}
-              value={which}
-              onChange={setWhich}
-              options={[
-                { key: 'all', label: i.t('common.all') },
-                { key: 'overdue', label: i.t('manage.overdueNow') },
-              ]}
-            />
-          </View>
+          <>
+            <CheckInBar />
+            <View style={s.head}>
+              <Segmented
+                label={i.t('common.status')}
+                value={which}
+                onChange={setWhich}
+                options={[
+                  { key: 'all', label: i.t('common.all') },
+                  { key: 'overdue', label: i.t('manage.overdueNow') },
+                ]}
+              />
+            </View>
+          </>
         }
         renderItem={({ item }) => <LeadRow lead={item} onOpen={open} showHolder />}
         onEndReached={() => {

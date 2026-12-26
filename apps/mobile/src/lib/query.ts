@@ -39,3 +39,8 @@ export function refreshLeads() {
 export function refreshCollections() {
   void queryClient.invalidateQueries({ queryKey: ['collect'] });
 }
+
+/** Everything under My work, and the requests a manager answers. */
+export function refreshHr() {
+  void queryClient.invalidateQueries({ queryKey: ['hr'] });
+}

@@ -4,8 +4,15 @@ The sales app for iPhone and Android, built with Expo (SDK 58) and React Native.
 My leads (fresh, cold calls, closed), the lead screen with Call, WhatsApp and Record outcome, the Agenda, alerts,
 read-only Inventory, My deals, My performance and the profile, plus one finance page: **To collect**. The accountant
 opens the app on it, records client payments with a receipt, sets reminders, and gets the due-date alerts, which open
-the deal. The CEO and the GM read it from More. Checking payment plans, the rest of Finance, HR, people admin and rules
+the deal. The CEO and the GM read it from More. Checking payment plans, the rest of Finance, people admin and rules
 stay on the web.
+
+Everyone the company employs also has **My work** under More (`src/app/work`): check in and out, attendance and asking to
+correct a day, time off, salary and payslips, advances, letters, equipment, open jobs, interviews they hold, their details
+and resigning. Until they check in, and after work until they check out, the first tab says so. Managers and HR answer
+requests for time off. The rest of HR stays on the web. Checking in reads the phone's location once, only when the button
+is pressed (`src/features/hr/where.ts`); the server decides whether it is inside an office, and a location made up by
+another app is refused on Android. Location came with version 1.1.0, so phones with an older build need the new one.
 
 Both platforms get the same screens and the same look. Navigation is native: a native stack with native headers and
 search bars, and the system tab bar (UITabBar on iOS, Material bottom navigation on Android). Bottom sheets are

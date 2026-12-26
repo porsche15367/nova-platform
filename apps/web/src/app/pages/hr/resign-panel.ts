@@ -34,7 +34,7 @@ import { Notice, PanelTitle } from '../../ui/ui';
         }
         @if (open()) {
           <form class="flex w-full flex-col gap-3" animate.enter="nv-enter" (ngSubmit)="send()">
-            <p class="m-0 text-[13px] text-ink-muted">{{ i.t('hr.moves.resignHint', { day: day(m().noticeUntil) }) }}</p>
+            <p class="m-0 text-[13px] text-ink-muted">{{ i.t(m().noticeUntil > now ? 'hr.moves.resignHint' : 'hr.moves.resignFixed', { day: day(m().noticeUntil) }) }}</p>
             <div class="flex flex-wrap gap-3">
               <label class="field flex-[1_1_150px]">{{ i.t('hr.moves.day') }}<input class="input" name="day" type="date" required [min]="now" [(ngModel)]="last" /></label>
               <label class="field flex-[2_1_220px]">{{ i.t('hr.moves.reason') }}<input class="input" name="reason" maxlength="300" dir="auto" [(ngModel)]="reason" /></label>

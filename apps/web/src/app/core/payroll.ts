@@ -1,27 +1,18 @@
-import { fmtMonth, type AdvanceItem, type PayLine, type PayrollMonthItem, type Payslip } from '@nova/shared';
+import { advanceStatus as statusOf, type AdvanceItem, type PayrollMonthItem, type Payslip } from '@nova/shared';
 import type { I18n } from './i18n';
 import { cell } from './csv';
+import { TONE_CHIP } from './hr';
 
-const GOOD = 'bg-positive-soft! text-positive!';
-const WAITS = 'bg-clock-soft! text-clock-ink!';
-const BAD = 'bg-urgent-soft! text-urgent!';
-
-export function lineNote(i: I18n, l: PayLine): string {
-  return l.kind === 'CORRECTION' && l.note ? i.t('hr.payroll.forMonth', { month: fmtMonth(l.note, i.locale) }) : (l.note ?? '');
-}
-export function lineCount(i: I18n, l: PayLine): string {
-  return l.count ? i.t(l.kind === 'LATE' ? 'hr.payroll.minutes' : 'hr.payroll.days1', { n: l.count }) : '';
-}
+export { payLineCount as lineCount, payLineNote as lineNote } from '@nova/shared';
 
 export function payrollStatus(i: I18n, m: Pick<PayrollMonthItem, 'status' | 'paid'>): { text: string; chip: string } {
   const key = m.paid ? 'PAID' : (m.status ?? 'NONE');
-  return { text: i.t(`hr.payroll.status.${key}`), chip: key === 'PAID' || key === 'APPROVED' ? GOOD : key === 'PENDING' ? WAITS : '' };
+  return { text: i.t(`hr.payroll.status.${key}`), chip: TONE_CHIP[key === 'PAID' || key === 'APPROVED' ? 'good' : key === 'PENDING' ? 'wait' : 'plain'] };
 }
 
 export function advanceStatus(i: I18n, a: AdvanceItem): { text: string; chip: string } {
-  const p = a.payment?.status;
-  const key = a.status !== 'AGREED' ? a.status : !p ? 'AGREED' : p === 'PAID' ? (a.left ? 'PAID' : 'DONE') : p === 'APPROVED' ? 'TOPAY' : 'APPROVAL';
-  return { text: i.t(`hr.payroll.adv.${key}`), chip: key === 'REJECTED' ? BAD : key === 'CANCELLED' || key === 'DONE' ? '' : key === 'PAID' || key === 'TOPAY' ? GOOD : WAITS };
+  const { text, tone } = statusOf(i, a);
+  return { text, chip: TONE_CHIP[tone] };
 }
 
 /** The bank's list of transfers: who, where, and how much. A formula in a name is never run by Excel. */
