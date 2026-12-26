@@ -60,6 +60,8 @@ export function alertText(
     who: d.shareRole ? i.t(`roles.${d.shareRole}`) : String(d.name ?? ''),
     percent: String(d.percent ?? ''),
     payee: String(d.payee ?? ''),
+    name: String(d.name ?? ''),
+    paper: d.paper ? i.t(`hr.paper.${d.paper}`) : '',
     memo: String(d.memo ?? ''),
     number: String(d.number ?? ''),
     amount: fmtEgp(Number(d.amount ?? 0)),

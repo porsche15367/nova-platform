@@ -8,6 +8,7 @@ import { ClockModule } from '../clock/clock.module';
 import { BrokerageCoreModule } from '../brokerage.module';
 import { CollectionsCoreModule } from '../collections/collections.module';
 import { FinanceCoreModule } from '../finance/finance.module';
+import { HrCoreModule } from '../hr/hr.module';
 import { ClockWorker } from './clock.worker';
 import { CollectionWorker } from './collection.worker';
 import { RetentionWorker } from './retention.worker';
@@ -16,7 +17,7 @@ import { FilesBackupService } from '../backup/files-backup.service';
 import { BackupWorker } from './backup.worker';
 
 @Module({
-  imports: [DatabaseModule, RedisModule, OrgModule, SettingsModule, NotificationsSenderModule, ClockModule, BrokerageCoreModule, CollectionsCoreModule, FinanceCoreModule],
+  imports: [DatabaseModule, RedisModule, OrgModule, SettingsModule, NotificationsSenderModule, ClockModule, BrokerageCoreModule, CollectionsCoreModule, FinanceCoreModule, HrCoreModule],
   providers: [ClockWorker, CollectionWorker, RetentionWorker, BackupService, FilesBackupService, BackupWorker],
 })
 export class WorkerModule {}

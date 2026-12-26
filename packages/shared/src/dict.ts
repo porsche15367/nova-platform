@@ -1,3 +1,4 @@
+import { hrAr, hrEn } from './dict-hr';
 /** The words of the Nova apps, web and mobile. English is the default; Arabic mirrors every key. Digits stay 0-9 in both. */
 export const en = {
   app: { name: 'Nova', tagline: 'Brokerage' },
@@ -20,7 +21,7 @@ export const en = {
   nav: { collect: 'To collect', plans: 'Payment plans',
     myLeads: 'My leads', agenda: 'Agenda', callbacks: 'Callbacks', meetings: 'Meetings', campaigns: 'Campaigns', myDeals: 'My deals', myPerformance: 'My performance',
     intake: 'Leads intake', allLeads: 'All leads', team: 'Team dashboard', unit: 'Sales unit', insights: 'Company insights',
-    group: 'Group overview', inventory: 'Inventory', alerts: 'Notifications', deals: 'Deals and Finance', finance: 'Finance', finHome: 'Today', fin: { in: 'Money in', out: 'Money out', bank: 'Bank', books: 'Books and reports' }, rules: 'Rules and targets', admin: 'People and teams',
+    group: 'Group overview', inventory: 'Inventory', alerts: 'Notifications', deals: 'Deals and Finance', finance: 'Finance', finHome: 'Today', fin: { in: 'Money in', out: 'Money out', bank: 'Bank', books: 'Books and reports' }, rules: 'Rules and targets', admin: 'People and teams', hr: 'Employees', mine: 'My work',
   },
   login: {
     title: 'Sign in to Nova', email: 'Work email', password: 'Password', submit: 'Sign in', wrong: 'Wrong email or password',
@@ -36,7 +37,7 @@ export const en = {
   stages: { OPERATIONS: 'Operations', SALES_MANAGER: 'Sales manager', TEAM_LEADER: 'Team leader', SALESMAN: 'Salesman' },
   roles: {
     CEO: 'CEO', GM: 'General manager', DIRECTOR: 'Sales director', SALES_MANAGER: 'Sales manager', TEAM_LEADER: 'Team leader',
-    SALESMAN: 'Salesman', OPERATIONS: 'Operations', FINANCE: 'Finance', ADMIN: 'Admin', HOLDER: 'Holder',
+    SALESMAN: 'Salesman', OPERATIONS: 'Operations', FINANCE: 'Finance', ADMIN: 'Admin', HR: 'HR', HOLDER: 'Holder',
   },
   sources: {
     FACEBOOK: 'Facebook campaign', INSTAGRAM: 'Instagram ad', WEBSITE: 'Website form', HOTLINE: 'Hotline', REFERRAL: 'Referral',
@@ -240,13 +241,19 @@ export const en = {
       RESERVATION_ENDING: ['Reservation ends {day}: {client}', 'Unit {code}. Get it signed, or ask for more time.'],
       RESERVATION_ENDED: ['Reservation ended: {client}', 'Unit {code} was held until {day}. Extend it, or cancel it so the unit goes back on sale.'],
       APPROVAL_HANDED: ['{by} asked you to approve payments', 'From {from} to {until}.'],
+      SALARY_ASKED: ['A salary to approve: {name}', 'Asked by {by}, to start on {day}.'],
+      SALARY_APPROVED: ['Salary approved: {name}', 'It starts on {day}.'],
+      SALARY_REJECTED: ['Salary rejected: {name}', '{reason}'],
+      CONTRACT_ENDING: ['The contract of {name} ends on {day}', 'Renew it or prepare for the end.'],
+      TRIAL_ENDING: ['The trial period of {name} ends on {day}', 'Decide whether they stay.'],
+      PAPER_ENDING: ['{paper} of {name} expires on {day}', 'Ask for the new one and add it to the file.'],
     }, textNoBy: { DEAL_CREATED: '{kind} recorded', UNIT_RELEASED: 'Unit {code} released' },
     under: ', under {name}', types: {
       LEAD_ASSIGNED: 'New lead', CLOCK_EXPIRED: 'No action in time', AUTO_SWITCHED: 'Moved automatically', CALLBACK_DUE: 'Callback due',
       DEAL_CREATED: 'Deal', LEAD_MOVED: 'Lead moved', AUTO_SWITCH_FAILED: 'Couldn’t move automatically', CALLBACK_MISSED: 'Callback missed', UNIT_RELEASED: 'Unit released',
       MEETING_DUE: 'Meeting soon', MEETING_MISSED: 'Meeting without a result', NOT_REACHABLE_LIMIT: 'Not reachable, can be recycled', LEADS_HANDED_MANY: 'Leads handed to you',
       PAYMENT_TO_APPROVE: 'Payment to approve', PAYMENT_APPROVED: 'Payment approved', PAYMENT_REJECTED: 'Payment rejected', APPROVAL_HANDED: 'Approving payments',
-      RESERVATION_ENDING: 'Reservation ending', RESERVATION_ENDED: 'Reservation ended', PLAN_NEEDED: 'Payment plan missing', PLAN_RETURNED: 'Payment plan sent back', RATE_TO_APPROVE: 'Percentage to approve', RATE_APPROVED: 'Percentage approved', RATE_REJECTED: 'Percentage rejected', COMMISSION_DUE: 'Commission due', COMMISSION_READY: 'Commission to record', COMMISSION_MANY: 'Commissions to follow up', PLAN_READY: 'Payment plan to check', COLLECT_DUE: 'Payment to follow up', CHEQUE_IN_DUE: 'Cheque due', CHEQUE_OUT_DUE: 'Our cheque due', REGULAR_DUE: 'Regular payment', STAFF_CASH_DUE: 'Staff cash to settle', CHEQUE_MANY: 'Cheques due', MONTH_SUMMARY: 'Monthly summary', BANK_CHECK: 'Bank to check', COLLECT_MANY: 'Payments to follow up', CLIENT_LATE: 'Client payment late',
+      RESERVATION_ENDING: 'Reservation ending', RESERVATION_ENDED: 'Reservation ended', PLAN_NEEDED: 'Payment plan missing', PLAN_RETURNED: 'Payment plan sent back', RATE_TO_APPROVE: 'Percentage to approve', RATE_APPROVED: 'Percentage approved', RATE_REJECTED: 'Percentage rejected', COMMISSION_DUE: 'Commission due', COMMISSION_READY: 'Commission to record', COMMISSION_MANY: 'Commissions to follow up', PLAN_READY: 'Payment plan to check', COLLECT_DUE: 'Payment to follow up', CHEQUE_IN_DUE: 'Cheque due', CHEQUE_OUT_DUE: 'Our cheque due', REGULAR_DUE: 'Regular payment', STAFF_CASH_DUE: 'Staff cash to settle', CHEQUE_MANY: 'Cheques due', MONTH_SUMMARY: 'Monthly summary', BANK_CHECK: 'Bank to check', COLLECT_MANY: 'Payments to follow up', CLIENT_LATE: 'Client payment late', SALARY_ASKED: 'Salary to approve', SALARY_APPROVED: 'Salary approved', SALARY_REJECTED: 'Salary rejected', CONTRACT_ENDING: 'Contract ending', TRIAL_ENDING: 'Trial period ending', PAPER_ENDING: 'Paper expiring',
     },
   },
   collect: {
@@ -313,7 +320,8 @@ export const en = {
     off: 'Turn off login', move: 'Change the role', remove: 'Remove the role', done: 'The leads were handed over.',
   },
   kinds: { COMPANY: 'Company', DEPARTMENT: 'Department', SALES_UNIT: 'Sales unit', TEAM: 'Team' },
-  modules: { brokerage: 'Brokerage', finance: 'Accounting' },
+  modules: { brokerage: 'Brokerage', finance: 'Accounting', hr: 'HR' },
+  hr: hrEn,
   fin: {
     title: 'Accounting', tabs: { entries: 'Entries', payments: 'Payments', suppliers: 'Suppliers', commissions: 'Commissions', 'staff-cash': 'Staff cash', cheques: 'Cheques', bank: 'Bank matching', reports: 'Reports', taxes: 'Taxes', tree: 'Tree', balance: 'Trial balance', months: 'Months', summary: 'Summary', history: 'History' },
     readOnly: 'You can see everything here. Only the accountant can change the books.',
@@ -630,7 +638,7 @@ export const ar: Dict = {
   nav: { collect: 'التحصيل', plans: 'خطط السداد',
     myLeads: 'عملائي', agenda: 'جدول اليوم', callbacks: 'المكالمات المؤجلة', meetings: 'المقابلات', campaigns: 'الحملات', myDeals: 'صفقاتي', myPerformance: 'أدائي',
     intake: 'استقبال العملاء', allLeads: 'كل العملاء', team: 'لوحة الفريق', unit: 'وحدة المبيعات', insights: 'مؤشرات الشركة',
-    group: 'نظرة على المجموعة', inventory: 'المخزون', alerts: 'الإشعارات', deals: 'الصفقات والمالية', finance: 'المالية', finHome: 'اليوم', fin: { in: 'الوارد', out: 'الصادر', bank: 'البنك', books: 'الدفاتر والتقارير' }, rules: 'القواعد والأهداف', admin: 'الأفراد والفرق',
+    group: 'نظرة على المجموعة', inventory: 'المخزون', alerts: 'الإشعارات', deals: 'الصفقات والمالية', finance: 'المالية', finHome: 'اليوم', fin: { in: 'الوارد', out: 'الصادر', bank: 'البنك', books: 'الدفاتر والتقارير' }, rules: 'القواعد والأهداف', admin: 'الأفراد والفرق', hr: 'الموظفون', mine: 'شؤوني الوظيفية',
   },
   login: {
     title: 'تسجيل الدخول إلى نوفا', email: 'البريد الإلكتروني للعمل', password: 'كلمة المرور', submit: 'دخول',
@@ -645,7 +653,7 @@ export const ar: Dict = {
   stages: { OPERATIONS: 'العمليات', SALES_MANAGER: 'مدير المبيعات', TEAM_LEADER: 'قائد الفريق', SALESMAN: 'المندوب' },
   roles: {
     CEO: 'الرئيس التنفيذي', GM: 'المدير العام', DIRECTOR: 'مدير قطاع المبيعات', SALES_MANAGER: 'مدير المبيعات',
-    TEAM_LEADER: 'قائد الفريق', SALESMAN: 'مندوب مبيعات', OPERATIONS: 'العمليات', FINANCE: 'المالية', ADMIN: 'مسؤول النظام',
+    TEAM_LEADER: 'قائد الفريق', SALESMAN: 'مندوب مبيعات', OPERATIONS: 'العمليات', FINANCE: 'المالية', ADMIN: 'مسؤول النظام', HR: 'الموارد البشرية',
     HOLDER: 'صاحب العميل',
   },
   sources: {
@@ -851,13 +859,19 @@ export const ar: Dict = {
       RESERVATION_ENDING: ['ينتهي الحجز في {day}: {client}', 'الوحدة {code}. أتمم التعاقد أو اطلب مدة إضافية.'],
       RESERVATION_ENDED: ['انتهى الحجز: {client}', 'كانت الوحدة {code} محجوزة حتى {day}. مدّد الحجز أو ألغِه لتعود الوحدة للبيع.'],
       APPROVAL_HANDED: ['طلب منك {by} الموافقة على المدفوعات', 'من {from} إلى {until}.'],
+      SALARY_ASKED: ['راتب ينتظر موافقتك: {name}', 'طلبه {by}، ويبدأ في {day}.'],
+      SALARY_APPROVED: ['تمت الموافقة على راتب {name}', 'يبدأ في {day}.'],
+      SALARY_REJECTED: ['رُفض راتب {name}', '{reason}'],
+      CONTRACT_ENDING: ['ينتهي عقد {name} في {day}', 'جدده أو استعد لانتهائه.'],
+      TRIAL_ENDING: ['تنتهي فترة اختبار {name} في {day}', 'قرر هل يستمر في العمل.'],
+      PAPER_ENDING: ['تنتهي ورقة {name} في {day}: {paper}', 'اطلب الورقة الجديدة وأضفها إلى الملف.'],
     }, textNoBy: { DEAL_CREATED: 'تم تسجيل {kind}', UNIT_RELEASED: 'حُرّرت الوحدة {code}' },
     under: '، تحت {name}', types: {
       LEAD_ASSIGNED: 'عميل جديد', CLOCK_EXPIRED: 'لا إجراء في الوقت', AUTO_SWITCHED: 'نُقل تلقائيًا', CALLBACK_DUE: 'موعد معاودة',
       DEAL_CREATED: 'صفقة', LEAD_MOVED: 'نُقل العميل', AUTO_SWITCH_FAILED: 'تعذّر النقل التلقائي', CALLBACK_MISSED: 'فات موعد المعاودة', UNIT_RELEASED: 'تحرير وحدة',
       MEETING_DUE: 'مقابلة قريبة', MEETING_MISSED: 'مقابلة بدون نتيجة', NOT_REACHABLE_LIMIT: 'لا رد، يمكن إعادة توزيعه', LEADS_HANDED_MANY: 'عملاء انتقلوا إليك',
       PAYMENT_TO_APPROVE: 'دفعة تنتظر الموافقة', PAYMENT_APPROVED: 'دفعة معتمدة', PAYMENT_REJECTED: 'دفعة مرفوضة', APPROVAL_HANDED: 'الموافقة على المدفوعات',
-      RESERVATION_ENDING: 'حجز قارب على الانتهاء', RESERVATION_ENDED: 'حجز انتهى', PLAN_NEEDED: 'خطة سداد ناقصة', PLAN_RETURNED: 'خطة سداد أُعيدت', PLAN_READY: 'خطة سداد للمراجعة', RATE_TO_APPROVE: 'نسبة تنتظر الموافقة', RATE_APPROVED: 'نسبة تمت الموافقة عليها', RATE_REJECTED: 'نسبة مرفوضة', COMMISSION_DUE: 'عمولة مستحقة', COMMISSION_READY: 'عمولة للتسجيل', COMMISSION_MANY: 'عمولات للمتابعة', COLLECT_DUE: 'دفعة للمتابعة', CHEQUE_IN_DUE: 'شيك مستحق', CHEQUE_OUT_DUE: 'شيك منا مستحق', REGULAR_DUE: 'دفعة دورية', STAFF_CASH_DUE: 'عهدة للتسوية', CHEQUE_MANY: 'شيكات مستحقة', MONTH_SUMMARY: 'الملخص الشهري', BANK_CHECK: 'مراجعة البنك', COLLECT_MANY: 'دفعات للمتابعة', CLIENT_LATE: 'تأخر دفعة عميل',
+      RESERVATION_ENDING: 'حجز قارب على الانتهاء', RESERVATION_ENDED: 'حجز انتهى', PLAN_NEEDED: 'خطة سداد ناقصة', PLAN_RETURNED: 'خطة سداد أُعيدت', PLAN_READY: 'خطة سداد للمراجعة', RATE_TO_APPROVE: 'نسبة تنتظر الموافقة', RATE_APPROVED: 'نسبة تمت الموافقة عليها', RATE_REJECTED: 'نسبة مرفوضة', COMMISSION_DUE: 'عمولة مستحقة', COMMISSION_READY: 'عمولة للتسجيل', COMMISSION_MANY: 'عمولات للمتابعة', COLLECT_DUE: 'دفعة للمتابعة', CHEQUE_IN_DUE: 'شيك مستحق', CHEQUE_OUT_DUE: 'شيك منا مستحق', REGULAR_DUE: 'دفعة دورية', STAFF_CASH_DUE: 'عهدة للتسوية', CHEQUE_MANY: 'شيكات مستحقة', MONTH_SUMMARY: 'الملخص الشهري', BANK_CHECK: 'مراجعة البنك', COLLECT_MANY: 'دفعات للمتابعة', CLIENT_LATE: 'تأخر دفعة عميل', SALARY_ASKED: 'راتب ينتظر الموافقة', SALARY_APPROVED: 'راتب معتمد', SALARY_REJECTED: 'راتب مرفوض', CONTRACT_ENDING: 'عقد قارب على الانتهاء', TRIAL_ENDING: 'فترة اختبار تنتهي', PAPER_ENDING: 'ورقة تنتهي',
     },
   },
   collect: {
@@ -924,7 +938,8 @@ export const ar: Dict = {
     off: 'إيقاف الحساب', move: 'تغيير الدور', remove: 'إزالة الدور', done: 'تم تسليم العملاء.',
   },
   kinds: { COMPANY: 'الشركة', DEPARTMENT: 'إدارة', SALES_UNIT: 'وحدة مبيعات', TEAM: 'فريق' },
-  modules: { brokerage: 'الوساطة', finance: 'الحسابات' },
+  modules: { brokerage: 'الوساطة', finance: 'الحسابات', hr: 'الموارد البشرية' },
+  hr: hrAr,
   fin: {
     title: 'الحسابات', tabs: { entries: 'القيود', payments: 'المدفوعات', suppliers: 'الموردون', commissions: 'العمولات', 'staff-cash': 'العهد', cheques: 'الشيكات', bank: 'مطابقة البنك', reports: 'التقارير', taxes: 'الضرائب', tree: 'شجرة الحسابات', balance: 'ميزان المراجعة', months: 'الشهور', summary: 'الملخص', history: 'السجل' },
     readOnly: 'يمكنك الاطلاع على كل شيء هنا، وتعديل الدفاتر للمحاسب فقط.',

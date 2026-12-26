@@ -1,0 +1,76 @@
+/** The words of the HR module, in English and Arabic. */
+export const hrEn = {
+  title: 'Employees', subtitle: 'Everyone who works in {company}: their details, papers, contract and salary.',
+  view: { WORKING: 'Working here', INCOMPLETE: 'Incomplete files', SALARY: 'Salaries to approve', LEFT: 'Left' }, which: 'Which employees',
+  none: { WORKING: 'No employees yet. Add the first one.', INCOMPLETE: 'Every file is complete.', SALARY: 'No salary is waiting for approval.', LEFT: 'Nobody has left.' }, noMatch: 'Nobody matches.',
+  search: 'Name, job or phone', add: 'Add employee', number: 'No. {n}', noLogin: 'No login', loginOff: 'Login turned off', waiting: 'Salary to approve', leftOn: 'Left on {day}', since: 'Since {day}', notPlaced: 'Not in the org chart yet',
+  missing: 'Still missing: {list}', gap: { ID_NUMBER: 'ID number', PHONE: 'phone', JOB: 'job title', START: 'start date', CONTRACT: 'contract type', SALARY: 'salary', ID_PAPER: 'copy of the ID', CONTRACT_PAPER: 'copy of the contract' },
+  newTitle: 'New employee', newHint: 'Only the name is needed now. The file shows what is still missing until it is complete.', edit: 'Edit details', optional: 'optional',
+  personal: 'Personal details', job: 'Job and contract', money: 'Insurance and bank account',
+  f: {
+    name: 'Full name', nameAr: 'Name in Arabic', phone: 'Phone', idNumber: 'National ID or passport', birthDate: 'Birth date', address: 'Address', emergencyName: 'Emergency contact', emergencyPhone: 'Their phone',
+    jobTitle: 'Job title', startDate: 'Start date', trialEnd: 'Trial period ends', contractKind: 'Contract', contractEnd: 'Contract ends', insuranceNumber: 'Social insurance number', bankName: 'Bank', bankAccount: 'Account number or IBAN',
+  },
+  idHint: '14 digits. The birth date is read from it.', trialHint: 'Up to 3 months.', loginShared: 'Their login has the same name and phone, so both change together.',
+  contract: { PERMANENT: 'Open-ended', FIXED: 'Fixed-term' },
+  place: 'Place and login', role: 'Role', email: 'Login email', seeProfile: 'Open profile', placeHint: 'Whoever manages logins places them from the org chart. Their manager follows from where they sit.', openChart: 'Open the org chart',
+  salary: 'Salary', basic: 'Basic salary', allowances: 'Allowances', total: 'Total a month', from: 'From', perMonth: 'EGP a month', noSalary: 'No approved salary yet.', nextSalary: 'From {day}: EGP {total} a month', reason: 'Reason', setSalary: 'Set the salary', changeSalary: 'Change the salary',
+  askHint: 'The CEO approves it before it counts. Commission is not part of it.', ceoHint: 'It counts from the day you choose. Commission is not part of it.', send: 'Send to the CEO', save: 'Save salary', sent: 'Sent to the CEO.', salarySaved: 'Salary saved.',
+  approve: 'Approve', reject: 'Reject', rejectTitle: 'Reject this salary?', rejectWhy: 'Why?', approved: 'Salary approved.', rejected: 'Salary rejected.', takeBack: 'Take back', takenBack: 'Taken back.', askedBy: 'Asked by {name}, {at}', decidedBy: 'Decided by {name}, {at}', earlier: 'All salaries',
+  status: { PENDING: 'Waiting for the CEO', APPROVED: 'Approved', REJECTED: 'Rejected', CANCELLED: 'Taken back' },
+  papers: 'Papers', noPapers: 'No papers yet.', paperKind: 'What is it?', expires: 'Expires on', expiresOn: 'Expires {day}', expired: 'Expired {day}', file: 'Choose a file', upload: 'Add paper', added: 'Paper added.', open: 'Open', remove: 'Remove', removeTitle: 'Remove this paper?', removeBody: 'It goes off the file. The history keeps a line about it.', removed: 'Paper removed.',
+  paper: { ID: 'ID or passport', CONTRACT: 'Contract', CERTIFICATE: 'Certificate', INSURANCE: 'Insurance form', MILITARY: 'Military service', CRIMINAL_RECORD: 'Criminal record', OTHER: 'Other' },
+  leave: 'Mark as left', leaveTitle: 'When did {name} leave?', leaveHint: 'Their login must be off first, so their clients are handed over.', lastDay: 'Last day', leaveReason: 'Reason', leaveDone: '{name} is marked as left.', comeBack: 'Bring back', comeBackTitle: 'Is {name} working here again?', comeBackBody: 'The same file opens again. Whoever manages logins can then turn their login on.', cameBack: '{name} is working here again.',
+  saved: 'Saved.', created: 'Employee added.', history: 'History',
+  ev: {
+    FILE_ADDED: 'File added', FILE_CHANGED: 'Changed: {fields}', PAPER_ADDED: 'Added a paper: {paper}', PAPER_REMOVED: 'Removed a paper: {paper}', SALARY_ASKED: 'Asked for a salary of EGP {total} from {day}', SALARY_SET: 'Set the salary to EGP {total} from {day}', SALARY_APPROVED: 'Approved the salary of EGP {total} from {day}', SALARY_REJECTED: 'Rejected the salary of EGP {total}', SALARY_CANCELLED: 'Took back the salary of EGP {total}', LEFT: 'Left on {day}: {reason}', CAME_BACK: 'Came back on {day}',
+    LOGIN_CREATED: 'Got a login: {role}, {unit}', LOGIN_OFF: 'Login turned off', LOGIN_ON: 'Login turned on', ROLE_GIVEN: 'Placed as {role} in {unit}', ROLE_MOVED: 'Moved to {role} in {unit}', ROLE_REMOVED: 'No longer {role} in {unit}',
+  },
+  mine: { title: 'My work', subtitle: 'Your details in the company. If something is wrong, tell HR.', keep: 'Keep these up to date', none: 'You have no employee file in this company.', papers: 'My papers' },
+  pick: {
+    title: 'Place an employee here', hint: 'Only people with an employee file can be placed. HR adds new ones.', search: 'Search employees', none: 'No employee matches. HR adds new people under Employees.', change: 'Choose someone else', here: 'Now: {places}', noPlace: 'Not placed yet', needsLogin: 'They have no login yet. Give them one here.',
+    loginOff: 'Their login is turned off. Turn it on from People first.', move: 'Move here', also: 'Add as a second role', how: 'What should happen?', go: 'Place here', create: 'Create login', placed: '{name} is in {unit} now.',
+  },
+  err: {
+    NO_FILE: 'Only employees can be placed or get a login. HR adds their file first.', HAS_LEFT: 'This employee has left the company. HR brings them back first.', HAS_LOGIN: 'This employee already has a login.', LOGIN_ON: 'Turn off their login first, from People and teams, so their clients are handed over.', ID_TAKEN: 'Another employee file already has this ID number.', ID_WRONG: 'This is not a valid national ID or passport number.', DATES: 'These dates don’t fit together. Check the start, the end and today.', TRIAL: 'A trial period can’t be longer than 3 months.',
+    SALARY_WAITING: 'A salary is already waiting for the CEO. Take it back first.', SALARY_MOVED: 'This salary was already decided.', SALARY_DATE: 'A salary can’t start before the employee did.', OWN_FILE: 'Someone else has to do this on your own file.', IS_CEO: 'The CEO has no employee file.', amount: 'Enter an amount, such as 12000.', day: 'Pick a date.', needFile: 'Choose a file first.',
+  },
+};
+
+export const hrAr: typeof hrEn = {
+  title: 'الموظفون', subtitle: 'كل من يعمل في {company}: بياناته وأوراقه وعقده وراتبه.',
+  view: { WORKING: 'يعملون هنا', INCOMPLETE: 'ملفات ناقصة', SALARY: 'رواتب تنتظر الموافقة', LEFT: 'تركوا العمل' }, which: 'أي الموظفين',
+  none: { WORKING: 'لا يوجد موظفون بعد. أضف أول موظف.', INCOMPLETE: 'كل الملفات مكتملة.', SALARY: 'لا توجد رواتب تنتظر الموافقة.', LEFT: 'لم يترك أحد العمل.' }, noMatch: 'لا توجد نتائج.',
+  search: 'الاسم أو الوظيفة أو الهاتف', add: 'إضافة موظف', number: 'رقم {n}', noLogin: 'بدون حساب', loginOff: 'الحساب موقوف', waiting: 'راتب ينتظر الموافقة', leftOn: 'ترك العمل في {day}', since: 'منذ {day}', notPlaced: 'ليس في الهيكل التنظيمي بعد',
+  missing: 'ما زال ناقصًا: {list}', gap: { ID_NUMBER: 'رقم البطاقة', PHONE: 'الهاتف', JOB: 'المسمى الوظيفي', START: 'تاريخ التعيين', CONTRACT: 'نوع العقد', SALARY: 'الراتب', ID_PAPER: 'صورة البطاقة', CONTRACT_PAPER: 'صورة العقد' },
+  newTitle: 'موظف جديد', newHint: 'المطلوب الآن هو الاسم فقط. سيعرض الملف ما ينقصه حتى يكتمل.', edit: 'تعديل البيانات', optional: 'اختياري',
+  personal: 'البيانات الشخصية', job: 'الوظيفة والعقد', money: 'التأمينات والحساب البنكي',
+  f: {
+    name: 'الاسم بالكامل', nameAr: 'الاسم بالعربية', phone: 'الهاتف', idNumber: 'الرقم القومي أو جواز السفر', birthDate: 'تاريخ الميلاد', address: 'العنوان', emergencyName: 'شخص للطوارئ', emergencyPhone: 'هاتفه',
+    jobTitle: 'المسمى الوظيفي', startDate: 'تاريخ التعيين', trialEnd: 'نهاية فترة الاختبار', contractKind: 'العقد', contractEnd: 'نهاية العقد', insuranceNumber: 'الرقم التأميني', bankName: 'البنك', bankAccount: 'رقم الحساب أو IBAN',
+  },
+  idHint: '14 رقمًا، ويُقرأ منه تاريخ الميلاد.', trialHint: '3 أشهر بحد أقصى.', loginShared: 'حسابه يحمل نفس الاسم والهاتف، فيتغيران معًا.',
+  contract: { PERMANENT: 'غير محدد المدة', FIXED: 'محدد المدة' },
+  place: 'مكانه وحسابه', role: 'الدور', email: 'بريد الدخول', seeProfile: 'فتح الصفحة الشخصية', placeHint: 'يضعه المسؤول عن الحسابات في مكانه من الهيكل التنظيمي، ويتحدد مديره من هذا المكان.', openChart: 'فتح الهيكل التنظيمي',
+  salary: 'الراتب', basic: 'الراتب الأساسي', allowances: 'البدلات', total: 'الإجمالي شهريًا', from: 'ابتداءً من', perMonth: 'جنيه شهريًا', noSalary: 'لا يوجد راتب معتمد بعد.', nextSalary: 'ابتداءً من {day}: {total} جنيه شهريًا', reason: 'السبب', setSalary: 'تحديد الراتب', changeSalary: 'تغيير الراتب',
+  askHint: 'لا يسري إلا بعد موافقة الرئيس التنفيذي. العمولة ليست جزءًا منه.', ceoHint: 'يسري من اليوم الذي تختاره. العمولة ليست جزءًا منه.', send: 'إرسال للرئيس التنفيذي', save: 'حفظ الراتب', sent: 'أُرسل إلى الرئيس التنفيذي.', salarySaved: 'تم حفظ الراتب.',
+  approve: 'موافقة', reject: 'رفض', rejectTitle: 'رفض هذا الراتب؟', rejectWhy: 'ما السبب؟', approved: 'تمت الموافقة على الراتب.', rejected: 'رُفض الراتب.', takeBack: 'سحب الطلب', takenBack: 'تم سحب الطلب.', askedBy: 'طلبه {name}، {at}', decidedBy: 'القرار من {name}، {at}', earlier: 'كل الرواتب',
+  status: { PENDING: 'ينتظر الرئيس التنفيذي', APPROVED: 'معتمد', REJECTED: 'مرفوض', CANCELLED: 'تم سحبه' },
+  papers: 'الأوراق', noPapers: 'لا توجد أوراق بعد.', paperKind: 'ما هذه الورقة؟', expires: 'تنتهي في', expiresOn: 'تنتهي في {day}', expired: 'انتهت في {day}', file: 'اختيار ملف', upload: 'إضافة ورقة', added: 'أُضيفت الورقة.', open: 'فتح', remove: 'إزالة', removeTitle: 'إزالة هذه الورقة؟', removeBody: 'ستُزال من الملف، ويبقى سطر عنها في السجل.', removed: 'أُزيلت الورقة.',
+  paper: { ID: 'بطاقة أو جواز سفر', CONTRACT: 'العقد', CERTIFICATE: 'الشهادة', INSURANCE: 'استمارة التأمينات', MILITARY: 'الموقف من التجنيد', CRIMINAL_RECORD: 'صحيفة الحالة الجنائية', OTHER: 'أخرى' },
+  leave: 'تسجيل ترك العمل', leaveTitle: 'متى ترك {name} العمل؟', leaveHint: 'يجب إيقاف حسابه أولًا حتى يُسلَّم عملاؤه.', lastDay: 'آخر يوم عمل', leaveReason: 'السبب', leaveDone: 'سُجل أن {name} ترك العمل.', comeBack: 'إعادته للعمل', comeBackTitle: 'هل عاد {name} للعمل هنا؟', comeBackBody: 'يُفتح نفس الملف من جديد، ويمكن بعدها للمسؤول عن الحسابات تشغيل حسابه.', cameBack: 'عاد {name} للعمل هنا.',
+  saved: 'تم الحفظ.', created: 'أُضيف الموظف.', history: 'السجل',
+  ev: {
+    FILE_ADDED: 'أُضيف الملف', FILE_CHANGED: 'تغيّر: {fields}', PAPER_ADDED: 'أُضيفت ورقة: {paper}', PAPER_REMOVED: 'أُزيلت ورقة: {paper}', SALARY_ASKED: 'طُلب راتب {total} جنيه من {day}', SALARY_SET: 'حُدد الراتب بمبلغ {total} جنيه من {day}', SALARY_APPROVED: 'تمت الموافقة على راتب {total} جنيه من {day}', SALARY_REJECTED: 'رُفض راتب {total} جنيه', SALARY_CANCELLED: 'سُحب طلب راتب {total} جنيه', LEFT: 'ترك العمل في {day}: {reason}', CAME_BACK: 'عاد للعمل في {day}',
+    LOGIN_CREATED: 'حصل على حساب: {role}، {unit}', LOGIN_OFF: 'أُوقف الحساب', LOGIN_ON: 'شُغّل الحساب', ROLE_GIVEN: 'أصبح {role} في {unit}', ROLE_MOVED: 'انتقل إلى {role} في {unit}', ROLE_REMOVED: 'لم يعد {role} في {unit}',
+  },
+  mine: { title: 'شؤوني الوظيفية', subtitle: 'بياناتك في الشركة. إذا وجدت خطأ فأبلغ الموارد البشرية.', keep: 'حدّث هذه البيانات دائمًا', none: 'ليس لك ملف موظف في هذه الشركة.', papers: 'أوراقي' },
+  pick: {
+    title: 'وضع موظف هنا', hint: 'لا يمكن وضع إلا من له ملف موظف. تضيف الموارد البشرية الموظفين الجدد.', search: 'ابحث عن موظف', none: 'لا يوجد موظف مطابق. تضيف الموارد البشرية الجدد من صفحة الموظفين.', change: 'اختيار شخص آخر', here: 'مكانه الآن: {places}', noPlace: 'ليس له مكان بعد', needsLogin: 'ليس له حساب بعد. أنشئ له حسابًا من هنا.',
+    loginOff: 'حسابه موقوف. شغّله أولًا من صفحة الأفراد.', move: 'نقله إلى هنا', also: 'إضافة دور ثانٍ', how: 'ماذا تريد؟', go: 'وضعه هنا', create: 'إنشاء الحساب', placed: '{name} الآن في {unit}.',
+  },
+  err: {
+    NO_FILE: 'لا يمكن إعطاء مكان أو حساب إلا لموظف. تضيف الموارد البشرية ملفه أولًا.', HAS_LEFT: 'ترك هذا الموظف العمل. تعيده الموارد البشرية أولًا.', HAS_LOGIN: 'لهذا الموظف حساب بالفعل.', LOGIN_ON: 'أوقف حسابه أولًا من صفحة الأفراد والفرق حتى يُسلَّم عملاؤه.', ID_TAKEN: 'هذا الرقم مسجل في ملف موظف آخر.', ID_WRONG: 'هذا ليس رقمًا قوميًا أو رقم جواز سفر صحيحًا.', DATES: 'التواريخ غير متوافقة. راجع البداية والنهاية وتاريخ اليوم.', TRIAL: 'لا يمكن أن تزيد فترة الاختبار على 3 أشهر.',
+    SALARY_WAITING: 'هناك راتب ينتظر الرئيس التنفيذي. اسحبه أولًا.', SALARY_MOVED: 'تم اتخاذ قرار في هذا الراتب من قبل.', SALARY_DATE: 'لا يمكن أن يبدأ الراتب قبل تاريخ التعيين.', OWN_FILE: 'يجب أن يقوم شخص آخر بهذا في ملفك.', IS_CEO: 'الرئيس التنفيذي ليس له ملف موظف.', amount: 'أدخل مبلغًا، مثل 12000.', day: 'اختر تاريخًا.', needFile: 'اختر ملفًا أولًا.',
+  },
+};

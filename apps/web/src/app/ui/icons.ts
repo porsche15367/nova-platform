@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-export type IconName = 'megaphone' | 'handshake' | 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | 'list' | 'bell' | 'sliders' | 'wallet' | 'globe' | 'moon' | 'sun' | 'phone' | 'clock' | 'logout' | 'upload' | 'check' | 'org' | 'home' | 'user' | 'key' | 'chevron' | 'mail' | 'menu' | 'x' | 'search' | 'arrow-left' | 'message' | 'filter' | 'info' | 'book' | 'money-in' | 'money-out' | 'bank';
+export type IconName = 'id-card' | 'megaphone' | 'handshake' | 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | 'list' | 'bell' | 'sliders' | 'wallet' | 'globe' | 'moon' | 'sun' | 'phone' | 'clock' | 'logout' | 'upload' | 'check' | 'org' | 'home' | 'user' | 'key' | 'chevron' | 'mail' | 'menu' | 'x' | 'search' | 'arrow-left' | 'message' | 'filter' | 'info' | 'book' | 'money-in' | 'money-out' | 'bank';
 
 /** Stroke icons, inheriting text colour. Decorative unless labelled by their button. */
 @Component({
@@ -9,6 +9,9 @@ export type IconName = 'megaphone' | 'handshake' | 'users' | 'calendar' | 'build
   host: { class: 'inline-flex shrink-0' },
   template: `
     @switch (name()) {
+      @case ('id-card') {
+        <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="11" r="2" /><path d="M5.5 16a3 3 0 0 1 6 0M14.5 10H18M14.5 14H18" /></svg>
+      }
       @case ('menu') {
         <svg [attr.width]="size() ?? 22" [attr.height]="size() ?? 22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
       }

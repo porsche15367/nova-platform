@@ -130,6 +130,16 @@ import type {
   PropertyType,
   RecordActionInput,
   Role,
+  EmployeeChoice,
+  EmployeeCounts,
+  EmployeeDetail,
+  EmployeeFile,
+  EmployeeInput,
+  EmployeeItem,
+  EmployeePaper,
+  EmployeeView,
+  OwnFileInput,
+  SalaryInput,
 } from '@nova/shared';
 
 export class ApiError extends Error {
@@ -516,6 +526,32 @@ export function createApiClient(opts: ClientOptions) {
     audit: {
       /** Admin changes, newest first. GM and CEO only. */
       list: (q: { group?: AuditGroup; q?: string; limit?: number; cursor?: string } = {}) => call<Page<AuditItem>>('GET', '/audit', undefined, q),
+    },
+    hr: {
+      employees: (q: { q?: string; view?: EmployeeView; limit?: number; cursor?: string } = {}) => call<Page<EmployeeItem>>('GET', '/hr/employees', undefined, q),
+      counts: () => call<EmployeeCounts>('GET', '/hr/employees/counts'),
+      /** Who can be placed in the org chart. */
+      choices: (q?: string) => call<EmployeeChoice[]>('GET', '/hr/employees/choices', undefined, { q }),
+      employee: (id: string) => call<EmployeeDetail>('GET', `/hr/employees/${id}`),
+      addEmployee: (b: EmployeeInput) => call<{ id: string }>('POST', '/hr/employees', b),
+      updateEmployee: (id: string, b: Partial<EmployeeInput>) => call('PATCH', `/hr/employees/${id}`, b),
+      leave: (id: string, b: { day: string; reason: string }) => call('POST', `/hr/employees/${id}/leave`, b),
+      comeBack: (id: string) => call('POST', `/hr/employees/${id}/come-back`),
+      askSalary: (id: string, b: SalaryInput) => call<{ status: 'PENDING' | 'APPROVED' }>('POST', `/hr/employees/${id}/salaries`, b),
+      decideSalary: (id: string, salaryId: string, approve: boolean, note?: string) => call('POST', `/hr/employees/${id}/salaries/${salaryId}/decide`, { approve, note }),
+      cancelSalary: (id: string, salaryId: string) => call('POST', `/hr/employees/${id}/salaries/${salaryId}/cancel`),
+      addPaper: (id: string, file: File, b: { kind: EmployeePaper; expiresOn?: string | null }) => {
+        const fd = new FormData();
+        fd.append('kind', b.kind);
+        if (b.expiresOn) fd.append('expiresOn', b.expiresOn);
+        fd.append('file', file, file.name);
+        return call<{ id: string }>('POST', `/hr/employees/${id}/papers`, fd);
+      },
+      paperUrl: (id: string, paperId: string) => call<{ url: string }>('GET', `/hr/employees/${id}/papers/${paperId}/url`),
+      removePaper: (id: string, paperId: string) => call('DELETE', `/hr/employees/${id}/papers/${paperId}`),
+      me: () => call<EmployeeFile>('GET', '/hr/me'),
+      updateMe: (b: OwnFileInput) => call('PATCH', '/hr/me', b),
+      myPaperUrl: (paperId: string) => call<{ url: string }>('GET', `/hr/me/papers/${paperId}/url`),
     },
     org: {
       companies: () => call<CompanyItem[]>('GET', '/org/companies'),

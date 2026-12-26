@@ -15,7 +15,9 @@ const companySchema = z.object({
 });
 const unitSchema = z.object({ parentId: z.string().uuid(), kind: z.enum(ORG_UNIT_KINDS), name: z.string().min(1) });
 const userSchema = z.object({
-  name: z.string().min(2).max(120),
+  /** Whose login it is. Required where the company keeps employee files. */
+  employeeId: z.uuid().optional(),
+  name: z.string().min(2).max(120).optional(),
   email: z.string().email(),
   phone: z.string().nullish(),
   password: z.string().min(10, 'At least 10 characters'),

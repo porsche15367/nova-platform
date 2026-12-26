@@ -63,7 +63,7 @@ it('puts a lost page back, and leaves the ones that are there', async () => {
   await main.put(kept, Buffer.from('newer page'), 'application/pdf');
   await expect(files.check()).rejects.toThrow('the original is missing');
   expect(await files.restoreMissing()).toBe(1);
-  await expect(files.check()).rejects.toThrow('1 contract pages need attention');
+  await expect(files.check()).rejects.toThrow('1 files need attention');
   await main.remove(kept);
   expect(await files.restoreMissing()).toBe(1);
   expect(await files.check()).toEqual({ total: 2, compared: 2 });
@@ -86,7 +86,7 @@ it('one bad page does not stop the others, and the error names no client', async
     () => null,
     (e: Error) => e.message,
   );
-  expect(error).toContain('2 contract pages could not be copied');
+  expect(error).toContain('2 files could not be copied');
   expect(error).not.toContain('Mona');
   expect(await copies()).toEqual([`files/${good}`]);
 });

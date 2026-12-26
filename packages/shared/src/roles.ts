@@ -8,6 +8,7 @@ export const ROLES = [
   'OPERATIONS',
   'FINANCE',
   'ADMIN',
+  'HR',
 ] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -28,5 +29,5 @@ export const ORG_UNIT_KINDS = ['COMPANY', 'DEPARTMENT', 'SALES_UNIT', 'TEAM'] as
 export type OrgUnitKind = (typeof ORG_UNIT_KINDS)[number];
 
 export function canSeeLeadHistory(role: Role | GroupRole): boolean {
-  return role !== 'SALESMAN' && role !== 'FINANCE';
+  return role !== 'SALESMAN' && role !== 'FINANCE' && role !== 'HR';
 }

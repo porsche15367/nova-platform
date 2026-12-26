@@ -12,6 +12,7 @@ import { Session } from '../../core/session';
 import { HlmCheckbox } from '../../ui/hlm/checkbox';
 import { Select, type SelectOption } from '../../ui/select';
 import { Empty, Notice, PageHeader, PanelTitle, type Msg } from '../../ui/ui';
+import { PlaceEmployee } from './place-employee';
 import { RolePlace } from './role-place';
 import { AdminTabs } from './tabs';
 
@@ -453,6 +454,7 @@ export class LoginSwitch {
     PageHeader,
     Password,
     PersonDetails,
+    PlaceEmployee,
     Placement,
     SecondCompany,
     Side,
@@ -530,7 +532,11 @@ export class LoginSwitch {
 
       @if (tree.data(); as t) {
         @if (openId() === 'new') {
-          <nv-new-person [tree]="t" (closed)="openId.set(null)" (created)="created($event)" />
+          @if (s.modules().has('hr')) {
+            <nv-side [heading]="i.t('admin.addPerson')" (closed)="openId.set(null)"><nv-place-employee [tree]="t" (placed)="created($event)" /></nv-side>
+          } @else {
+            <nv-new-person [tree]="t" (closed)="openId.set(null)" (created)="created($event)" />
+          }
         } @else if (selected(); as p) {
           @for (key of [p.userId]; track key) {
             <nv-side [heading]="p.name" (closed)="openId.set(null)">

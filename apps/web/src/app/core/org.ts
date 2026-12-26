@@ -15,11 +15,11 @@ export const ROLE_UNIT: Partial<Record<Role, OrgUnitKind[]>> = {
   SALES_MANAGER: ['SALES_UNIT'],
 };
 
-export const ADMIN_ROLES: Role[] = ['GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'SALESMAN', 'OPERATIONS', 'FINANCE', 'ADMIN'];
+export const ADMIN_ROLES: Role[] = ['GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'SALESMAN', 'OPERATIONS', 'FINANCE', 'HR', 'ADMIN'];
 
 /**
  * People-admin rank, the same as the server's: you can only give roles below your own,
- * and only change people below you. CEO > GM and Finance > Admin > everyone else.
+ * and only change people below you. CEO > GM, Finance and HR > Admin > everyone else.
  */
 export const ROLE_RANK: Record<Role, number> = {
   GM: 3,
@@ -31,6 +31,8 @@ export const ROLE_RANK: Record<Role, number> = {
   OPERATIONS: 1,
   // Whoever holds this role changes the company's books, which the GM can only read: only the CEO gives it or manages its login.
   FINANCE: 3,
+  // Whoever holds this role sees everyone's salary and papers.
+  HR: 3,
 };
 export const CEO_RANK = 4;
 
@@ -97,7 +99,7 @@ export interface ChartNode {
 }
 
 const HEAD_ORDER: Role[] = ['GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER'];
-const PERSON_ORDER: Role[] = ['GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'FINANCE', 'ADMIN', 'SALESMAN'];
+const PERSON_ORDER: Role[] = ['GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'FINANCE', 'HR', 'ADMIN', 'SALESMAN'];
 
 /** The org tree as nested nodes for the chart. Only people with an active login are shown. */
 export function buildChart(
