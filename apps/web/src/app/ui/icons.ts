@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-export type IconName = 'id-card' | 'megaphone' | 'handshake' | 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | 'list' | 'bell' | 'sliders' | 'wallet' | 'globe' | 'moon' | 'sun' | 'phone' | 'clock' | 'logout' | 'upload' | 'check' | 'org' | 'home' | 'user' | 'key' | 'chevron' | 'mail' | 'menu' | 'x' | 'search' | 'arrow-left' | 'message' | 'filter' | 'info' | 'book' | 'money-in' | 'money-out' | 'bank';
+export type IconName = 'id-card' | 'megaphone' | 'handshake' | 'users' | 'calendar' | 'building' | 'chart' | 'inbox' | 'list' | 'bell' | 'sliders' | 'wallet' | 'globe' | 'moon' | 'sun' | 'phone' | 'clock' | 'logout' | 'upload' | 'check' | 'org' | 'building-search' | 'contact-card' | 'user' | 'key' | 'chevron' | 'mail' | 'menu' | 'x' | 'search' | 'arrow-left' | 'message' | 'filter' | 'info' | 'book' | 'money-in' | 'money-out' | 'bank';
 
 /** Stroke icons, inheriting text colour. Decorative unless labelled by their button. */
 @Component({
@@ -39,8 +39,11 @@ export type IconName = 'id-card' | 'megaphone' | 'handshake' | 'users' | 'calend
       @case ('handshake') {
         <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 17 2 2a1 1 0 1 0 3-3" /><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4" /><path d="m21 3 1 11h-2" /><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3" /><path d="M3 4h8" /></svg>
       }
-      @case ('home') {
-        <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9v12h14V9" /><path d="M10 21v-6h4v6" /></svg>
+      @case ('building-search') {
+        <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4" /><path d="M8 7.5h1M12 7.5h.01M8 11.5h1M8 15.5h.01" /><circle cx="15.5" cy="15.5" r="3.5" /><path d="M18.2 18.2 21 21" /></svg>
+      }
+      @case ('contact-card') {
+        <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2" /><circle cx="8.5" cy="10.5" r="2" /><path d="M5.5 16c.3-1.6 1.5-2.5 3-2.5s2.7.9 3 2.5" /><path d="M15 10h3.5M15 14h3.5" /></svg>
       }
       @case ('users') {
         <svg [attr.width]="size() ?? 20" [attr.height]="size() ?? 20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>

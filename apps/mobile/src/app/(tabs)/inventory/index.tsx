@@ -105,7 +105,7 @@ export default function Inventory() {
         refreshControl={<RefreshControl {...pull} tintColor={c.action} colors={[c.action]} />}
         ListEmptyComponent={
           <StateView
-            icon="home"
+            icon="building-search"
             loading={list.isLoading}
             error={list.error ? errorText(list.error, i.t('common.error')) : null}
             onRetry={() => void list.refetch()}

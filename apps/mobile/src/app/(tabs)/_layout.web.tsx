@@ -52,7 +52,7 @@ export default function TabsLayout() {
           name="(leads)"
           options={{
             title: collects ? t('nav.collect') : salesman ? t('nav.myLeads') : t('nav.allLeads'),
-            tabBarIcon: icon(collects ? 'calendar' : salesman ? 'users' : 'list'),
+            tabBarIcon: icon(collects ? 'calendar' : 'contact-card'),
             tabBarBadge: needs || undefined,
           }}
         />
@@ -64,7 +64,10 @@ export default function TabsLayout() {
             href: seesInsights(roles) ? undefined : null,
           }}
         />
-        <Tabs.Screen name="inventory" options={{ title: t('nav.inventory'), tabBarIcon: icon('home') }} />
+        <Tabs.Screen
+          name="inventory"
+          options={{ title: t('nav.inventory'), tabBarIcon: icon('building-search') }}
+        />
         <Tabs.Screen
           name="alerts"
           options={{ title: t('nav.alerts'), tabBarIcon: icon('bell'), tabBarBadge: unread || undefined }}
