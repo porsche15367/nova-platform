@@ -44,6 +44,9 @@ import { LeaveCut } from './leave-cut';
                 @if (r.preview.meetings) {
                   <span class="font-medium text-clock-ink">{{ i.t('hr.time.theirMeetings', { n: r.preview.meetings }) }}</span>
                 }
+                @if (r.preview.interviews) {
+                  <span class="font-medium text-clock-ink">{{ i.t('hr.time.theirInterviews', { n: r.preview.interviews }) }}</span>
+                }
                 @if (r.preview.alsoOff.length) {
                   <span class="font-medium text-clock-ink">{{ i.t('hr.time.alsoOff', { names: r.preview.alsoOff.join(i.locale === 'ar' ? '، ' : ', ') }) }}</span>
                 }

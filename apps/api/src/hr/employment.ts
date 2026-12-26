@@ -1,4 +1,5 @@
 import { and, arrayContains, eq, ne, sql } from 'drizzle-orm';
+import type { AuditChange, EmployeeEventData } from '@nova/shared';
 import type { DbOrTx, Tx } from '../database/db';
 import { companies, employeeEvents, employees, memberships, users } from '../database/schema';
 import type { Actor } from '../auth/actor';
@@ -71,6 +72,18 @@ export async function fileForLogin(tx: Tx, companyId: string, employeeId: string
 
 export async function linkLogin(tx: Tx, employeeId: string, userId: string) {
   await tx.update(employees).set({ userId }).where(eq(employees.id, employeeId));
+}
+
+/** The employee file has the same name and phone as the login, whichever of them was changed. */
+export async function renameFiles(tx: Tx, actorId: string, userId: string, changes: AuditChange[]) {
+  const shared = changes.filter((c) => c.field === 'name' || c.field === 'phone');
+  if (!shared.length) return;
+  const files = await tx
+    .update(employees)
+    .set(Object.fromEntries(shared.map((c) => [c.field, c.to])))
+    .where(eq(employees.userId, userId))
+    .returning({ id: employees.id, companyId: employees.companyId });
+  if (files.length) await tx.insert(employeeEvents).values(files.map((f) => ({ companyId: f.companyId, employeeId: f.id, type: 'FILE_CHANGED' as const, actorId, data: { changes: shared as EmployeeEventData['changes'] } })));
 }
 
 /** A login stays off while its owner has left a company they still hold a place in. */

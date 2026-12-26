@@ -26,6 +26,7 @@ import { addDays, businessDay } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx, Tx } from '../database/db';
 import { companies, employeeEvents, employeeLeavings, employeeLetters, employeeProperty, employees, employeeSalaries, memberships, users } from '../database/schema';
+import { owedShares } from '../finance/team-payouts.service';
 import { GAPS } from './employees.service';
 import { hrRefuse } from './hr.errors';
 import { unusedDays } from './leave.service';
@@ -100,10 +101,12 @@ export class LeavingService {
              (select coalesce(sum(c.left_over), 0) from finance_staff_cash c join finance_payments p on p.id = c.payment_id where c.company_id = ${e.companyId} and lower(trim(p.payee)) in (lower(${e.name}::text), lower(${e.nameAr}::text))) as cash,
              (select coalesce(sum(a.amount - coalesce((select sum(r.amount) from advance_repayments r where r.advance_id = a.id), 0)), 0) from employee_advances a
                 join finance_payments p on p.advance_id = a.id and p.status = 'PAID' and finance_payment_live(p.id) where a.employee_id = ${e.id}) as advance,
+             (select coalesce(sum(t.amount - t.paid), 0) from (${owedShares(sql`s.company_id = ${e.companyId} and s.user_id = ${e.userId}`)}) t) as commission,
+             (select count(*) from interviews i where i.company_id = ${e.companyId} and i.interviewer_id = ${e.userId} and i.cancelled_at is null and i.at > ${new Date().toISOString()}::timestamptz)::int as interviews,
              (select count(*) from employee_letters x where x.employee_id = ${e.id} and x.kind = 'EXPERIENCE' and x.status = 'READY')::int as letter`);
     const r = rows[0];
     const days = l.settledRunId ? 0 : await unusedDays(this.db, e, l.lastDay);
-    const n: Record<LeaveStep, number> = { LOGIN: Number(r.login), PROPERTY: Number(r.property), CASH: Number(r.cash), ADVANCE: Number(r.advance), DAYS: days, CERTIFICATE: 0 };
+    const n: Record<LeaveStep, number> = { LOGIN: Number(r.login), PROPERTY: Number(r.property), CASH: Number(r.cash), ADVANCE: Number(r.advance), DAYS: days, COMMISSION: Number(r.commission), INTERVIEWS: Number(r.interviews), CERTIFICATE: 0 };
     return LEAVE_STEPS.map((step) => ({ step, n: n[step], done: step === 'CERTIFICATE' ? Number(r.letter) > 0 : n[step] === 0 }));
   }
 

@@ -22,7 +22,7 @@ import { Notice, PanelTitle } from '../../ui/ui';
     <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-6 gap-y-2 p-0">
       @for (s of steps(); track s.step) {
         <li class="flex items-start gap-2 text-sm">
-          <nv-icon [name]="s.done ? 'check' : 'clock'" [class]="s.done ? 'text-positive' : 'text-clock-ink'" />
+          <nv-icon [name]="s.done ? 'check' : 'clock'" class="shrink-0" [class]="s.done ? 'text-positive' : 'text-clock-ink'" />
           <span>{{ i.t('hr.moves.step.' + s.step) }}@if (!s.done) {<span class="block text-[13px] text-ink-muted">{{ left(s) }}</span>}</span>
         </li>
       }

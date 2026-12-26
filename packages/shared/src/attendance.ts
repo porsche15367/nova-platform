@@ -164,6 +164,8 @@ export interface AttendanceToday {
   away: ClientMeeting | null;
   /** They are asked to check in or out now. */
   due: 'IN' | 'OUT' | null;
+  /** Their first day, while it has not come yet. */
+  startsOn: string | null;
 }
 
 export type FixStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';

@@ -35,7 +35,7 @@ import { keyset, type Key } from '../common/page';
 import { businessDay } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx, Tx } from '../database/db';
-import { auditEvents, employeeDocuments, employeeEvents, employeeLeavings, employees, employeeSalaries, leaveAdjustments, memberships, orgUnits, users } from '../database/schema';
+import { auditEvents, employeeAdvances, employeeDocuments, employeeEvents, employeeLeavings, employees, employeeSalaries, leaveAdjustments, memberships, orgUnits, users } from '../database/schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrgService } from '../org/org.service';
 import { addFile } from './employment';
@@ -384,6 +384,11 @@ export class EmployeesService {
         .set({ status: 'CANCELLED', decidedBy: a.userId, decidedAt: new Date() })
         .where(and(eq(employeeSalaries.employeeId, id), eq(employeeSalaries.status, 'PENDING')));
       await this.leaves.endAll(tx, a.userId, id, b.day);
+      // Nothing is lent to someone with no salary left to pay it back from.
+      await tx
+        .update(employeeAdvances)
+        .set({ status: 'CANCELLED' })
+        .where(and(eq(employeeAdvances.employeeId, id), inArray(employeeAdvances.status, ['ASKED', 'AGREED']), sql`not exists (select 1 from finance_payments p where p.advance_id = ${employeeAdvances.id} and p.status <> 'CANCELLED')`));
       await this.log(tx, a, id, 'LEFT', { day: b.day, reason: b.reason });
     });
     return { ok: true };
