@@ -96,6 +96,27 @@ export function FooterBar({
   );
 }
 
+/**
+ * The scrolling content. It reads the bottom inset here, inside the sheet: a screen in the tabs has a bigger one,
+ * because the tab bar counts there, and that left an empty band above the buttons.
+ */
+const SheetBody = forwardRef<
+  BottomSheetScrollViewMethods,
+  { pinned: boolean; onOffset: (y: number) => void; children: ReactNode }
+>(function SheetBody({ pinned, onOffset, children }, ref) {
+  const insets = useSafeAreaInsets();
+  return (
+    <BottomSheetScrollView
+      ref={ref}
+      onScroll={(e) => onOffset(e.nativeEvent.contentOffset.y)}
+      contentContainerStyle={[s.body, { paddingBottom: endGap(insets.bottom) + (pinned ? FOOTER : 0) }]}
+      keyboardShouldPersistTaps="handled"
+    >
+      {children}
+    </BottomSheetScrollView>
+  );
+});
+
 interface Props {
   title: string;
   children: ReactNode;
@@ -208,14 +229,9 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet(
       // Not one grouped element, or screen readers can't reach the title, fields and buttons inside.
       accessible={false}
     >
-      <BottomSheetScrollView
-        ref={scrollRef}
-        onScroll={(e) => (offset.current = e.nativeEvent.contentOffset.y)}
-        contentContainerStyle={[s.body, { paddingBottom: endGap(insets.bottom) + (footer ? FOOTER : 0) }]}
-        keyboardShouldPersistTaps="handled"
-      >
+      <SheetBody ref={scrollRef} pinned={!!footer} onOffset={(y) => (offset.current = y)}>
         <SheetScrollContext.Provider value={scroll}>{children}</SheetScrollContext.Provider>
-      </BottomSheetScrollView>
+      </SheetBody>
     </BottomSheetModal>
   );
 });
