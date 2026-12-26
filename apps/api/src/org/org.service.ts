@@ -10,6 +10,7 @@ import { LiveSockets } from '../redis/live-sockets';
 import { hashPassword } from '../auth/password';
 import { hasRole, type Actor } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
+import { assertEmployed, assertMayWork, fileForLogin, keepsFiles, linkLogin } from '../hr/employment';
 import { askWhoTakesThem, nothingAfter, type AfterCommit, type Leaving, type LeavingHandler } from './leaving';
 
 export interface PlacedMember {
@@ -131,7 +132,7 @@ export class OrgService {
         and(eq(memberships.companyId, companyId), eq(memberships.userId, userId), eq(memberships.isActive, true)),
       );
     // Prefer the sales chain role if someone holds several.
-    const order: Role[] = ['SALESMAN', 'TEAM_LEADER', 'SALES_MANAGER', 'DIRECTOR', 'GM', 'OPERATIONS', 'FINANCE', 'ADMIN'];
+    const order: Role[] = ['SALESMAN', 'TEAM_LEADER', 'SALES_MANAGER', 'DIRECTOR', 'GM', 'OPERATIONS', 'FINANCE', 'HR', 'ADMIN'];
     const m = ms.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0];
     if (!m) return null;
     // A turned-off login holds no place in the chain: nobody can hand them a lead or count on them.
@@ -279,14 +280,21 @@ export class OrgService {
     return u;
   }
 
-  /** Creates a login and places it in one transaction: if the placement is refused, there is no login either. */
+  /**
+   * Creates a login and places it in one transaction: if the placement is refused, there is no login either.
+   * Where the company keeps employee files, the login is for one of them and takes its name and phone.
+   */
   async createPlacedUser(
     actor: Actor,
-    input: { name: string; email: string; phone?: string | null; password: string; companyId: string; orgUnitId: string; role: Role },
+    input: { employeeId?: string; name?: string; email: string; phone?: string | null; password: string; companyId: string; orgUnitId: string; role: Role },
   ) {
     const { companyId, orgUnitId, role } = input;
     return this.db.transaction(async (tx) => {
-      const u = await this.createUser(tx, input);
+      const file = (await keepsFiles(tx, companyId)) ? await fileForLogin(tx, companyId, input.employeeId) : null;
+      const name = file?.name ?? input.name;
+      if (!name) throw new BadRequestException('Name is required');
+      const u = await this.createUser(tx, { name, phone: file ? file.phone : input.phone, email: input.email, password: input.password });
+      if (file) await linkLogin(tx, file.id, u.id);
       const { unit } = await this.place(tx, actor, { userId: u.id, companyId, orgUnitId, role });
       await logAudit(tx, { companyId, actorId: actor.userId, subjectId: u.id, type: 'LOGIN_CREATED', data: { role, unit } });
       return u;
@@ -337,6 +345,7 @@ export class OrgService {
         throw new ForbiddenException('You can only manage people below you');
       }
     }
+    await assertEmployed(tx, actor, input.companyId, input.userId);
     if (input.role === 'TEAM_LEADER' || input.role === 'SALES_MANAGER') {
       const head = await this.headOf(input.companyId, input.orgUnitId, input.role, tx);
       if (head && head.userId !== input.userId) {
@@ -606,7 +615,8 @@ export class OrgService {
     await this.assertCanManage(actor, userId);
     const after = await this.db.transaction(async (tx) => {
       const [was] = await tx.select({ isActive: users.isActive }).from(users).where(eq(users.id, userId)).for('update');
-      if (!active) await this.assertTakers(tx, { userId }, handover);
+      if (active) await assertMayWork(tx, userId);
+      else await this.assertTakers(tx, { userId }, handover);
       await tx
         .update(users)
         .set(active ? { isActive: true, failedLogins: 0, lockedUntil: null } : { isActive: false })
@@ -716,6 +726,8 @@ const ROLE_RANK: Record<Role, number> = {
   OPERATIONS: 1,
   // Whoever holds this role changes the company's books, which the GM can only read: only the CEO gives it or manages its login.
   FINANCE: 3,
+  // Whoever holds this role sees everyone's salary and papers.
+  HR: 3,
 };
 const CEO_RANK = 4;
 

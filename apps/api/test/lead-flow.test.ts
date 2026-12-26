@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { sql } from 'drizzle-orm';
-import { resetInfra } from './setup';
+import { newEmployee, resetInfra } from './setup';
 import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
@@ -336,7 +336,7 @@ describe('people admin', () => {
     const gm = await as('gm@nova.test');
     const r = await gm
       .post('/api/org/users')
-      .send({ name: 'Nour Saad', email: 'Nour@nova.test', password: 'first-pass-123', orgUnitId: seed.units.team3, role: 'SALESMAN' })
+      .send({ employeeId: await newEmployee(db, seed.companyId, 'Nour Saad'), email: 'Nour@nova.test', password: 'first-pass-123', orgUnitId: seed.units.team3, role: 'SALESMAN' })
       .expect(201);
     expect(r.body.email).toBe('nour@nova.test');
     expect((await login('nour@nova.test', 'first-pass-123')).status).toBe(200);
@@ -348,7 +348,7 @@ describe('people admin', () => {
 
   it('does not leave a login behind when the placement is wrong', async () => {
     const gm = await as('gm@nova.test');
-    const body = { name: 'Wrong Place', email: 'wrong@nova.test', password: 'first-pass-123', orgUnitId: seed.units.omarUnit, role: 'SALESMAN' };
+    const body = { employeeId: await newEmployee(db, seed.companyId, 'Wrong Place'), email: 'wrong@nova.test', password: 'first-pass-123', orgUnitId: seed.units.omarUnit, role: 'SALESMAN' };
     await gm.post('/api/org/users').send(body).expect(400);
     await gm.post('/api/org/users').send({ ...body, orgUnitId: seed.units.team1 }).expect(201);
   });

@@ -46,6 +46,9 @@ function initials(name: string) {
           } @else if (canManage()) {
             <a routerLink="/admin/people" class="btn btn-secondary">{{ i.t('profile.manage') }}</a>
           }
+          @if (p.isSelf && !p.isCeo && s.modules().has('hr')) {
+            <a routerLink="/my-work" class="btn btn-secondary"><nv-icon name="id-card" />{{ i.t('hr.mine.title') }}</a>
+          }
         </div>
       </section>
 
@@ -176,7 +179,7 @@ function initials(name: string) {
 })
 export class ProfilePage {
   protected readonly i = inject(I18n);
-  private readonly s = inject(Session);
+  protected readonly s = inject(Session);
   /** From the route /people/:id. Empty on /profile, which shows your own. */
   readonly id = input<string>();
   protected readonly q = query(

@@ -5,7 +5,7 @@ import { api, ApiError } from './api';
 import { FINANCE_HOME } from './finance-nav';
 
 export type AnyRole = Role | 'CEO';
-const ROLE_ORDER: AnyRole[] = ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'FINANCE', 'ADMIN', 'SALESMAN'];
+const ROLE_ORDER: AnyRole[] = ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'FINANCE', 'HR', 'ADMIN', 'SALESMAN'];
 
 /** Who is signed in, and their roles in the active company. */
 @Injectable({ providedIn: 'root' })
@@ -58,6 +58,7 @@ export class Session {
 export function homeOf(s: Session): string {
   const role = s.primaryRole();
   if (role === 'FINANCE' && s.modules().has('finance')) return FINANCE_HOME;
+  if (role === 'HR') return s.modules().has('hr') ? '/employees' : '/notifications';
   if (s.modules().has('brokerage')) return homeFor(role);
   if (role === 'CEO') return '/group';
   if (role === 'GM' || role === 'ADMIN') return '/admin';
@@ -80,6 +81,8 @@ export function homeFor(role: AnyRole): string {
       return '/intake';
     case 'FINANCE':
       return '/deals';
+    case 'HR':
+      return '/employees';
     default:
       return '/leads';
   }

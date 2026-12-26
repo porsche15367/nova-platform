@@ -49,6 +49,11 @@ import {
   PROPERTY_STATUSES,
   PROPERTY_TYPES,
   ROLES,
+  type ContractKind,
+  type EmployeeEventData,
+  type EmployeeEventType,
+  type EmployeePaper,
+  type SalaryStatus,
   type AccountPurpose,
   type AuditData,
   type AuditType,
@@ -208,6 +213,137 @@ export const auditEvents = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('audit_events_page_idx').on(t.companyId, t.id.desc().nullsLast())],
+);
+
+// ---------- Employees ----------
+
+/**
+ * Everyone who works in a company, with a login or without. Logins and places in the org chart are given only to people
+ * who have a file here. A linked file always has its login's name and phone: a trigger in 0045_employee_rules.sql keeps them.
+ */
+export const employees = pgTable(
+  'employees',
+  {
+    id: id(),
+    companyId: companyId(),
+    /** 1, 2, 3 in each company. */
+    number: integer('number').notNull(),
+    userId: uuid('user_id').references(() => users.id),
+    name: text('name').notNull(),
+    nameAr: text('name_ar'),
+    phone: text('phone'),
+    /** A national ID, which also holds the birth date, or a passport. */
+    idNumber: text('id_number'),
+    address: text('address'),
+    emergencyName: text('emergency_name'),
+    emergencyPhone: text('emergency_phone'),
+    jobTitle: text('job_title'),
+    startDate: date('start_date'),
+    trialEnd: date('trial_end'),
+    contractKind: text('contract_kind').$type<ContractKind>(),
+    contractEnd: date('contract_end'),
+    insuranceNumber: text('insurance_number'),
+    bankName: text('bank_name'),
+    bankAccount: text('bank_account'),
+    leftOn: date('left_on'),
+    leftReason: text('left_reason'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('employees_number_uq').on(t.companyId, t.number),
+    uniqueIndex('employees_user_uq').on(t.companyId, t.userId),
+    uniqueIndex('employees_id_number_uq').on(t.companyId, t.idNumber),
+    index('employees_page_idx').on(t.companyId, t.name, t.id),
+    index('employees_user_idx').on(t.userId),
+    check('employees_contract_ck', sql`${t.contractEnd} is null or ${t.contractKind} = 'FIXED'`),
+  ],
+);
+
+/** What someone is paid a month, from a day on. HR asks and the CEO approves. Never overwritten: a raise is a new line. */
+export const employeeSalaries = pgTable(
+  'employee_salaries',
+  {
+    id: id(),
+    companyId: companyId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    /** In piasters. */
+    salary: bigint('salary', { mode: 'number' }).notNull(),
+    allowances: bigint('allowances', { mode: 'number' }).notNull(),
+    startsOn: date('starts_on').notNull(),
+    reason: text('reason'),
+    status: text('status').$type<SalaryStatus>().notNull(),
+    askedBy: uuid('asked_by')
+      .notNull()
+      .references(() => users.id),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('employee_salaries_idx').on(t.employeeId, t.startsOn.desc()),
+    uniqueIndex('employee_salaries_one_waiting_uq').on(t.employeeId).where(sql`${t.status} = 'PENDING'`),
+    check('employee_salaries_amount_ck', sql`${t.salary} > 0 and ${t.allowances} >= 0`),
+  ],
+);
+
+/** Copies of an employee's papers, apart from the sales attachments: only HR, the CEO and the employee open them. */
+export const employeeDocuments = pgTable(
+  'employee_documents',
+  {
+    id: id(),
+    companyId: companyId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    kind: text('kind').$type<EmployeePaper>().notNull(),
+    storageKey: text('storage_key').notNull(),
+    fileName: text('file_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    size: integer('size').notNull(),
+    expiresOn: date('expires_on'),
+    uploadedBy: uuid('uploaded_by')
+      .notNull()
+      .references(() => users.id),
+    /** Taken off the file. The copy itself is kept. */
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('employee_documents_idx').on(t.employeeId)],
+);
+
+/** What happened to a file. Append-only, and apart from the admin record, because the GM reads that and it would show salaries. */
+export const employeeEvents = pgTable(
+  'employee_events',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    companyId: companyId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    type: text('type').$type<EmployeeEventType>().notNull(),
+    actorId: uuid('actor_id').references(() => users.id),
+    data: jsonb('data').$type<EmployeeEventData>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index('employee_events_idx').on(t.employeeId, t.id.desc())],
+);
+
+/** Which dates HR was already told about, so nobody is told twice. A changed date is a new one. */
+export const employeeReminders = pgTable(
+  'employee_reminders',
+  {
+    /** The employee, or the paper. */
+    subjectId: uuid('subject_id').notNull(),
+    kind: text('kind').$type<'CONTRACT' | 'TRIAL' | 'PAPER'>().notNull(),
+    day: date('day').notNull(),
+    /** Ahead of the day, or on it. */
+    onDay: boolean('on_day').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.subjectId, t.kind, t.day, t.onDay] })],
 );
 
 // ---------- Rules and targets ----------

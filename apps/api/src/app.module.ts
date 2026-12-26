@@ -10,6 +10,7 @@ import { ClockModule } from './clock/clock.module';
 import { BrokerageModule } from './brokerage.module';
 import { CollectionsModule } from './collections/collections.module';
 import { FinanceModule } from './finance/finance.module';
+import { HrModule } from './hr/hr.module';
 import { HealthController } from './health/health.controller';
 
 @Module({
@@ -25,6 +26,7 @@ import { HealthController } from './health/health.controller';
     BrokerageModule,
     FinanceModule,
     CollectionsModule,
+    HrModule,
   ],
   controllers: [HealthController],
 })

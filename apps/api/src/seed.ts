@@ -3,6 +3,7 @@ import type { Role } from '@nova/shared';
 import { createDb, type Db } from './database/db';
 import { companies, memberships, orgUnits, users } from './database/schema';
 import { hashPassword } from './auth/password';
+import { ensureEmployeeFiles, seedHr } from './demo/hr';
 import { ensureGroup } from './group';
 
 /**
@@ -84,6 +85,7 @@ export async function seedDemo(db: Db, password = demoPassword()) {
     ids[email] = u.id;
     if (role !== 'CEO') await db.insert(memberships).values({ userId: u.id, companyId: nova.c.id, orgUnitId: unitId, role });
   }
+  await ensureEmployeeFiles(db);
 
   return {
     skipped: false as const,
@@ -134,6 +136,7 @@ if (require.main === module) {
       console.log(r.skipped ? 'Demo data already there' : 'Demo data added. Sign in as gm@nova.test');
       await tidyDemo(db);
       if (await ensureSuperAdmin(db)) console.log('Super admin added: admin@nova.test');
+      console.log('Demo employee files:', JSON.stringify(await seedHr(db, demoPassword())));
       const { seedInventory } = await import('./demo/inventory');
       console.log('Demo inventory:', JSON.stringify(await seedInventory(db)));
       const { seedCampaigns } = await import('./demo/campaigns');

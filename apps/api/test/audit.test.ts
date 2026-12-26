@@ -3,7 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { and, eq, sql } from 'drizzle-orm';
 import { DEFAULT_RULES, type AuditItem } from '@nova/shared';
-import { resetInfra } from './setup';
+import { newEmployee, resetInfra } from './setup';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
 import { DB } from '../src/common/tokens';
@@ -81,7 +81,7 @@ describe('record of admin changes', () => {
     const root = (await db.select().from(orgUnits).where(and(eq(orgUnits.companyId, seed.companyId), sql`parent_id is null`)))[0];
     const { body: u } = await gm
       .post('/api/org/users')
-      .send({ name: 'Laila Test', email: 'laila@nova.test', password: 'laila-password-1', orgUnitId: t3, role: 'SALESMAN' })
+      .send({ employeeId: await newEmployee(db, seed.companyId, 'Laila Test'), email: 'laila@nova.test', password: 'laila-password-1', orgUnitId: t3, role: 'SALESMAN' })
       .expect(201);
     expect(await last()).toMatchObject({ type: 'LOGIN_CREATED', subject: { name: 'Laila Test' }, data: { role: 'SALESMAN', unit: 'Team 3' } });
 
@@ -104,7 +104,7 @@ describe('record of admin changes', () => {
     const n = await count();
     await (await as('gm'))
       .post('/api/org/users')
-      .send({ name: 'Too High', email: 'too.high@nova.test', password: 'too-high-password', orgUnitId: await team('Team 3'), role: 'GM' })
+      .send({ employeeId: await newEmployee(db, seed.companyId, 'Too High'), email: 'too.high@nova.test', password: 'too-high-password', orgUnitId: await team('Team 3'), role: 'GM' })
       .expect(403);
     expect(await count()).toBe(n);
     expect(await db.select().from(users).where(eq(users.email, 'too.high@nova.test'))).toHaveLength(0);

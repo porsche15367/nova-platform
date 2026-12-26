@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { and, eq, sql } from 'drizzle-orm';
-import { resetInfra } from './setup';
+import { newEmployee, resetInfra } from './setup';
 import { campaign } from './campaigns';
 import { createApp } from '../src/main';
 import { seedDemo } from '../src/seed';
@@ -75,7 +75,7 @@ afterAll(async () => {
 describe('P0-1 ranks', () => {
   it('RK-01 an admin creating a new person as ADMIN is refused, and no half-made login is left behind', async () => {
     const a = await as('qadmin');
-    const body = { name: 'Rank Test', email: 'rank.test@nova.test', password: 'rank-test-pass-1', orgUnitId: (await rootOf(seed.companyId)).id, role: 'ADMIN' };
+    const body = { employeeId: await newEmployee(db, seed.companyId, 'Rank Test'), email: 'rank.test@nova.test', password: 'rank-test-pass-1', orgUnitId: (await rootOf(seed.companyId)).id, role: 'ADMIN' };
     expect((await a.post('/api/org/users').send(body)).status).toBe(403);
     expect((await a.post('/api/org/users').send({ ...body, role: 'GM' })).status).toBe(403);
     expect((await a.post('/api/org/users').send({ ...body, role: 'OPERATIONS' })).status).toBe(201);

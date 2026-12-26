@@ -3,7 +3,7 @@
 The Nova group's internal system. This first release is the **brokerage (sales) module**: leads from
 marketing, routed through Operations, sales managers, team leaders and salesmen, with a response clock
 on every hand-off, alerts up the chain, automatic switching, a full history, deals sent to Finance, and
-dashboards for every level up to the CEO. Finance has started with the accounting books and payments that the CEO approves before any money goes out, payment plans on deals, and the accountant's "To collect" list with its reminders, cheques received and given, matching bank statements, a monthly summary for the CEO, and suppliers with their invoices, never the same one twice, cash that staff hold until they settle it, regular payments such as rent, the profit and loss and balance sheet, and the commission each developer owes, with what is expected each month and paying the team its share, and tax rates entered as settings; HR and Back Office come later as their own modules.
+dashboards for every level up to the CEO. Finance has started with the accounting books and payments that the CEO approves before any money goes out, payment plans on deals, and the accountant's "To collect" list with its reminders, cheques received and given, matching bank statements, a monthly summary for the CEO, and suppliers with their invoices, never the same one twice, cash that staff hold until they settle it, regular payments such as rent, the profit and loss and balance sheet, and the commission each developer owes, with what is expected each month and paying the team its share, and tax rates entered as settings. HR has started with employee files; Back Office comes later as its own module.
 
 ## What's in the repo
 
@@ -18,6 +18,8 @@ A pnpm + Turborepo monorepo.
 | `packages/api-client` | One typed client for web and mobile | TypeScript |
 
 The finance module (`apps/api/src/finance`) keeps a company's books: the tree of accounts, entries, month locking and reports. Its rules (entries balance, posted entries never change, no money out without approval) are database triggers in `apps/api/drizzle/0015_finance_rules.sql`, with the cheque rules in `0022_cheque_rules.sql`. It is on for companies whose `modules` include `finance`.
+
+The HR module (`apps/api/src/hr`) keeps a file for everyone who works in a company whose `modules` include `hr`: details, papers, contract and salary, seen only by the HR role and the CEO, with each employee seeing their own under My work. HR asks for a salary and the CEO approves it. In such a company logins and places in the org chart go only to people who have a file (`src/hr/employment.ts`), so nobody is typed in from the org chart. A file and its login always share one name and phone; that rule, the fixed salaries and the append-only history are triggers in `apps/api/drizzle/0045_employee_rules.sql`. HR is told 30 days before a contract, trial period or paper ends, and on the day.
 
 The brokerage module (`apps/api/src/brokerage.module.ts`) depends only on the core (companies, org
 tree, users, settings, notifications, clock), never on HR or Finance, so it can be sold on its own.
@@ -135,7 +137,7 @@ pnpm --filter @nova/api start    # API on :4000, with the timer worker in-proces
 pnpm --filter @nova/web dev      # web on http://localhost:3000, proxies /api to :4000
 ```
 
-Demo logins (all `@nova.test`): `admin` (super admin, sees every company), `ceo`, `gm`, `director`, `ops`, `finance`, `omar` and `nadia` (sales
+Demo logins (all `@nova.test`): `admin` (super admin, sees every company), `ceo`, `gm`, `director`, `ops`, `finance`, `hr`, `omar` and `nadia` (sales
 managers), `mahmoud`, `hady`, `tarek` (team leaders), `youssef`, `mona`, `ahmed.samir`, `rania`,
 `karim`, `dina`, `sherif`, `hana` (salesmen).
 

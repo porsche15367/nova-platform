@@ -28,7 +28,7 @@ interface NavItem {
   roles: AnyRole[];
   badge?: 'callbacks' | 'meetings' | 'alerts' | 'myLeads';
   /** Shown only when the active company runs this module. */
-  module?: 'brokerage' | 'finance';
+  module?: 'brokerage' | 'finance' | 'hr';
 }
 
 const NAV: NavItem[] = [
@@ -50,7 +50,9 @@ const NAV: NavItem[] = [
   { href: '/payment-plans', module: 'brokerage', label: 'nav.plans', icon: 'calendar', roles: ['OPERATIONS', 'ADMIN'] },
   // Shown as the Finance section, with its own groups.
   { href: '/accounting', module: 'finance', label: 'nav.finance', icon: 'book', roles: ['CEO', 'GM', 'FINANCE'] },
-  { href: '/notifications', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'ADMIN'], badge: 'alerts' },
+  { href: '/employees', module: 'hr', label: 'nav.hr', icon: 'id-card', roles: ['CEO', 'HR'] },
+  { href: '/my-work', module: 'hr', label: 'nav.mine', icon: 'user', roles: ['GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'HR', 'ADMIN'] },
+  { href: '/notifications', label: 'nav.alerts', icon: 'bell', roles: ['CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER', 'OPERATIONS', 'SALESMAN', 'FINANCE', 'HR', 'ADMIN'], badge: 'alerts' },
   { href: '/rules', module: 'brokerage', label: 'nav.rules', icon: 'sliders', roles: ['CEO', 'GM'] },
   { href: '/admin', label: 'nav.admin', icon: 'org', roles: ['CEO', 'GM', 'ADMIN'] },
 ];

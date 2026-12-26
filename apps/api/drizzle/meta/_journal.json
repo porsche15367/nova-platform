@@ -309,6 +309,20 @@
       "when": 1798233569333,
       "tag": "0043_sales_gaps",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798303285145,
+      "tag": "0044_employees",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798303322821,
+      "tag": "0045_employee_rules",
+      "breakpoints": true
     }
   ]
 }

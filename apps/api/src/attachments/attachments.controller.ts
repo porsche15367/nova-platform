@@ -22,10 +22,8 @@ import { attachments, deals } from '../database/schema';
 import { hasRole } from '../auth/actor';
 import { CurrentActor, Public, type CompanyActor } from '../auth/decorators';
 import { AccessService } from '../leads/access.service';
+import { FILE_TYPES, MAX_FILE_BYTES } from './file-types';
 import { StorageService } from './storage.service';
-
-const ALLOWED = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'];
-const MAX_BYTES = 15 * 1024 * 1024;
 
 @Controller('attachments')
 export class AttachmentsController {
@@ -37,10 +35,10 @@ export class AttachmentsController {
 
   /** Upload one contract page. It stays unattached until the deal is saved with it. */
   @Post()
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_BYTES } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_FILE_BYTES } }))
   async upload(@CurrentActor() a: CompanyActor, @UploadedFile() file?: Express.Multer.File) {
     if (!file) throw new BadRequestException('No file');
-    if (!ALLOWED.includes(file.mimetype)) throw new BadRequestException('Use a PDF or a photo (JPG, PNG, WEBP, HEIC)');
+    if (!FILE_TYPES.includes(file.mimetype)) throw new BadRequestException('Use a PDF or a photo (JPG, PNG, WEBP, HEIC)');
     const key = `${a.companyId}/contracts/${randomUUID()}`;
     await this.storage.put(key, file.buffer, file.mimetype);
     const [row] = await this.db

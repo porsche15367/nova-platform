@@ -20,7 +20,7 @@ interface StoredFile {
 }
 
 /**
- * A second copy of every uploaded contract page, in the backup storage. The database says which files should exist.
+ * A second copy of every uploaded contract page and employee paper, in the backup storage. The database says which files should exist.
  * Copies are never overwritten or deleted here, so losing or damaging an original can't spread to its copy.
  */
 @Injectable()
@@ -104,7 +104,8 @@ export class FilesBackupService {
   private async files(): Promise<StoredFile[]> {
     return withClient(env().DATABASE_URL, async (c) => {
       const { rows } = await c.query<StoredFile>(
-        'select id, storage_key as key, mime_type as type, size from attachments order by created_at, id',
+        `select id, storage_key as key, mime_type as type, size, created_at from attachments
+         union all select id, storage_key, mime_type, size, created_at from employee_documents order by created_at, id`,
       );
       return rows;
     });
@@ -154,5 +155,5 @@ function pick<T>(from: T[], n: number): T[] {
 /** Ids only: file names can hold a client's name. */
 function problem(what: string, list: string[]): string {
   const more = list.length > 5 ? ` and ${list.length - 5} more` : '';
-  return `${list.length} contract pages ${what}: ${list.slice(0, 5).join(', ')}${more}`;
+  return `${list.length} files ${what}: ${list.slice(0, 5).join(', ')}${more}`;
 }

@@ -10,6 +10,7 @@ import { Session } from '../../core/session';
 import { Select, type SelectOption } from '../../ui/select';
 import { Empty, Notice, PageHeader, type Msg } from '../../ui/ui';
 import { Side } from './people';
+import { PlaceEmployee } from './place-employee';
 import { AdminTabs } from './tabs';
 
 function initials(name: string) {
@@ -90,7 +91,7 @@ export class OrgNode {
 /** The company's org chart. Pick a box to see who is in it, rename it, add a unit under it, or remove it. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, AdminTabs, Empty, Notice, OrgNode, PageHeader, Select, Side],
+  imports: [FormsModule, RouterLink, AdminTabs, Empty, Notice, OrgNode, PageHeader, PlaceEmployee, Select, Side],
   host: { class: 'contents' },
   template: `
     <nv-page-header [title]="i.t('nav.admin')" [subtitle]="i.t('admin.orgSubtitle', { company: s.companyName() })" />
@@ -155,6 +156,12 @@ export class OrgNode {
               }
             </ul>
           </div>
+
+          @if (s.modules().has('hr') && tree.data(); as t) {
+            @for (key of [n.unit.id]; track key) {
+              <nv-place-employee [tree]="t" [unitId]="n.unit.id" (placed)="placed()" />
+            }
+          }
 
           @if (kindsUnder(n.unit.kind).length) {
             <form class="flex flex-col gap-3 px-5 py-4" (submit)="$event.preventDefault(); add(n)">
@@ -246,6 +253,10 @@ export class OrgPage {
     }
   }
 
+  protected async placed() {
+    await this.tree.reload();
+    this.registry.invalidate('people');
+  }
   async rename(n: ChartNode) {
     if (await this.run(() => api.org.renameUnit(n.unit.id, this.draft.trim()), this.i.t('admin.saved'))) this.editing.set(false);
   }
