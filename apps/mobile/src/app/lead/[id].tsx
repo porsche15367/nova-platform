@@ -27,7 +27,7 @@ import { EditReferrer } from '@/features/leads/referrer';
 import { RecordOutcome } from '@/features/leads/record-outcome';
 import { InfoList, ltr, Panel, ResponseClock, SectionTitle, StateView, StatusBadge } from '@/ui/bits';
 import { Button } from '@/ui/button';
-import { useSheet } from '@/ui/sheet';
+import { endGap, useSheet } from '@/ui/sheet';
 import { Text } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
@@ -240,7 +240,7 @@ export default function LeadScreen() {
         <View
           style={[
             s.bar,
-            { backgroundColor: c.surface, borderTopColor: c.line, paddingBottom: insets.bottom + space.sm },
+            { backgroundColor: c.surface, borderTopColor: c.line, paddingBottom: endGap(insets.bottom) },
           ]}
         >
           <Button
@@ -266,7 +266,7 @@ export default function LeadScreen() {
         <View
           style={[
             s.bar,
-            { backgroundColor: c.surface, borderTopColor: c.line, paddingBottom: insets.bottom + space.sm },
+            { backgroundColor: c.surface, borderTopColor: c.line, paddingBottom: endGap(insets.bottom) },
           ]}
         >
           <Button

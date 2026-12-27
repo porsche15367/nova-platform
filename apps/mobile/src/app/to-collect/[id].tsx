@@ -21,7 +21,7 @@ import { usePullRefresh } from '@/lib/use-pull-refresh';
 import { useColors } from '@/lib/use-theme';
 import { Badge, InfoList, ltr, Notice, Panel, SectionTitle, StateView } from '@/ui/bits';
 import { Button } from '@/ui/button';
-import { useSheet } from '@/ui/sheet';
+import { endGap, useSheet } from '@/ui/sheet';
 import { Text } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { FollowSheet, PaidSheet, RemindSheet, RemoveSheet } from '@/features/collect/collect-sheets';
@@ -159,7 +159,7 @@ export default function CollectDeal() {
         <View
           style={[
             s.bar,
-            { backgroundColor: c.surface, borderTopColor: c.line, paddingBottom: insets.bottom + space.sm },
+            { backgroundColor: c.surface, borderTopColor: c.line, paddingBottom: endGap(insets.bottom) },
           ]}
         >
           {d.open && d.next ? (
