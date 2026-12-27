@@ -5,7 +5,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { pageQuery } from '../common/page';
 import { CurrentActor, NoCompanyNeeded, Roles, type CompanyActor } from '../auth/decorators';
 import type { Actor } from '../auth/actor';
-import { OrgService } from './org.service';
+import { OrgAdminService } from './org-admin.service';
 
 const companySchema = z.object({
   name: z.string().min(2).max(120),
@@ -46,7 +46,7 @@ const membershipSchema = z.object({
 
 @Controller('org')
 export class OrgController {
-  constructor(private readonly org: OrgService) {}
+  constructor(private readonly org: OrgAdminService) {}
 
   @NoCompanyNeeded()
   @Get('companies')
