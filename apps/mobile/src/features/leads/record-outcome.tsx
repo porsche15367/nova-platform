@@ -2,7 +2,7 @@ import {
   dayAfter,
   DEAL_ACTIONS,
   fmtDay,
-  LEAD_ACTIONS,
+  actionsFor,
   LOST_REASONS,
   MEETING_PLACES,
   MEETING_RESULTS,
@@ -272,7 +272,7 @@ export const RecordOutcome = forwardRef<SheetRef, Props>(function RecordOutcome(
         label={i.t(askResult ? 'leads.whatNext' : 'leads.whatHappened')}
         value={action}
         onChange={(a) => setAction(a)}
-        options={LEAD_ACTIONS.map((a) => ({ key: a, label: i.t(`actions.${a}`) }))}
+        options={actionsFor(lead).map((a) => ({ key: a, label: i.t(`actions.${a}`) }))}
       />
       {action === 'CALL_BACK' ? (
         <DateTimeField

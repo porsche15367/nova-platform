@@ -41,7 +41,7 @@ import { hrRefuse } from './hr.errors';
 type Employee = typeof employees.$inferSelect;
 type DayRow = typeof attendanceDays.$inferSelect;
 type Leave = typeof leaveRequests.$inferSelect;
-type Meeting = { leadId: string; client: string; at: Date };
+type Meeting = { leadId: string; client: string; at: Date; ahead: boolean };
 
 /** What a company's calendar says: its hours, and the days off among the days asked about. */
 export interface WorkCalendar {
@@ -108,7 +108,8 @@ export class AttendanceService {
 
   /**
    * Each person's client meetings outside the office on these days, the earliest first. A meeting counts when it was booked
-   * before its time and nothing else was recorded with the client before it, so a moved or cancelled one doesn't. The
+   * before its time and nothing else was recorded with the client before it, so a moved or cancelled one doesn't. `ahead`
+   * marks the ones booked before that day. The
    * record of actions never changes, so neither does the answer.
    */
   async meetings(companyId: string, userIds: string[], from: string, to: string, db: DbOrTx = this.db): Promise<Map<string, Meeting[]>> {
@@ -116,7 +117,7 @@ export class AttendanceService {
     if (!userIds.length) return by;
     const tz = env().BUSINESS_TZ;
     const { rows } = await db.execute(sql`
-      select a.user_id, a.lead_id, a.meeting_at, c.name, (a.meeting_at at time zone ${tz})::date::text as day
+      select a.user_id, a.lead_id, a.meeting_at, c.name, a.created_at < (a.meeting_at at time zone ${tz})::date::timestamp at time zone ${tz} as ahead, (a.meeting_at at time zone ${tz})::date::text as day
         from lead_actions a
         join ${leads} l on l.id = a.lead_id join ${clients} c on c.id = l.client_id
        where a.company_id = ${companyId} and a.user_id in (${sql.join(userIds.map((u) => sql`${u}::uuid`), sql`, `)})
@@ -126,14 +127,17 @@ export class AttendanceService {
        order by a.meeting_at`);
     for (const r of rows) {
       const key = `${r.user_id}:${r.day}`;
-      by.set(key, [...(by.get(key) ?? []), { leadId: r.lead_id as string, client: r.name as string, at: new Date(r.meeting_at as string) }]);
+      by.set(key, [...(by.get(key) ?? []), { leadId: r.lead_id as string, client: r.name as string, at: new Date(r.meeting_at as string), ahead: r.ahead as boolean }]);
     }
     return by;
   }
 
-  /** The meeting that is at or before the start of work, which stands for the morning check-in. */
+  /**
+   * The meeting that is at or before the start of work, which stands for the morning check-in. It has to be booked before the
+   * day: one booked that same morning would let anyone excuse themselves for being late or not coming.
+   */
   morning(list: Meeting[] | undefined, dueIn: string | null): Meeting | null {
-    const first = list?.[0];
+    const first = list?.find((m) => m.ahead);
     return first && dueIn && minutesOf(businessTime(first.at)) <= minutesOf(dueIn) ? first : null;
   }
 
@@ -225,6 +229,17 @@ export class AttendanceService {
       .innerJoin(orgUnits, eq(orgUnits.id, memberships.orgUnitId))
       .where(and(eq(memberships.companyId, a.companyId), eq(memberships.isActive, true), or(inArray(orgUnits.id, own), inArray(orgUnits.parentId, own)), ne(memberships.userId, a.userId)));
     return rows.map((r) => r.userId);
+  }
+
+  /** How many clients someone has to meet or call back between two days, for whoever covers for them. */
+  async clientsBooked(companyId: string, userId: string, from: string, to: string): Promise<number> {
+    const tz = env().BUSINESS_TZ;
+    const at = sql`case ${leads.status} when 'MEETING' then ${leads.meetingAt} when 'CALL_BACK' then ${leads.callbackAt} end`;
+    const [{ n }] = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(leads)
+      .where(and(eq(leads.companyId, companyId), eq(leads.holderUserId, userId), sql`${at} >= greatest(now(), ${from}::date::timestamp at time zone ${tz}) and ${at} < (${to}::date + 1)::timestamp at time zone ${tz}`));
+    return n;
   }
 
   /** How many client meetings of someone are booked between two days, wherever they are. */

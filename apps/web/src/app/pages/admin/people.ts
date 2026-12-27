@@ -542,10 +542,12 @@ export class LoginSwitch {
             <nv-side [heading]="p.name" (closed)="openId.set(null)">
               <div class="px-5 py-3"><a class="link text-[13px] font-semibold" [routerLink]="['/people', p.userId]">{{ i.t('profile.title') }}</a></div>
               @let can = access(p);
-              @if (can === 'view') {
+              @if (can === 'view' || (can === 'self' && !p.isCeo)) {
                 <div class="flex flex-col gap-1 px-5 py-4 text-[13px] text-ink-muted">
                   <span dir="ltr">{{ p.email }}</span>
-                  @if (!p.isCeo) {
+                  @if (can === 'self') {
+                    <span>{{ i.t('admin.ownLogin') }}</span>
+                  } @else if (!p.isCeo) {
                     <span>{{ p.otherCompanies.length && rankOf(p) < myRank() ? i.t('admin.sharedLogin') : i.t('admin.notBelow') }}</span>
                   }
                 </div>

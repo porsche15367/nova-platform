@@ -364,15 +364,15 @@ export const employeeEvents = pgTable(
   (t) => [index('employee_events_idx').on(t.employeeId, t.id.desc())],
 );
 
-/** Which dates HR was already told about, so nobody is told twice. A changed date is a new one. */
+/** Which dates HR was already told about, and which requests still waited, so nobody is told twice. A changed date is a new one. */
 export const employeeReminders = pgTable(
   'employee_reminders',
   {
-    /** The employee, or the paper. */
+    /** The employee, the paper, or the request. */
     subjectId: uuid('subject_id').notNull(),
-    kind: text('kind').$type<'CONTRACT' | 'TRIAL' | 'PAPER'>().notNull(),
+    kind: text('kind').$type<'CONTRACT' | 'TRIAL' | 'PAPER' | 'LEAVE' | 'FIX' | 'ADVANCE'>().notNull(),
     day: date('day').notNull(),
-    /** Ahead of the day, or on it. */
+    /** Ahead of the day, or on it. For a request: the first reminder, or the one that goes a level up. */
     onDay: boolean('on_day').notNull(),
     sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
   },
@@ -1584,6 +1584,8 @@ export const financePayments = pgTable(
     heldKind: text('held_kind').$type<SupplierTaxKind>(),
     /** Staff cash: when the person should bring the receipts. */
     settleBy: date('settle_by', { mode: 'string' }),
+    /** Staff cash: who takes it, where the company keeps employee files. */
+    staffEmployeeId: uuid('staff_employee_id').references((): AnyPgColumn => employees.id),
     /** Pays this person of the sales team their shares of commission. */
     teamUserId: uuid('team_user_id').references(() => users.id),
     /** The regular payment it was prepared from, and which of its dates it pays. */

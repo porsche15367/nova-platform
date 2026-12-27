@@ -1,7 +1,8 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
-import { and, asc, eq, ne, notInArray, type SQL } from 'drizzle-orm';
+import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
+import { and, asc, eq, inArray, isNotNull, ne, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { HandoverChoice, HandoverPlan, LeadStage, PersonRef } from '@nova/shared';
-import type { DbOrTx, Tx } from '../database/db';
+import { DB } from '../common/tokens';
+import type { Db, DbOrTx, Tx } from '../database/db';
 import { leads, users } from '../database/schema';
 import { ClockService } from '../clock/clock.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -10,20 +11,24 @@ import { nothingAfter, type AfterCommit, type Leaving, type LeavingHandler } fro
 import { AssignmentService, type AssignResult } from './assignment.service';
 
 type LeadRow = typeof leads.$inferSelect;
+type Taker = PersonRef & { role: 'SALESMAN' | 'TEAM_LEADER' | 'SALES_MANAGER' };
 interface Takers {
-  manager: PersonRef | null;
-  team: PersonRef[];
+  manager: Taker | null;
+  team: Taker[];
 }
+type Returned = Awaited<ReturnType<AssignmentService['toOperations']>>;
 
 /**
  * Passes on the open leads of someone whose login or place is turned off, so no client is left with a person who
  * can't sign in. A salesman's go to the team leader or to the rest of the team; a team leader's to the sales manager
- * or the team's salesmen; a sales manager's to the unit's team leaders. New leads waiting in Operations stay in the
+ * or the team's salesmen; a sales manager's to the unit's team leaders. With nobody to take them they go back to
+ * Operations, and the GM and the CEO are told. New leads waiting in Operations stay in the
  * queue, which all of Operations works.
  */
 @Injectable()
 export class HandoverService implements LeavingHandler, OnModuleInit {
   constructor(
+    @Inject(DB) private readonly db: Db,
     private readonly org: OrgService,
     private readonly assignment: AssignmentService,
     private readonly clock: ClockService,
@@ -37,28 +42,36 @@ export class HandoverService implements LeavingHandler, OnModuleInit {
   async plan(db: DbOrTx, who: Leaving): Promise<HandoverPlan> {
     const open = await db.select().from(leads).where(this.held(who));
     const takers = this.takersOf(db, who.userId);
-    let manager: PersonRef | null = null;
+    let manager = null as Taker | null;
     const team = new Set<string>();
     for (const l of open) {
       const t = await takers(l);
       manager ??= t.manager;
       for (const p of t.team) team.add(p.id);
     }
-    return { openLeads: open.length, manager, teammates: team.size };
+    return { openLeads: open.length, manager: manager && { id: manager.id, name: manager.name }, teammates: team.size };
   }
 
-  async handOver(tx: Tx, who: Leaving, choice: HandoverChoice, byUserId: string): Promise<AfterCommit> {
+  async handOver(tx: Tx, who: Leaving, choice: HandoverChoice, byUserId: string | null): Promise<AfterCommit> {
     const open = await tx.select().from(leads).where(this.held(who)).orderBy(asc(leads.assignedAt), asc(leads.id)).for('update');
+    return this.pass(tx, open, who.userId, choice, byUserId);
+  }
+
+  private async pass(tx: Tx, open: LeadRow[], leaverId: string, choice: HandoverChoice, byUserId: string | null): Promise<AfterCommit> {
     if (!open.length) return nothingAfter;
-    const takers = this.takersOf(tx, who.userId);
+    const takers = this.takersOf(tx, leaverId);
     const load = new Map<string, number>();
     const moved: AssignResult[] = [];
+    const left: Returned[] = [];
     for (const lead of open) {
       const t = await takers(lead);
       const manager = t.manager ? [t.manager] : [];
       // The choice first, then the other one: a team leader with no team, or a team with no leader.
       const pool = (choice === 'MANAGER' ? [manager, t.team] : [t.team, manager]).find((x) => x.length);
-      if (!pool) continue; // Nobody can take it. It stays put, and a manager can still move it by hand.
+      if (!pool) {
+        left.push(await this.assignment.toOperations(tx, lead, { userId: byUserId, reason: HANDOVER_REASON }));
+        continue;
+      }
       const fresh = pool.filter((p) => !load.has(p.id)).map((p) => p.id);
       for (const [id, n] of await this.assignment.openLoad(tx, lead.companyId, fresh)) load.set(id, n);
       const to = pool.reduce((best, p) => (load.get(p.id)! < load.get(best.id)! ? p : best));
@@ -67,6 +80,7 @@ export class HandoverService implements LeavingHandler, OnModuleInit {
           // Not reachable starts again as New with someone else; every other lead keeps where it got to.
           mode: lead.status === 'NOT_REACHABLE' ? 'RECYCLE' : 'MOVE',
           byUserId,
+          as: to.role,
           reason: HANDOVER_REASON,
           // Work already under way keeps its callbacks and meetings. A clock on all of it at once would only
           // raise alarms, so just the leads nobody has called yet are timed.
@@ -75,12 +89,68 @@ export class HandoverService implements LeavingHandler, OnModuleInit {
       );
       load.set(to.id, load.get(to.id)! + 1);
     }
-    const [leaver] = await tx.select({ name: users.name }).from(users).where(eq(users.id, who.userId));
-    return () => this.after(moved, leaver?.name ?? '', byUserId);
+    const [leaver] = await tx.select({ name: users.name }).from(users).where(eq(users.id, leaverId));
+    return () => this.after(moved, left, leaver?.name ?? '', byUserId);
+  }
+
+  /**
+   * A lead that is open again, such as after its deal was cancelled, while whoever had it no longer works here: it goes to
+   * their team leader or team, or back to Operations. Nothing happens while they still work.
+   */
+  async rescue(tx: Tx, lead: LeadRow, byUserId: string | null): Promise<AfterCommit> {
+    if (!lead.holderUserId || lead.stage === 'OPERATIONS') return nothingAfter;
+    if ((await this.org.position(lead.companyId, lead.holderUserId, tx, lead.stage))?.role === lead.stage) return nothingAfter;
+    return this.pass(tx, [lead], lead.holderUserId, 'MANAGER', byUserId);
+  }
+
+  /**
+   * The safety net: an open lead whose holder can't work it any more, whatever the reason, goes to someone who can. Moves
+   * and departures hand leads over themselves, so this normally finds nothing.
+   */
+  async sweep(): Promise<number> {
+    const stranded = await this.db
+      .select({ id: leads.id, companyId: leads.companyId, holderId: leads.holderUserId })
+      .from(leads)
+      .where(
+        and(
+          ne(leads.stage, 'OPERATIONS'),
+          isNotNull(leads.holderUserId),
+          notInArray(leads.status, ['NOT_INTERESTED', 'DONE_DEAL']),
+          sql`not exists (select 1 from memberships m join users u on u.id = m.user_id and u.is_active where m.user_id = ${leads.holderUserId} and m.company_id = ${leads.companyId} and m.is_active and m.role::text = ${leads.stage}::text)`,
+        ),
+      )
+      .orderBy(asc(leads.assignedAt))
+      .limit(200);
+    // By person, so whoever takes over gets one alert however many there are.
+    for (const key of new Set(stranded.map((l) => `${l.companyId}:${l.holderId}`))) {
+      const ids = stranded.filter((l) => `${l.companyId}:${l.holderId}` === key).map((l) => l.id);
+      const holderId = key.split(':')[1];
+      const after = await this.db.transaction(async (tx) => {
+        const open = await tx.select().from(leads).where(and(inArray(leads.id, ids), eq(leads.holderUserId, holderId))).orderBy(asc(leads.id)).for('update');
+        return this.pass(tx, open, holderId, 'MANAGER', null);
+      });
+      await after();
+    }
+    return stranded.length;
   }
 
   /** After the commit: stop the old clocks, start the new ones, and one alert per person however many leads they got. */
-  private async after(moved: AssignResult[], leaver: string, byUserId: string) {
+  private async after(moved: AssignResult[], left: Returned[], leaver: string, byUserId: string | null) {
+    for (const x of left) {
+      await this.clock.cancelExpiry(x.lead.id, x.clock.previousSeq);
+      if (x.clock.deadline) await this.clock.scheduleExpiry(x.lead.id, x.clock.seq, x.clock.deadline);
+    }
+    for (const companyId of new Set(left.map((x) => x.lead.companyId))) {
+      const n = left.filter((x) => x.lead.companyId === companyId).length;
+      const operations = (await this.org.membersByRole(companyId, ['OPERATIONS'])).map((m) => m.userId);
+      await this.notify.send([...operations, ...(await this.org.desk(companyId, 'GM')), ...(await this.org.ceoIds())], {
+        companyId,
+        type: 'LEADS_LEFT',
+        title: `${n} ${n === 1 ? 'lead' : 'leads'} from ${leaver} with nobody to take them`,
+        body: 'They are back with Operations, waiting to be handed out again.',
+        data: { n, holder: leaver, byUserId },
+      });
+    }
     const got = new Map<string, AssignResult[]>();
     for (const m of moved) {
       await this.clock.cancelExpiry(m.lead.id, m.clock.previousSeq);
@@ -126,12 +196,13 @@ export class HandoverService implements LeavingHandler, OnModuleInit {
 
   private async findTakers(db: DbOrTx, l: LeadRow, leaverId: string): Promise<Takers> {
     const c = l.companyId;
-    const people = async (unitIds: string[], role: 'SALESMAN' | 'TEAM_LEADER' | 'SALES_MANAGER') => {
+    const people = async (unitIds: string[], role: Taker['role']) => {
       const found = (await this.org.membersOf(c, unitIds, [role], db)).filter((m) => m.userId !== leaverId);
-      const out: PersonRef[] = [];
+      const out: Taker[] = [];
       for (const m of found) {
-        // Their main role decides where a lead lands, so someone who also sells elsewhere can't take it here.
-        if (!out.some((o) => o.id === m.userId) && (await this.org.position(c, m.userId, db))?.role === role) out.push({ id: m.userId, name: m.name });
+        // A lead lands in one place of theirs, so someone with the same role in another team too is left out if that is where it would go.
+        const pos = await this.org.position(c, m.userId, db, role);
+        if (!out.some((o) => o.id === m.userId) && pos?.orgUnitId === m.orgUnitId) out.push({ id: m.userId, name: m.name, role });
       }
       return out;
     };

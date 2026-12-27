@@ -152,7 +152,7 @@ describe('QA: who holds a unit (PR 14)', () => {
       .send({ action: 'DONE_DEAL', deal: { propertyId: unit, value: 2_950_000 }, contractAttachmentIds: await uploadPages('youssef') });
     expect(done.status, 'same lead closes: ' + JSON.stringify(done.body)).toBe(201);
     const fin = await as('finance');
-    for (const id of [done.body.dealId, deal]) await fin.put(`/api/deals/${id}/status`).send({ status: 'CANCELLED' }).expect(200);
+    for (const id of [done.body.dealId, deal]) await fin.put(`/api/deals/${id}/status`).send({ status: 'CANCELLED', reason: 'The client changed their mind' }).expect(200);
     const ok = await tryMona();
     expect(ok.status, JSON.stringify(ok.body)).toBe(201);
     expect((await holder('ops', unit)).body.holder?.salesmanName).toBe('Mona Ashraf');

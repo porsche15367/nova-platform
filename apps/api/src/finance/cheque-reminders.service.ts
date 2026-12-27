@@ -41,7 +41,7 @@ export class ChequeReminders {
   }
 
   private async ring(companyId: string, list: Array<Record<string, unknown>>) {
-    const to = (await this.org.membersByRole(companyId, ['FINANCE'])).map((m) => m.userId);
+    const to = await this.org.desk(companyId, 'FINANCE');
     if (list.length > ONE_BY_ONE) {
       await this.notify.send(to, { companyId, type: 'CHEQUE_MANY', title: `${list.length} cheques are due`, body: 'Check with the bank whether they cleared.', data: { n: list.length } });
       return;

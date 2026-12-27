@@ -65,6 +65,8 @@ const MESSAGES: Record<HrError, string> = {
   PAY_NEGATIVE: 'Someone would be paid less than nothing. Take off less this month',
   PAY_ACCOUNT: 'Payroll needs the account salaries are paid from',
   PAY_SELF: 'Someone else has to do this on your own pay',
+  PAY_OWN: 'Your own salary is in this payroll, so the CEO has to approve it. If payments are yours to approve, hand that over to them for the day',
+  PAY_CANCELLED: 'A deal whose commission is in this payroll was cancelled. Send the payroll back, and it is worked out again without it',
   PAY_APPROVER: 'You approve this payroll, so HR or the accountant sends it',
   PAY_PAID: 'Some of these salaries are already paid, so the payroll can’t be taken back',
   PAY_STARTED: 'Salaries were already paid through Nova, so the first month can’t change',

@@ -365,6 +365,20 @@
       "when": 1798309203645,
       "tag": "0051_hiring",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798338828110,
+      "tag": "0052_cycle_gaps",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798338883351,
+      "tag": "0053_cycle_rules",
+      "breakpoints": true
     }
   ]
 }

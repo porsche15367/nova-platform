@@ -13,7 +13,7 @@ const settleSchema = z.object({
 });
 const remindSchema = z.object({ at: z.iso.datetime(), reason: z.string().trim().min(3).max(300) });
 
-/** Cash people hold. Handing it over is a payment, so the approver sees it first. */
+/** Cash people hold. Handing it over is a payment, so the approver sees it first. Who may settle one is decided per person (canSettle). */
 @Controller('finance/staff-cash')
 @UseGuards(FinanceGuard)
 @Roles('FINANCE', 'GM')
@@ -30,6 +30,11 @@ export class StaffCashController {
     return this.staff.summary(a);
   }
 
+  @Get('people')
+  people(@CurrentActor() a: CompanyActor) {
+    return this.staff.people(writer(a));
+  }
+
   @Get(':id')
   get(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
     return this.staff.get(a, id);
@@ -37,7 +42,7 @@ export class StaffCashController {
 
   @Post(':id/settle')
   settle(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(settleSchema)) b: z.infer<typeof settleSchema>) {
-    return this.staff.settle(writer(a), id, b);
+    return this.staff.settle(a, id, b);
   }
 
   @Post(':id/remind')

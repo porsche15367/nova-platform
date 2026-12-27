@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CONTRACT_PAGES_REQUIRED, dayAfter, fmtDay, planSummary, VALUE_FAR, valueGap, type DealPlanChoice, type PlanChoices, DEAL_ACTIONS, LEAD_ACTIONS, LOST_REASONS, MEETING_PLACES, MEETING_RESULTS, meetingResultNeeded, NOT_REACHABLE_LIMIT, type LeadAction, type LeadSummary, type LostReason, type MeetingPlace, type MeetingResult, type PropertyItem } from '@nova/shared';
+import { CONTRACT_PAGES_REQUIRED, dayAfter, fmtDay, planSummary, VALUE_FAR, valueGap, type DealPlanChoice, type PlanChoices, DEAL_ACTIONS, actionsFor, LOST_REASONS, MEETING_PLACES, MEETING_RESULTS, meetingResultNeeded, NOT_REACHABLE_LIMIT, type LeadAction, type LeadSummary, type LostReason, type MeetingPlace, type MeetingResult, type PropertyItem } from '@nova/shared';
 import { api, type ApiError, debounced, errorMessage, query, QueryRegistry } from '../core/api';
 import { I18n } from '../core/i18n';
 import { refusal } from './campaign-dialog';
@@ -31,7 +31,7 @@ const UNIT_PICKER_MAX = 100;
     <fieldset class="m-0 border-0 p-0">
       <legend class="mb-3 p-0 text-lg leading-7 font-semibold">{{ i.t(askResult() ? 'leads.whatNext' : 'leads.whatHappened') }}</legend>
       <div class="grid grid-cols-4 gap-2 max-sm:grid-cols-2">
-        @for (a of actions; track a) {
+        @for (a of actions(); track a) {
           <button
             type="button"
             [attr.aria-pressed]="action() === a"
@@ -164,7 +164,7 @@ export class ActionForm {
   /** Shown in the Record outcome dialog: a pinned footer with Cancel beside Save. */
   readonly dialog = input(false);
   readonly cancel = output<void>();
-  protected readonly actions = LEAD_ACTIONS;
+  protected readonly actions = computed(() => actionsFor(this.lead()));
   protected readonly action = signal<LeadAction | null>(null);
   protected readonly date = signal('');
   protected readonly time = signal('');

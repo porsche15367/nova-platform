@@ -141,7 +141,7 @@ export class CommissionReminders {
       if (mine) byCompany.set(r.company_id as string, [...(byCompany.get(r.company_id as string) ?? []), r]);
     }
     for (const [companyId, list] of byCompany) {
-      const to = (await this.org.membersByRole(companyId, ['FINANCE'])).map((m) => m.userId);
+      const to = await this.org.desk(companyId, 'FINANCE');
       if (list.length > ONE_BY_ONE) {
         await this.notify.send(to, { companyId, type: 'COMMISSION_MANY', title: `${list.length} commissions to follow up`, body: 'Record what was earned, and ask the developers for what is due.', data: { n: list.length } });
         continue;

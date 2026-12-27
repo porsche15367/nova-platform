@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import {
   CALENDAR_KINDS,
   FUND_RATE,
@@ -128,7 +128,7 @@ export class PayrollCalc {
       .innerJoin(commissionParts, eq(commissionParts.id, commissionShares.partId))
       .innerJoin(deals, eq(deals.id, commissionParts.dealId))
       .innerJoin(clients, eq(clients.id, deals.clientId))
-      .where(and(eq(commissionApprovals.companyId, companyId), isNull(commissionApprovals.runId), lt(commissionApprovals.approvedOn, start)))
+      .where(and(eq(commissionApprovals.companyId, companyId), isNull(commissionApprovals.runId), ne(deals.financeStatus, 'CANCELLED'), lt(commissionApprovals.approvedOn, start)))
       .orderBy(asc(commissionApprovals.approvedOn), asc(commissionApprovals.id));
     const leavings = groupBy(await db.select().from(employeeLeavings).where(and(eq(employeeLeavings.companyId, companyId), inArray(employeeLeavings.status, ['ACCEPTED', 'DONE']))).orderBy(desc(employeeLeavings.createdAt)), (l) => l.employeeId);
     const advances = await this.advances(db, companyId, period.through);

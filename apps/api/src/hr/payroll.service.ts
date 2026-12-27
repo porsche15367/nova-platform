@@ -123,6 +123,17 @@ export class PayrollService {
   // ---------- reading ----------
 
   /** HR and the accountant, and whoever approves payments today. */
+  /** Nobody approves their own salary, except the CEO. */
+  private async ownSlip(db: DbOrTx, a: CompanyActor, runId: string): Promise<boolean> {
+    if (hasRole(a, 'CEO')) return false;
+    return (await this.paidIn(db, runId)).has(a.userId);
+  }
+
+  private async paidIn(db: DbOrTx, runId: string): Promise<Set<string | null>> {
+    const rows = await db.select({ userId: employees.userId }).from(payrollSlips).innerJoin(employees, eq(employees.id, payrollSlips.employeeId)).where(eq(payrollSlips.runId, runId));
+    return new Set(rows.map((r) => r.userId));
+  }
+
   private async canDecide(db: DbOrTx, a: CompanyActor): Promise<boolean> {
     const { approver, standIn } = await this.approver.acting(db, a.companyId);
     return a.userId === approver?.id || a.userId === standIn?.id;
@@ -185,7 +196,8 @@ export class PayrollService {
     const [next] = await this.db
       .select({ n: sql<string>`coalesce(sum(${commissionApprovals.amount}), 0)` })
       .from(commissionApprovals)
-      .where(and(eq(commissionApprovals.companyId, a.companyId), isNull(commissionApprovals.runId), gte(commissionApprovals.approvedOn, `${month}-01`)));
+      .where(and(eq(commissionApprovals.companyId, a.companyId), isNull(commissionApprovals.runId), gte(commissionApprovals.approvedOn, `${month}-01`), sql`not exists (select 1 from commission_shares x join commission_parts c on c.id = x.part_id join deals d on d.id = c.deal_id
+        where x.entry_id = ${commissionApprovals.entryId} and x.user_id = ${commissionApprovals.userId} and d.finance_status = 'CANCELLED')`));
     return {
       id: run?.id ?? null,
       month,
@@ -201,7 +213,7 @@ export class PayrollService {
       note: run?.note ?? null,
       payments: payments.map(({ paidOn: _, method, ...p }) => ({ ...p, method: method! })),
       entry: entry ? { id: entry.id, number: entry.number! } : null,
-      canDecide: await this.canDecide(this.db, a),
+      canDecide: (await this.canDecide(this.db, a)) && !(run?.status === 'PENDING' && (await this.ownSlip(this.db, a, run.id))),
       commissionWaiting: waiting.reduce((n, x) => n + x.payable, 0),
       commissionNext: Number(next.n),
     };
@@ -293,7 +305,11 @@ export class PayrollService {
       return total;
     });
     const { approver, standIn } = await this.approver.acting(this.db, a.companyId);
-    await this.tell([approver?.id, standIn?.id], a, 'PAYROLL_TO_APPROVE', `Approve the salaries of ${monthName(month)}?`, `${a.name} prepared them.`, { month, amount: net });
+    // Whoever is paid by it can't approve it, so the CEO is asked instead.
+    const run = await this.find(this.db, a.companyId, month);
+    const paid = await this.paidIn(this.db, run!.id);
+    const may = [approver?.id, standIn?.id].filter((id) => id && !paid.has(id));
+    await this.tell(may.length ? may : await this.org.ceoIds(), a, 'PAYROLL_TO_APPROVE', `Approve the salaries of ${monthName(month)}?`, `${a.name} prepared them.`, { month, amount: net });
     return this.get(a, month);
   }
 
@@ -307,6 +323,7 @@ export class PayrollService {
         const run = await this.lockRun(tx, a.companyId, month);
         if (run.status !== 'PENDING') hrRefuse('PAY_MOVED');
         const slips = await tx.select().from(payrollSlips).where(eq(payrollSlips.runId, run.id));
+        if (await this.ownSlip(tx, a, run.id)) hrRefuse('PAY_OWN');
         const net = slips.reduce((n, p) => n + p.net, 0);
         // It may have been taken back and sent again with other amounts while this page was open.
         if (net !== b.net) hrRefuse('PAY_MOVED');
@@ -315,6 +332,10 @@ export class PayrollService {
           await tx.update(payrollRuns).set({ decidedBy: a.userId, decidedAt: new Date(), note: b.note }).where(eq(payrollRuns.id, run.id));
           return run;
         }
+        const { rows: gone } = await tx.execute(sql`
+          select 1 from commission_approvals v join commission_shares x on x.entry_id = v.entry_id and x.user_id = v.user_id join commission_parts c on c.id = x.part_id join deals d on d.id = c.deal_id
+           where v.run_id = ${run.id} and d.finance_status = 'CANCELLED' limit 1`);
+        if (gone.length) hrRefuse('PAY_CANCELLED');
         const s = await this.settings(tx, a.companyId);
         const today = businessDay();
         const locked = !!books.lockedThrough && monthEnd(month) <= books.lockedThrough;
@@ -332,7 +353,7 @@ export class PayrollService {
     );
     const name = monthName(month);
     if (b.approve) {
-      const accountants = (await this.org.membersByRole(a.companyId, ['FINANCE'])).map((m) => m.userId);
+      const accountants = await this.org.desk(a.companyId, 'FINANCE');
       await this.tell([run.preparedBy, ...accountants], a, 'PAYROLL_APPROVED', `Salaries of ${name} are approved`, 'They can be paid now.', { month, amount: b.net });
     } else await this.tell([run.preparedBy], a, 'PAYROLL_REJECTED', `Salaries of ${name} were sent back`, b.note ?? '', { month, reason: b.note });
     return this.get(a, month);
@@ -372,7 +393,7 @@ export class PayrollService {
 
   /** To correct something after it was sent, or approved and not yet paid. */
   async takeBack(a: CompanyActor, month: string, reason: string): Promise<Payroll> {
-    await asRefusal(() =>
+    const was = await asRefusal(() =>
       this.db.transaction(async (tx) => {
         const books = await this.books.lock(tx, a.companyId);
         const run = await this.lockRun(tx, a.companyId, month);
@@ -381,11 +402,16 @@ export class PayrollService {
         if (next && next.status !== 'DRAFT') hrRefuse('PAY_ORDER');
         await this.payments.dropSalaries(tx, run.id);
         await this.thaw(tx, run);
-        if (!run.entryId) return;
+        if (!run.entryId) return run;
         const locked = !!books.lockedThrough && monthEnd(month) <= books.lockedThrough;
         await this.entries.reverseIn(tx, a, run.entryId, { date: locked ? businessDay() : monthEnd(month), reason });
+        return run;
       }),
     );
+    // Whoever approved it, or was asked to, learns that it no longer stands.
+    const { approver, standIn } = await this.approver.acting(this.db, a.companyId);
+    const accountants = was.status === 'APPROVED' ? await this.org.desk(a.companyId, 'FINANCE') : [];
+    await this.tell([was.status === 'APPROVED' ? was.decidedBy : null, approver?.id, standIn?.id, was.preparedBy, ...accountants], a, 'PAYROLL_TAKEN_BACK', `Salaries of ${monthName(month)} were taken back`, reason, { month, reason });
     return this.get(a, month);
   }
 

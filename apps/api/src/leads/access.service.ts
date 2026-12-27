@@ -70,6 +70,8 @@ export class AccessService {
   /** The salesman asks one of these for more time, so a unit isn't held back forever by the person who reserved it. */
   canExtendReservation(a: CompanyActor, d: DealRow): boolean {
     if (d.companyId !== a.companyId || d.kind !== 'RESERVATION' || d.financeStatus === 'CANCELLED' || d.financeStatus === 'COLLECTED') return false;
+    // Nobody gives their own client more time, except the CEO.
+    if (d.salesmanId === a.userId && !hasRole(a, 'CEO')) return false;
     if (hasRole(a, 'CEO', 'GM', 'DIRECTOR', 'FINANCE')) return true;
     if (d.salesUnitId && unitsWithRole(a, 'SALES_MANAGER').includes(d.salesUnitId)) return true;
     return !!d.teamId && unitsWithRole(a, 'TEAM_LEADER').includes(d.teamId);

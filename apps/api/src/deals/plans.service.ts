@@ -290,7 +290,7 @@ export class PlansService {
       await this.addVersion(tx, d, input.version + 1, { name: input.name, contractDate: input.contractDate, steps: input.steps, reason, by: a.userId });
       return d;
     });
-    const finance = (await this.org.membersByRole(a.companyId, ['FINANCE'])).map((m) => m.userId);
+    const finance = await this.org.desk(a.companyId, 'FINANCE');
     await this.alert(a, deal, 'PLAN_READY', finance);
     return this.get(a, dealId);
   }

@@ -91,7 +91,7 @@ export function historyLine(i: I18n, e: NonNullable<LeadDetail['history']>[numbe
     e.type === 'DEAL_CREATED' && d.percent
       ? i.t(Number(d.percent) < 0 ? 'gap.below' : 'gap.above', { n: Math.abs(Number(d.percent)) })
       : null,
-    e.type === 'RESERVATION_EXTENDED' && d.reason ? String(d.reason) : null,
+    (e.type === 'RESERVATION_EXTENDED' || e.type === 'DEAL_CANCELLED') && d.reason ? String(d.reason) : null,
     d.meetingResult ? i.t(`meetings.result.${d.meetingResult}`) : null,
     e.type === 'ACTION' && d.meetingAt
       ? meetingLine(i, {

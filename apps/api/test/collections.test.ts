@@ -112,7 +112,7 @@ describe('collections', () => {
     expect((await get(id, 'gm')).next).toEqual({ amount: 5_000_000, dueDate: plus(-10), daysLate: 10 });
     await post(id, 'remind', { at: new Date(Date.now() + 9e7).toISOString(), reason: 'client is travelling' }, 403, 'gm');
     for (const who of ['youssef', 'ops', 'omar']) await (await as(who)).get('/api/collections/summary').expect(403);
-    await (await as('finance')).put(`/api/deals/${id}/status`).send({ status: 'CANCELLED' }).expect(200);
+    await (await as('finance')).put(`/api/deals/${id}/status`).send({ status: 'CANCELLED', reason: 'The client changed their mind' }).expect(200);
     expect((await get(id)).open).toBe(false);
     expect(await view('now')).toHaveLength(0);
   });
@@ -188,6 +188,17 @@ describe('collections', () => {
     await sweep(morning(plus(8)));
     await sweep(morning(plus(9)));
     expect(await mine('youssef', 'CLIENT_LATE', id)).toBe(1);
+  });
+
+  it('tells whoever has the client now, once someone else took them over', async () => {
+    const id = await sold(plus(1));
+    await (await as('finance')).post(`/api/deals/${id}/plan/check`).send({ version: 1, ok: true }).expect(201);
+    const { rows } = await app.get(DB).execute(sql`select lead_id from deals where id = ${id}`);
+    const mona = (await app.get(DB).execute(sql`select id from users where email = 'mona@nova.test'`)).rows[0].id;
+    await (await as('mahmoud')).post(`/api/leads/${rows[0].lead_id}/assign`).send({ toUserId: mona, reason: 'Youssef is busy' }).expect(201);
+    await sweep(morning(plus(8)));
+    expect(await mine('mona', 'CLIENT_LATE', id)).toBe(1);
+    expect(await mine('youssef', 'CLIENT_LATE', id)).toBe(0);
   });
 
   it('many at once arrive as one alert', async () => {

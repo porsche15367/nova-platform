@@ -342,6 +342,8 @@ export const PAYROLL_ERRORS = [
   'PAY_ACCOUNT',
   'PAY_SELF',
   'PAY_APPROVER',
+  'PAY_OWN',
+  'PAY_CANCELLED',
   'PAY_PAID',
   'PAY_STARTED',
   'PAY_LEFT_OUT',

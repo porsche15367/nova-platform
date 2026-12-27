@@ -504,7 +504,7 @@ export class InventoryService {
     );
     // After the commit: Finance, the deal's salesman and their team leader learn the deal now points at a unit back on sale.
     if (released.length) {
-      const finance = (await this.org.membersByRole(a.companyId, ['FINANCE'])).map((f) => f.userId);
+      const finance = await this.org.desk(a.companyId, 'FINANCE');
       const reason = opts.releaseReason!.trim().replace(/[.!?؟]+$/u, '');
       for (const d of released) {
         // One sale, one alert: a done deal speaks for the reservation behind it.

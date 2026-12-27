@@ -97,6 +97,26 @@ export class OrgService {
       );
   }
 
+  /**
+   * Who answers for a desk such as Finance or the GM's. While nobody else holds the role, that is the CEO, so an alert
+   * always reaches someone.
+   */
+  async desk(companyId: string, role: 'GM' | 'FINANCE' | 'HR', except: string | null = null, db: DbOrTx = this.db): Promise<string[]> {
+    const ids = [...new Set((await this.membersByRole(companyId, [role], db)).map((m) => m.userId))].filter((id) => id !== except);
+    return ids.length ? ids : this.ceoIds(db);
+  }
+
+  /** Of these people, the ones who can still sign in and have a place in this company. */
+  async working(companyId: string, userIds: string[], db: DbOrTx = this.db): Promise<Set<string>> {
+    if (!userIds.length) return new Set();
+    const rows = await db
+      .selectDistinct({ id: users.id })
+      .from(users)
+      .innerJoin(memberships, eq(memberships.userId, users.id))
+      .where(and(inArray(users.id, userIds), eq(users.isActive, true), eq(memberships.companyId, companyId), eq(memberships.isActive, true)));
+    return new Set(rows.map((r) => r.id));
+  }
+
   async ceoIds(db: DbOrTx = this.db): Promise<string[]> {
     const rows = await db
       .select({ id: users.id })
@@ -128,18 +148,20 @@ export class OrgService {
 
   /**
    * Work out where a person sits for routing: a salesman's team, that team's leader,
-   * the sales unit above it and its manager.
+   * the sales unit above it and its manager. Someone with two sales roles counts in the one asked for with `as`, if they hold it.
    */
-  async position(companyId: string, userId: string, db: DbOrTx = this.db): Promise<ChainPosition | null> {
+  async position(companyId: string, userId: string, db: DbOrTx = this.db, as?: Role): Promise<ChainPosition | null> {
     const ms = await db
       .select({ role: memberships.role, orgUnitId: memberships.orgUnitId })
       .from(memberships)
       .where(
         and(eq(memberships.companyId, companyId), eq(memberships.userId, userId), eq(memberships.isActive, true)),
-      );
+      )
+      // Someone with the same role in two teams counts in the first, every time.
+      .orderBy(asc(memberships.createdAt), asc(memberships.id));
     // Prefer the sales chain role if someone holds several.
     const order: Role[] = ['SALESMAN', 'TEAM_LEADER', 'SALES_MANAGER', 'DIRECTOR', 'GM', 'OPERATIONS', 'FINANCE', 'HR', 'ADMIN'];
-    const m = ms.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0];
+    const m = ms.find((x) => x.role === as) ?? ms.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0];
     if (!m) return null;
     // A turned-off login holds no place in the chain: nobody can hand them a lead or count on them.
     const [u] = await db.select({ isActive: users.isActive }).from(users).where(eq(users.id, userId));
@@ -378,6 +400,7 @@ export class OrgService {
         set: { isActive: true },
       })
       .returning();
+    await this.followChart(tx, input.companyId, [input.orgUnitId]);
     return { membership, unit: unit.name, isNew: !held };
   }
 
@@ -390,7 +413,9 @@ export class OrgService {
       await tx.update(memberships).set({ isActive: false }).where(eq(memberships.id, m.id));
       const data = { role: m.role, unit: (await this.unit(companyId, m.orgUnitId, tx))?.name };
       await logAudit(tx, { companyId, actorId: actor.userId, subjectId: m.userId, type: 'ROLE_REMOVED', data });
-      return this.passOn(tx, placeOf(m), handover, actor.userId);
+      const passed = await this.passOn(tx, placeOf(m), handover, actor.userId);
+      await this.followChart(tx, companyId, [m.orgUnitId]);
+      return passed;
     });
     await after();
     const [place] = await this.db
@@ -418,7 +443,7 @@ export class OrgService {
     return this.leaving.plan(db, who);
   }
 
-  /** With open leads and someone to take them, the caller must say who. With nobody to take them, leaving is never blocked. */
+  /** With open leads and someone to take them, the caller must say who. With nobody to take them, leaving is never blocked: they go back to Operations. */
   private async assertTakers(db: DbOrTx, who: Leaving, handover?: HandoverChoice) {
     if (handover) return;
     const plan = await this.planFor(db, who);
@@ -426,8 +451,39 @@ export class OrgService {
   }
 
   private async passOn(tx: Tx, who: Leaving, handover: HandoverChoice | undefined, byUserId: string): Promise<AfterCommit> {
-    if (!handover || !this.leaving || (who.place && !SALES_ROLES.includes(who.place.role))) return nothingAfter;
-    return this.leaving.handOver(tx, who, handover, byUserId);
+    if (!this.leaving || (who.place && !SALES_ROLES.includes(who.place.role))) return nothingAfter;
+    return this.leaving.handOver(tx, who, handover ?? 'MANAGER', byUserId);
+  }
+
+  /** A lead names the team leader and sales manager above it. When a seat changes hands, its leads name whoever has it now, or nobody. */
+  private async followChart(tx: Tx, companyId: string, unitIds: string[]) {
+    if (!unitIds.length) return;
+    const units = sql.join(unitIds.map((id) => sql`${id}::uuid`), sql`, `);
+    const seat = (role: Role, unit: string) => sql`(select m.user_id from memberships m join users u on u.id = m.user_id and u.is_active
+      where m.company_id = ${companyId} and m.org_unit_id = ${sql.raw(unit)} and m.role = ${role} and m.is_active limit 1)`;
+    await tx.execute(sql`
+      with now as (
+        select o.id, case when o.kind = 'TEAM' then ${seat('TEAM_LEADER', 'o.id')} end as leader, case when o.kind = 'SALES_UNIT' then ${seat('SALES_MANAGER', 'o.id')} end as manager, o.kind
+          from org_units o where o.company_id = ${companyId} and o.id in (${units}) and o.kind in ('TEAM', 'SALES_UNIT'))
+      update leads l set team_leader_id = case when now.kind = 'TEAM' then now.leader else l.team_leader_id end,
+                         sales_manager_id = case when now.kind = 'SALES_UNIT' then now.manager else l.sales_manager_id end
+        from now where l.company_id = ${companyId}
+         and ((now.kind = 'TEAM' and l.team_id = now.id and l.team_leader_id is distinct from now.leader)
+           or (now.kind = 'SALES_UNIT' and l.sales_unit_id = now.id and l.sales_manager_id is distinct from now.manager))`);
+  }
+
+  /** A salesman who changes team takes their clients along, so the new team leader and sales manager see them and are told about them. */
+  private async bringClients(tx: Tx, companyId: string, userId: string, fromTeam: string, toTeam: string) {
+    const team = await this.unit(companyId, toTeam, tx);
+    await tx
+      .update(leads)
+      .set({
+        teamId: toTeam,
+        salesUnitId: team?.parentId ?? null,
+        teamLeaderId: (await this.headOf(companyId, toTeam, 'TEAM_LEADER', tx))?.userId ?? null,
+        salesManagerId: (await this.headOf(companyId, team?.parentId ?? null, 'SALES_MANAGER', tx))?.userId ?? null,
+      })
+      .where(and(eq(leads.companyId, companyId), eq(leads.holderUserId, userId), eq(leads.stage, 'SALESMAN'), eq(leads.teamId, fromTeam)));
   }
 
   /** The placement, if this person may end it. */
@@ -580,6 +636,7 @@ export class OrgService {
   }
 
   async updateUser(actor: Actor, userId: string, input: { name?: string; email?: string; phone?: string | null }) {
+    if (actor.userId === userId && actor.groupRole !== 'CEO') throw new ForbiddenException('Someone above you changes the details of your own login');
     await this.assertCanManage(actor, userId);
     const patch: { name?: string; email?: string; phone?: string | null } = {};
     if (input.name !== undefined) patch.name = input.name.trim();
@@ -634,10 +691,19 @@ export class OrgService {
         .update(users)
         .set(active ? { isActive: true, failedLogins: 0, lockedUntil: null } : { isActive: false })
         .where(eq(users.id, userId));
+      const seats = await tx.select({ companyId: memberships.companyId, unitId: memberships.orgUnitId }).from(memberships).where(and(eq(memberships.userId, userId), eq(memberships.isActive, true)));
+      const follow = async () => {
+        for (const c of new Set(seats.map((s) => s.companyId))) await this.followChart(tx, c, seats.filter((s) => s.companyId === c).map((s) => s.unitId));
+      };
       if (was.isActive !== active) await logLoginChange(tx, actor, userId, active ? 'LOGIN_ON' : 'LOGIN_OFF');
-      if (active) return { was, after: nothingAfter };
+      if (active) {
+        await follow();
+        return { was, after: nothingAfter };
+      }
       await tx.delete(sessions).where(eq(sessions.userId, userId));
-      return { was, after: await this.passOn(tx, { userId }, handover, actor.userId) };
+      const passed = await this.passOn(tx, { userId }, handover, actor.userId);
+      await follow();
+      return { was, after: passed };
     });
     if (!active) this.live.dropUser(userId);
     await after();
@@ -647,8 +713,8 @@ export class OrgService {
 
   /**
    * Move someone to another unit or role in the same company. The new place is checked before the old one ends.
-   * A salesman who changes team keeps their clients. Someone who changes role can't work the old role's leads
-   * any more, so those are passed on.
+   * A salesman who changes team keeps their clients. Someone who changes role, or leads another team or unit, can't work
+   * the old place's leads any more, so those are passed on.
    */
   async moveMembership(actor: Actor, companyId: string, membershipId: string, input: { orgUnitId: string; role: Role; handover?: HandoverChoice }) {
     const [m] = await this.db
@@ -658,17 +724,21 @@ export class OrgService {
     if (!m) throw new NotFoundException('Placement not found');
     if (m.orgUnitId === input.orgUnitId && m.role === input.role) return m;
     await this.endablePlace(actor, companyId, membershipId);
-    const passOn = m.role !== input.role;
+    const newRole = m.role !== input.role;
+    const passOn = newRole || m.role !== 'SALESMAN';
     if (passOn) await this.assertTakers(this.db, placeOf(m), input.handover);
     const { next, unit, after } = await this.db.transaction(async (tx) => {
       const { membership, unit } = await this.place(tx, actor, { userId: m.userId, companyId, orgUnitId: input.orgUnitId, role: input.role });
       await tx.update(memberships).set({ isActive: false }).where(eq(memberships.id, membershipId));
       const data = { role: input.role, unit, fromRole: m.role, fromUnit: (await this.unit(companyId, m.orgUnitId, tx))?.name };
       await logAudit(tx, { companyId, actorId: actor.userId, subjectId: m.userId, type: 'ROLE_MOVED', data });
-      return { next: membership, unit, after: passOn ? await this.passOn(tx, placeOf(m), input.handover, actor.userId) : nothingAfter };
+      if (!passOn) await this.bringClients(tx, companyId, m.userId, m.orgUnitId, input.orgUnitId);
+      const passed = passOn ? await this.passOn(tx, placeOf(m), input.handover, actor.userId) : nothingAfter;
+      await this.followChart(tx, companyId, [m.orgUnitId, input.orgUnitId]);
+      return { next: membership, unit, after: passed };
     });
     await after();
-    if (passOn) await this.staffChanged(actor, { userId: m.userId, companyId, moved: { role: input.role, unit } });
+    if (newRole) await this.staffChanged(actor, { userId: m.userId, companyId, moved: { role: input.role, unit } });
     return next;
   }
 

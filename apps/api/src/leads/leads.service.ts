@@ -609,7 +609,10 @@ export class LeadsService {
         .for('update');
       if (!lead || !this.access.canSeeLead(a, lead)) throw new NotFoundException('Lead not found');
       await this.expectHolder(tx, lead, expectHolderId);
-      const target = await this.org.position(a.companyId, toUserId, tx);
+      // On its way down a lead stops at each level, so someone who leads a team and also sells gets it as team leader.
+      const down = lead.teamId && unitsWithRole(a, 'TEAM_LEADER').includes(lead.teamId);
+      const as: Role | undefined = lead.stage === 'OPERATIONS' ? 'SALES_MANAGER' : lead.stage === 'SALESMAN' || down ? undefined : 'TEAM_LEADER';
+      const target = await this.org.position(a.companyId, toUserId, tx, as);
       if (!target) throw new BadRequestException('That person is not in this company, or their login is turned off');
       this.assertCanAssign(a, lead, target, toUserId);
       // A plain move keeps the status and starts a new clock, so a Not interested lead would come back
@@ -629,6 +632,7 @@ export class LeadsService {
       return this.assignment.assign(tx, lead, toUserId, {
         mode: goingDown ? 'ROUTE' : 'MOVE',
         byUserId: a.userId,
+        as,
         reason: reason ?? null,
       });
     });
@@ -801,6 +805,15 @@ export class LeadsService {
       if (lead.holderUserId !== a.userId || lead.stage !== 'SALESMAN') {
         throw new ForbiddenException('Only the salesman holding this lead can record an action');
       }
+      if (!isDeal) {
+        const [sold] = await tx
+          .select({ id: deals.id })
+          .from(deals)
+          .where(and(eq(deals.leadId, leadId), eq(deals.kind, 'DONE_DEAL'), ne(deals.financeStatus, 'CANCELLED')))
+          .limit(1);
+        // The sale would drop out of the lead while the deal itself still counts.
+        if (sold) throw new ConflictException({ code: 'DEAL_DONE', message: 'This client has a done deal. Finance cancels the deal first if it fell through' });
+      }
       const now = new Date();
       // The booked meeting's time has come: say first whether it took place, so a no-show isn't lost.
       const resultNeeded = meetingResultNeeded(lead, now);
@@ -971,12 +984,12 @@ export class LeadsService {
   }
 
   private async notifyDeal(lead: LeadRow, dealId: string, a: CompanyActor) {
-    const finance = await this.org.membersByRole(a.companyId, ['FINANCE']);
+    const finance = await this.org.desk(a.companyId, 'FINANCE');
     const label = await this.assignment.leadLabel(this.db, lead);
     const info = await this.assignment.leadInfo(this.db, lead);
     const kind = lead.status === 'DONE_DEAL' ? 'Done deal' : 'Reservation';
     await this.notify.send(
-      [...finance.map((f) => f.userId), lead.teamLeaderId, lead.salesManagerId].filter((x): x is string => !!x),
+      [...finance, lead.teamLeaderId, lead.salesManagerId].filter((x): x is string => !!x),
       {
         companyId: a.companyId,
         type: 'DEAL_CREATED',

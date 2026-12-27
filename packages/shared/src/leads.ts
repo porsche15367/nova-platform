@@ -12,6 +12,8 @@ export type LeadAction = (typeof LEAD_ACTIONS)[number];
 
 /** Actions that create a deal and need the first 5 pages of the developer contract. */
 export const DEAL_ACTIONS: readonly LeadAction[] = ['RESERVATION', 'DONE_DEAL'];
+/** What can be recorded now. A client who bought can only buy again, until Finance cancels the deal. */
+export const actionsFor = (lead: { status: LeadStatus }): readonly LeadAction[] => (lead.status === 'DONE_DEAL' ? DEAL_ACTIONS : LEAD_ACTIONS);
 export const CONTRACT_PAGES_REQUIRED = 5;
 
 /** Outcomes that can be recycled to another salesman. */
@@ -115,6 +117,12 @@ export const LEAD_EVENT_TYPES = [
   'RESERVATION_ENDED',
   /** Someone set or corrected who referred the client. */
   'REFERRAL_CHANGED',
+  /** Finance cancelled the deal, with the reason. */
+  'DEAL_CANCELLED',
+  /** Finance brought a cancelled deal back. */
+  'DEAL_RESTORED',
+  /** Whoever had it stopped working these leads and nobody in the team could take it. */
+  'BACK_TO_OPERATIONS',
 ] as const;
 export type LeadEventType = (typeof LEAD_EVENT_TYPES)[number];
 

@@ -4,13 +4,18 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { DealItem, DealPage, FinanceStatus } from '@nova/shared';
 import { PAGE_DEFAULT, PAGE_MAX } from '../common/page';
 import { DB } from '../common/tokens';
-import type { Db } from '../database/db';
-import { attachments, clients, deals, leadEvents, orgUnits, properties, users } from '../database/schema';
+import type { Db, Tx } from '../database/db';
+import { attachments, clients, deals, leadEvents, leads, orgUnits, properties, users } from '../database/schema';
 import { hasRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
 import { SettingsService } from '../settings/settings.service';
 import { addDays, businessDay } from '../common/time';
 import { AccessService } from '../leads/access.service';
+import { logEvent } from '../leads/events';
+import { HandoverService } from '../leads/handover.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { OrgService } from '../org/org.service';
+import { nothingAfter } from '../org/leaving';
 import { laterDeal, notReplaced, reservationsBehind, sameUnit } from './replaced';
 
 const team = alias(orgUnits, 'team');
@@ -25,6 +30,9 @@ export class DealsService {
     @Inject(DB) private readonly db: Db,
     private readonly access: AccessService,
     private readonly settings: SettingsService,
+    private readonly handover: HandoverService,
+    private readonly org: OrgService,
+    private readonly notify: NotificationsService,
   ) {}
 
   /**
@@ -130,10 +138,17 @@ export class DealsService {
     return { items, page, limit, asOf: asOf.toISOString(), total: f.withTotal ? (counts?.total ?? 0) : null, newer: counts?.newer ?? 0 };
   }
 
-  /** Finance moves a deal through its own steps. The full finance cycle comes with the Finance module. */
-  async setStatus(a: CompanyActor, id: string, status: FinanceStatus) {
+  /**
+   * Finance moves a deal through its own steps. Cancelling one frees its unit, opens the client's lead again, holds the
+   * team's commission (team_share_released) and tells the people it touches; bringing it back undoes all of that.
+   */
+  async setStatus(a: CompanyActor, id: string, status: FinanceStatus, reason: string | null = null) {
     if (!hasRole(a, 'CEO', 'FINANCE', 'GM')) throw new ForbiddenException();
-    return this.db.transaction(async (tx) => {
+    const done = await this.db.transaction(async (tx) => {
+      // The lead first, then the deal: the same order as a salesman recording a deal.
+      const [of] = await tx.select({ leadId: deals.leadId }).from(deals).where(and(eq(deals.id, id), eq(deals.companyId, a.companyId)));
+      if (!of) throw new NotFoundException();
+      const [lead] = await tx.select().from(leads).where(eq(leads.id, of.leadId)).for('update');
       const [d] = await tx
         .select()
         .from(deals)
@@ -142,6 +157,7 @@ export class DealsService {
       if (!d) throw new NotFoundException();
       const was = d.financeStatus === 'CANCELLED';
       const now = status === 'CANCELLED';
+      if (now && !was && (reason?.length ?? 0) < 3) throw new BadRequestException({ code: 'CANCEL_REASON', message: 'Say why the deal is cancelled' });
       if (d.propertyId && was !== now) {
         const mine = d.kind === 'DONE_DEAL' ? 'SOLD' : 'RESERVED';
         const [held] = await tx
@@ -169,7 +185,64 @@ export class DealsService {
       const renew = was && !now && d.kind === 'RESERVATION' && (!d.expiresOn || d.expiresOn < today);
       const expiresOn = renew ? addDays(today, (await this.settings.rules(a.companyId, tx)).reservationDays) : d.expiresOn;
       await tx.update(deals).set({ financeStatus: status, expiresOn }).where(eq(deals.id, d.id));
-      return { ok: true };
+      if (was === now) return null;
+      await logEvent(tx, {
+        companyId: a.companyId,
+        leadId: d.leadId,
+        type: now ? 'DEAL_CANCELLED' : 'DEAL_RESTORED',
+        actorUserId: a.userId,
+        data: { dealId: d.id, unit: d.unit, kind: d.kind, ...(now ? { reason } : {}) },
+      });
+      const open = await this.followDeals(tx, lead);
+      const after = open ? await this.handover.rescue(tx, open, a.userId) : nothingAfter;
+      return { deal: d, cancelled: now, after };
     });
+    if (done) {
+      await done.after();
+      await this.tellTeam(a, done.deal, done.cancelled, reason);
+    }
+    return { ok: true };
+  }
+
+  /**
+   * A lead says Done deal or Reservation only while it has one that stands. Cancel the last one and the client is
+   * Interested again, for the salesman to pick up. Returns the lead when it is open again.
+   */
+  private async followDeals(tx: Tx, lead: typeof leads.$inferSelect) {
+    const standing = await tx.select({ kind: deals.kind }).from(deals).where(and(eq(deals.leadId, lead.id), ne(deals.financeStatus, 'CANCELLED')));
+    const sold = standing.some((d) => d.kind === 'DONE_DEAL');
+    const byDeal = lead.status === 'DONE_DEAL' || lead.status === 'RESERVATION';
+    // What the salesman recorded since then stands, unless there is a sale.
+    const status = sold ? 'DONE_DEAL' : byDeal || (standing.length && lead.status === 'INTERESTED') ? (standing.length ? 'RESERVATION' : 'INTERESTED') : lead.status;
+    if (status === lead.status) return null;
+    const [now] = await tx
+      .update(leads)
+      .set({ status, updatedAt: new Date(), ...(sold ? { callbackAt: null, meetingAt: null, meetingPlace: null, lostReason: null, callbackRemindAt: null, callbackMissAt: null, clockDeadline: null } : {}) })
+      .where(eq(leads.id, lead.id))
+      .returning();
+    return sold ? null : now;
+  }
+
+  /** The salesman, whoever has the client now, everyone above them, and Finance. The CEO too, if the team was already paid for the sale. */
+  private async tellTeam(a: CompanyActor, d: typeof deals.$inferSelect, cancelled: boolean, reason: string | null) {
+    const [l] = await this.db
+      .select({ client: clients.name, holder: leads.holderUserId, teamLeader: leads.teamLeaderId, manager: leads.salesManagerId })
+      .from(leads)
+      .innerJoin(clients, eq(clients.id, leads.clientId))
+      .where(eq(leads.id, d.leadId));
+    const { rows } = await this.db.execute(sql`
+      select 1 from commission_shares s join commission_parts c on c.id = s.part_id where c.deal_id = ${d.id} and team_share_used(s.entry_id, s.user_id) > 0 limit 1`);
+    const to = [d.salesmanId, l.holder, l.teamLeader, l.manager, ...(await this.org.desk(a.companyId, 'GM')), ...(await this.org.desk(a.companyId, 'FINANCE')), ...(rows.length ? await this.org.ceoIds() : [])];
+    await this.notify.send(
+      to.filter((id): id is string => !!id && id !== a.userId),
+      {
+        companyId: a.companyId,
+        type: cancelled ? 'DEAL_CANCELLED' : 'DEAL_RESTORED',
+        title: `Deal ${cancelled ? 'cancelled' : 'brought back'}: ${l.client}`,
+        body: `Unit ${d.unit}, by ${a.name}${cancelled ? `: ${reason}` : ''}.`,
+        leadId: d.leadId,
+        data: { client: l.client, code: d.unit, by: a.name, reason, dealId: d.id, kind: d.kind },
+      },
+    );
   }
 }

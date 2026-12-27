@@ -149,9 +149,9 @@ describe('inventory: who holds a unit', () => {
 
     // Finance cancels the done deal: the reservation holds it again. Cancel that too: nobody does.
     const fin = await as('finance');
-    await fin.put(`/api/deals/${done.body.dealId}/status`).send({ status: 'CANCELLED' }).expect(200);
+    await fin.put(`/api/deals/${done.body.dealId}/status`).send({ status: 'CANCELLED', reason: 'The client changed their mind' }).expect(200);
     expect((await holder('ops', unit)).body.holder).toMatchObject({ dealId: reservation, kind: 'RESERVATION' });
-    await fin.put(`/api/deals/${reservation}/status`).send({ status: 'CANCELLED' }).expect(200);
+    await fin.put(`/api/deals/${reservation}/status`).send({ status: 'CANCELLED', reason: 'The client changed their mind' }).expect(200);
     expect((await holder('ops', unit)).body).toEqual({ holder: null, elsewhere: false, otherLiveDeals: 0 });
   });
 
@@ -239,7 +239,7 @@ describe('inventory: who holds a unit', () => {
         (x: { unit: string; financeStatus: string }) => x.unit === 'H-3' && x.financeStatus !== 'CANCELLED',
       );
       expect(live.map((x: { kind: string }) => x.kind)).toEqual([kind]);
-      await fin.put(`/api/deals/${live[0].id}/status`).send({ status: 'CANCELLED' }).expect(200);
+      await fin.put(`/api/deals/${live[0].id}/status`).send({ status: 'CANCELLED', reason: 'The client changed their mind' }).expect(200);
     }
     expect((await y.get(`/api/inventory/properties?forLead=${l2}&projectId=${proj}&q=H-3`).expect(200)).body.items).toHaveLength(1);
     await y

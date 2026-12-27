@@ -319,6 +319,20 @@ export class LeaveService {
     return { id };
   }
 
+  /** Clients keep the times they were given, so the person's manager hears about the ones booked while they are off. */
+  private async askForCover(a: CompanyActor, e: Employee, b: LeaveInput) {
+    if (!e.userId || b.kind === 'HOURS') return;
+    const n = await this.attendance.clientsBooked(a.companyId, e.userId, b.from, b.to);
+    if (!n) return;
+    await this.notify.send([await managerOf(this.db, this.org, a.companyId, e.userId)], {
+      companyId: a.companyId,
+      type: 'LEAVE_COVER',
+      title: `${e.name} is off, with clients booked: ${n}`,
+      body: `From ${b.from} to ${b.to}. Move these meetings and callbacks, or give the clients to someone else.`,
+      data: { name: e.name, day: b.from, until: b.to, n },
+    });
+  }
+
   private async tellDeciders(companyId: string, e: Employee, b: LeaveInput, ids: string[]) {
     await this.notify.send(ids, {
       companyId,
@@ -345,6 +359,7 @@ export class LeaveService {
       return { e: who, id: r.id };
     });
     await this.tell(a, e, 'LEAVE_APPROVED', { kind: b.kind, from: b.from, to: b.to }, null);
+    await this.askForCover(a, e, b);
     return { id };
   }
 
@@ -408,6 +423,7 @@ export class LeaveService {
     });
     const what = { kind: r.kind, from: r.fromDay, to: r.toDay };
     if (done) await this.tell(a, e, b.approve ? 'LEAVE_APPROVED' : 'LEAVE_REJECTED', what, b.note);
+    if (done && b.approve) await this.askForCover(a, e, what);
     else await this.tellDeciders(a.companyId, e, what, await this.attendance.deciders(a.companyId, e.userId));
     return { ok: true };
   }
