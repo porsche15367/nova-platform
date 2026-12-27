@@ -10,17 +10,8 @@
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <meta name="theme-color" content="#0b5d5e" />
-    <script>
-      // Language and theme are cookies, read before first paint so the direction and colours are right at once.
-      (function () {
-        var c = document.cookie;
-        if (/(?:^|; )nova_locale=ar/.test(c)) {
-          document.documentElement.lang = 'ar';
-          document.documentElement.dir = 'rtl';
-        }
-        if (/(?:^|; )nova_theme=dark/.test(c)) document.documentElement.classList.add('dark');
-      })();
-    </script>
+    <!-- Not inline: the Content-Security-Policy (Caddyfile) allows scripts from this origin only. -->
+    <script src="theme-boot.js"></script>
   </head>
   <body class="font-sans antialiased">
     <nv-root></nv-root>

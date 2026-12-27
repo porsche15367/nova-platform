@@ -11,6 +11,8 @@ import { ErrorsFilter } from './errors/errors.filter';
 import { RedisIoAdapter } from './socket.adapter';
 import { RequestReminders } from './hr/request-reminders.service';
 import { HandoverService } from './leads/handover.service';
+import { rateLimiter } from './common/rate-limit';
+import { REDIS } from './common/tokens';
 import { ClockWorker } from './worker/clock.worker';
 import { CollectionWorker } from './worker/collection.worker';
 import { CommissionFiller } from './finance/commissions.service';
@@ -38,6 +40,7 @@ export async function createApp() {
   app.useGlobalFilters(new ErrorsFilter(app.get(HttpAdapterHost).httpAdapter));
   app.use(helmet());
   app.use(cookieParser());
+  app.use(rateLimiter(app.get(REDIS)));
   // A sheet of units or leads is bigger than the 100 KB other requests get.
   // Wrapped, because Nest leaves out its own JSON parser for every route when it finds one registered by name.
   const large = json({ limit: '5mb' });

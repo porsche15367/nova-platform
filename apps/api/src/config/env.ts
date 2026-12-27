@@ -30,6 +30,11 @@ const schema = z.object({
   SESSION_DAYS: z.coerce.number().default(7),
   /** And never longer than this in total: after it, the person signs in again. */
   SESSION_MAX_DAYS: z.coerce.number().default(30),
+  /**
+   * Requests a minute per sign-in (or per address before sign-in). Changes (POST, PUT, PATCH, DELETE) get a fifth of it.
+   * 0 turns the limit off. Default: 600, and off in tests.
+   */
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(0).optional(),
   /** Error tracking (Sentry). Off while empty. */
   SENTRY_DSN: z.string().optional(),
   /** Shown on each error, so the test site and production stay apart. Railway names its environments itself. */

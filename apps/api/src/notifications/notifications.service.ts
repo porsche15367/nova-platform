@@ -56,7 +56,18 @@ export class NotificationsService implements OnModuleDestroy {
     await this.pub.quit().catch(() => undefined);
   }
 
+  /** Stores the alerts and pushes them at once. Outside a transaction only: see record() and publish(). */
   async send(userIds: string[], n: NewNotification, db: DbOrTx = this.db) {
+    const rows = await this.record(userIds, n, db);
+    this.publish(rows);
+    return rows;
+  }
+
+  /**
+   * Stores the alerts without telling anyone yet. Inside a transaction, so the alert exists only if the change does;
+   * call publish() with the rows once the transaction has committed, so no one sees an alert that was rolled back.
+   */
+  async record(userIds: string[], n: NewNotification, db: DbOrTx = this.db) {
     const unique = [...new Set(userIds.filter(Boolean))];
     if (!unique.length) return [];
     const urgent = RING_ALL.has(n.type) ? new Set(unique) : ACTION_TYPES.has(n.type) && n.leadId ? await this.urgentFor(unique, n.companyId, n.leadId, db) : new Set<string>();
@@ -75,10 +86,14 @@ export class NotificationsService implements OnModuleDestroy {
         })),
       )
       .returning();
-    for (const r of rows) this.emitter.to(`user:${r.userId}`).emit('notification', { ...toItem(r), companyId: r.companyId });
-    // To phones too, after this call returns, so a send inside a transaction never waits on Expo.
-    setImmediate(() => void this.push.deliver(rows));
     return rows;
+  }
+
+  /** Pushes stored alerts to open screens and phones. */
+  publish(rows: (typeof notifications.$inferSelect)[]) {
+    for (const r of rows) this.emitter.to(`user:${r.userId}`).emit('notification', { ...toItem(r), companyId: r.companyId });
+    // To phones too, after this call returns, so a caller never waits on Expo.
+    if (rows.length) setImmediate(() => void this.push.deliver(rows));
   }
 
   /**

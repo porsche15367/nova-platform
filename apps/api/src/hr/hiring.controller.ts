@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPip
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { CANDIDATE_SOURCES, CONTRACT_KINDS, OPENING_MAX, VERDICTS } from '@nova/shared';
-import { FILE_TYPES, MAX_FILE_BYTES } from '../attachments/file-types';
+import { MAX_FILE_BYTES, assertUploadType } from '../attachments/file-types';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { day, positive } from '../finance/finance.controller';
@@ -35,7 +35,7 @@ const answerSchema = z.object({ verdict: z.enum(VERDICTS), feedback: z.string().
 
 const cvFile = () => UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_FILE_BYTES, files: 1 } }));
 function readable(file?: Express.Multer.File) {
-  if (file && !FILE_TYPES.includes(file.mimetype)) throw new BadRequestException('Use a PDF or a photo (JPG, PNG, WEBP, HEIC)');
+  if (file) assertUploadType(file);
   return file;
 }
 
