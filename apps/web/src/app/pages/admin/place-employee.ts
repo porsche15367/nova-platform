@@ -138,7 +138,7 @@ export class PlaceEmployee {
     try {
       let userId = e.userId;
       if (!userId) userId = (await api.org.createUser({ employeeId: e.id, email: this.email, password: this.password, role, orgUnitId })).id;
-      else if (e.places.length === 1 && this.how() === 'MOVE') await api.org.moveMembership(e.places[0]!.membershipId, { role, orgUnitId, handover });
+      else if (e.places.length === 1 && this.how() === 'MOVE') await api.org.moveMembership(e.places[0].membershipId, { role, orgUnitId, handover });
       else await api.org.addMembership({ userId, companyId, orgUnitId, role });
       this.flash.show(this.i.t('hr.pick.placed', { name: e.name, unit: unitPath(this.tree().units, orgUnitId) }));
       this.pick(null);

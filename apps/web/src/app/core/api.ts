@@ -85,12 +85,12 @@ export function query<T>(key: () => Key | null, fetcher: (key: Key) => Promise<T
     untracked(() => void load(k));
   });
 
-  registry.add(q as Query<unknown>);
+  registry.add(q);
   const onFocus = () => void q.reload();
   window.addEventListener('focus', onFocus);
   const timer = opts.refreshMs ? setInterval(() => void q.reload(), opts.refreshMs) : null;
   inject(DestroyRef).onDestroy(() => {
-    registry.remove(q as Query<unknown>);
+    registry.remove(q);
     window.removeEventListener('focus', onFocus);
     if (timer) clearInterval(timer);
   });
@@ -199,12 +199,12 @@ export function pagedQuery<T>(
     });
   });
 
-  registry.add(q as unknown as Query<unknown>);
+  registry.add(q);
   const onFocus = () => void q.reload();
   window.addEventListener('focus', onFocus);
   const timer = opts.refreshMs ? setInterval(() => void q.reload(), opts.refreshMs) : null;
   inject(DestroyRef).onDestroy(() => {
-    registry.remove(q as unknown as Query<unknown>);
+    registry.remove(q);
     window.removeEventListener('focus', onFocus);
     if (timer) clearInterval(timer);
   });

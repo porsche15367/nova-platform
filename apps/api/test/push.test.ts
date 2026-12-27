@@ -67,11 +67,11 @@ describe('push notifications', () => {
     });
     await flush();
     expect(sent).toHaveLength(1);
-    const m = sent[0]![0]!;
+    const m = sent[0][0];
     expect(m.to).toBe(TOKEN);
     expect(m.title).not.toBe('fallback');
     expect(m.title + m.body).toMatch(/[\u0600-\u06ff]/);
-    expect(m.data).toMatchObject({ notificationId: row!.id, companyId: seed.companyId, type: 'LEAD_MOVED' });
+    expect(m.data).toMatchObject({ notificationId: row.id, companyId: seed.companyId, type: 'LEAD_MOVED' });
     expect(m.badge).toBeGreaterThan(0);
   });
 
@@ -86,7 +86,7 @@ describe('push notifications', () => {
       data: { client: 'Mona Adel', code: 'A-12', amount: 25_000_000, day: '2026-12-25', dealId },
     });
     await flush();
-    const m = sent[0]![0]!;
+    const m = sent[0][0];
     expect(m).toMatchObject({ sound: 'default', priority: 'high', channelId: 'urgent' });
     expect(m.title).toContain('Mona Adel');
     expect(m.body).toContain('250,000.00');
@@ -96,10 +96,10 @@ describe('push notifications', () => {
   it('a phone signed in by someone else moves to them', async () => {
     const other = seed.users['karim@nova.test'] ?? Object.values(seed.users).find((u) => u !== me())!;
     const [sess] = await db.select().from(sessions).limit(1);
-    await push.register(other, sess!.id, TOKEN, 'ios');
+    await push.register(other, sess.id, TOKEN, 'ios');
     const rows = await db.select().from(pushDevices).where(eq(pushDevices.token, TOKEN));
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.userId).toBe(other);
+    expect(rows[0].userId).toBe(other);
     await agent.post('/api/notifications/devices').send({ token: TOKEN, platform: 'ios' }).expect(200);
   });
 
@@ -125,7 +125,7 @@ describe('push notifications', () => {
     expect(sent).toHaveLength(0);
     await db.update(users).set({ isActive: true }).where(eq(users.id, me()));
     const [dev] = await db.select().from(pushDevices).where(eq(pushDevices.token, TOKEN));
-    await db.delete(sessions).where(eq(sessions.id, dev!.sessionId));
+    await db.delete(sessions).where(eq(sessions.id, dev.sessionId));
     expect(await db.select().from(pushDevices).where(eq(pushDevices.token, TOKEN))).toHaveLength(0);
     await agent.post('/api/auth/login').send({ email: 'youssef@nova.test', password: seed.password }).expect(200);
   });
@@ -133,7 +133,7 @@ describe('push notifications', () => {
   it('a person cannot remove someone else’s phone', async () => {
     const other = Object.values(seed.users).find((u) => u !== me())!;
     const [sess] = await db.select().from(sessions).where(eq(sessions.userId, me())).limit(1);
-    await push.register(other, sess!.id, 'ExponentPushToken[otherPhone1]', 'ios');
+    await push.register(other, sess.id, 'ExponentPushToken[otherPhone1]', 'ios');
     await agent.post('/api/notifications/devices/remove').send({ token: 'ExponentPushToken[otherPhone1]' }).expect(200);
     expect(await db.select().from(pushDevices).where(eq(pushDevices.token, 'ExponentPushToken[otherPhone1]'))).toHaveLength(1);
   });

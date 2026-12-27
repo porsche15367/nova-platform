@@ -173,7 +173,7 @@ managers), `mahmoud`, `hady`, `tarek` (team leaders), `youssef`, `mona`, `ahmed.
 | Command | Does |
 | --- | --- |
 | `pnpm build` / `pnpm typecheck` / `pnpm test` | Everything, through Turborepo (what CI runs) |
-| `pnpm db:generate` | After editing `apps/api/src/database/schema.ts`, writes a new SQL migration |
+| `pnpm db:generate` | After editing a file in `apps/api/src/database/schema/`, writes a new SQL migration |
 | `pnpm db:migrate` | Applies pending migrations to `DATABASE_URL` |
 | `pnpm --filter @nova/api db:backup now` | Backs up `DATABASE_URL` and checks it restores (needs `pg_dump`); see [docs/backups.md](docs/backups.md) |
 

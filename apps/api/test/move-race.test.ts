@@ -75,7 +75,7 @@ describe('expectHolderId on assign and recycle', () => {
     expect(r.body).toMatchObject({ code: 'HOLDER_CHANGED' });
     expect(String(r.body.message)).toContain('Mona');
     const [row] = await db.select().from(leads).where(eq(leads.id, id));
-    expect(row!.holderUserId).toBe(U('mona'));
+    expect(row.holderUserId).toBe(U('mona'));
   });
 
   it('works as before when the holder matches or nothing is sent', async () => {

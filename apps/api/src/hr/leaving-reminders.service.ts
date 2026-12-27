@@ -9,6 +9,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import type { Actor } from '../auth/actor';
 import type { StaffChange } from '../org/leaving';
 import { OrgService } from '../org/org.service';
+import { OrgAdminService } from '../org/org-admin.service';
 import { managerOf } from './manager';
 
 type Employee = typeof employees.$inferSelect;
@@ -20,11 +21,12 @@ export class LeavingReminders implements OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly org: OrgService,
+    private readonly orgAdmin: OrgAdminService,
     private readonly notify: NotificationsService,
   ) {}
 
   onModuleInit() {
-    this.org.onStaffChange((by, change) => this.staffChanged(by, change));
+    this.orgAdmin.onStaffChange((by, change) => this.staffChanged(by, change));
   }
 
   /** The org chart moved someone or stopped them working. Pay follows the file, so HR has to look at it. */

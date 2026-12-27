@@ -113,7 +113,7 @@ export class AccountsService {
           if (b.active === false && was.active) await this.assertCanClose(tx, was);
           if (b.active === true && !was.active && !(await this.one(tx, a.companyId, was.parentId)).active) refuse('CLOSED_ACCOUNT');
           await tx.update(financeAccounts).set({ nameEn: b.nameEn, nameAr: b.nameAr, code: b.code, active: b.active }).where(eq(financeAccounts.id, id));
-          const now = { ...was, ...Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)) } as Account;
+          const now = { ...was, ...Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)) };
           const label = { code: now.code, nameEn: now.nameEn, nameAr: now.nameAr };
           if (now.active !== was.active) await this.books.log(tx, a, now.active ? 'ACCOUNT_REOPENED' : 'ACCOUNT_CLOSED', label);
           if (now.code !== was.code || now.nameEn !== was.nameEn || now.nameAr !== was.nameAr)

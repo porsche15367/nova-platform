@@ -55,5 +55,5 @@ export function reportError(
   context: Record<string, string | number | null | undefined> = {},
 ) {
   const tags = Object.fromEntries(Object.entries(context).filter(([, v]) => v !== null && v !== undefined));
-  Sentry.captureException(error, { tags: tags as Record<string, string | number> });
+  Sentry.captureException(error, { tags: tags });
 }

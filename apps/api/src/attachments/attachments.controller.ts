@@ -65,7 +65,7 @@ export class AttachmentsController {
     if (!att) throw new NotFoundException();
     if (att.ownerType === 'deal' && att.ownerId) {
       const [deal] = await this.db.select().from(deals).where(eq(deals.id, att.ownerId));
-      if (!deal || !(await this.access.canSeeDeal(a, deal))) throw new ForbiddenException();
+      if (!deal || !this.access.canSeeDeal(a, deal)) throw new ForbiddenException();
     } else if (att.ownerType === 'client_payment') {
       if (!hasRole(a, 'CEO', 'GM', 'FINANCE')) throw new ForbiddenException();
     } else if (att.uploadedBy !== a.userId) {

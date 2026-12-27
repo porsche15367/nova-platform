@@ -67,7 +67,7 @@ export function keysetAfter(keys: Key[], values: CursorValue[]): SQL | undefined
   // so a deep page reads only its own rows. Mixed directions or nullable keys need the OR chain below.
   if (keys.every((k) => !k.nullable && k.dir === keys[0].dir) && values.every((v) => v !== null)) {
     const cols = sql.join(keys.map((k) => sql`${k.col}`), sql`, `);
-    const vals = sql.join(keys.map((k, i) => typed(k, values[i] as string)), sql`, `);
+    const vals = sql.join(keys.map((k, i) => typed(k, values[i])), sql`, `);
     return keys[0].dir === 'asc' ? sql`(${cols}) > (${vals})` : sql`(${cols}) < (${vals})`;
   }
   const same = (k: Key, v: CursorValue) => (v === null ? isNull(k.col) : sql`${k.col} = ${typed(k, v)}`);

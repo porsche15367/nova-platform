@@ -96,7 +96,7 @@ export async function seedCampaigns(db: Db) {
       const at = sql`((${addDays(today, 1 + (i % 6))}::date + make_interval(hours => ${10 + ((i * 3) % 8)})) at time zone 'Africa/Cairo')`;
       await tx
         .update(leads)
-        .set({ meetingAt: at, meetingPlace: MEETING_PLACES[i % MEETING_PLACES.length], callbackRemindAt: sql`${at} - interval '1 hour'` } as object)
+        .set({ meetingAt: at, meetingPlace: MEETING_PLACES[i % MEETING_PLACES.length], callbackRemindAt: sql`${at} - interval '1 hour'` })
         .where(eq(leads.id, l.id));
     }
     return { skipped: false as const, campaigns: made.length, linked, reasons: lost.length, meetings: booked.length };

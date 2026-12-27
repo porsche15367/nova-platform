@@ -223,7 +223,7 @@ describe('P0-4 sweeper', () => {
       runs++;
       await new Promise((r) => setTimeout(r, 300));
       return orig(...args);
-    }) as typeof esc.sweep;
+    });
     const w1 = new ClockWorker(esc);
     const w2 = new ClockWorker(esc);
     try {

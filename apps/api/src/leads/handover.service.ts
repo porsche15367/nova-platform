@@ -7,6 +7,7 @@ import { leads, users } from '../database/schema';
 import { ClockService } from '../clock/clock.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrgService } from '../org/org.service';
+import { OrgAdminService } from '../org/org-admin.service';
 import { nothingAfter, type AfterCommit, type Leaving, type LeavingHandler } from '../org/leaving';
 import { AssignmentService, type AssignResult } from './assignment.service';
 
@@ -30,13 +31,14 @@ export class HandoverService implements LeavingHandler, OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly org: OrgService,
+    private readonly orgAdmin: OrgAdminService,
     private readonly assignment: AssignmentService,
     private readonly clock: ClockService,
     private readonly notify: NotificationsService,
   ) {}
 
   onModuleInit() {
-    this.org.onLeaving(this);
+    this.orgAdmin.onLeaving(this);
   }
 
   async plan(db: DbOrTx, who: Leaving): Promise<HandoverPlan> {
