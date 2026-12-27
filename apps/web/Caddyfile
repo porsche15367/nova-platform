@@ -33,7 +33,11 @@
 
 	# Every JS, CSS and font file is content-hashed by the Angular build: cache forever. One that is
 	# not here belongs to another version: 404, never the page, and never remembered.
-	@hashed path *.js *.css /media/*
+	# theme-boot.js keeps its name across versions (index.html loads it before the app), so it is not cached forever.
+	@hashed {
+		path *.js *.css /media/*
+		not path /theme-boot.js
+	}
 	handle @hashed {
 		@found file
 		header @found Cache-Control "public, max-age=31536000, immutable"
@@ -46,6 +50,11 @@
 	handle {
 		header Cache-Control "no-cache"
 		header {
+			# Scripts, styles, fonts and API calls from this origin only; errors may go to Sentry. Angular adds its
+			# component styles as <style> tags, hence 'unsafe-inline' for styles (never for scripts).
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://*.sentry.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+			# Railway serves HTTPS only; browsers that saw this never try plain HTTP for a year.
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
 			X-Content-Type-Options nosniff
 			Referrer-Policy strict-origin-when-cross-origin
 			X-Frame-Options DENY

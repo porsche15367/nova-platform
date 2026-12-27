@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPip
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { CONTRACT_KINDS, EMPLOYEE_PAPERS, EMPLOYEE_VIEWS, LEAVING_KINDS, MAX_PIASTERS } from '@nova/shared';
-import { FILE_TYPES, MAX_FILE_BYTES } from '../attachments/file-types';
+import { MAX_FILE_BYTES, assertUploadType } from '../attachments/file-types';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { pageQuery } from '../common/page';
 import { ZodPipe } from '../common/zod.pipe';
@@ -124,7 +124,7 @@ export class EmployeesController {
     @UploadedFile() file?: Express.Multer.File,
   ) {
     if (!file) throw new BadRequestException('No file');
-    if (!FILE_TYPES.includes(file.mimetype)) throw new BadRequestException('Use a PDF or a photo (JPG, PNG, WEBP, HEIC)');
+    assertUploadType(file);
     return this.employees.addPaper(a, id, file, b);
   }
 

@@ -63,7 +63,8 @@ export class EscalationService {
           alerted: recipients.map((r) => r.role),
         },
       });
-      await this.notify.send(
+      // Stored with the change; pushed only after commit (below), so a rollback never shows an alert.
+      const alerts = await this.notify.record(
         recipients.map((r) => r.userId),
         {
           companyId: lead.companyId,
@@ -79,9 +80,10 @@ export class EscalationService {
       );
       const next = await this.nextStep(tx, lead, rules);
       if (next) await tx.update(leads).set({ autoSwitchDueAt: new Date(now.getTime() + next.after * 60_000) }).where(eq(leads.id, leadId));
-      return { next };
+      return { next, alerts };
     });
     if (!res) return 'stale';
+    this.notify.publish(res.alerts);
     if (res.next) await this.clock.scheduleAutoSwitch(leadId, seq, res.next.level, res.next.after);
     return 'expired';
   }
@@ -107,7 +109,7 @@ export class EscalationService {
           reason: REASONS[step.level],
           autoSwitchLevel: step.level,
         });
-        return { r, previousHolder: lead.holderUserId, chain: await this.alertRecipients(tx, lead, rules) };
+        return { kind: 'switched' as const, r, previousHolder: lead.holderUserId, chain: await this.alertRecipients(tx, lead, rules) };
       }
       // Nobody left to try: say so in the history and tell the managers, so someone moves it by hand.
       await tx.update(leads).set({ autoSwitchDueAt: null }).where(eq(leads.id, leadId));
@@ -120,7 +122,7 @@ export class EscalationService {
         actorUserId: null,
         data: { holderUserId: lead.holderUserId, stage: lead.stage, level, alerted: chain.map((c) => c.role) },
       });
-      await this.notify.send(
+      const alerts = await this.notify.record(
         chain.map((c) => c.userId),
         {
           companyId: lead.companyId,
@@ -132,9 +134,13 @@ export class EscalationService {
         },
         tx,
       );
-      return 'nobody' as const;
+      return { kind: 'nobody' as const, alerts };
     });
-    if (res === 'stale' || res === 'nobody') return res;
+    if (res === 'stale') return res;
+    if (res.kind === 'nobody') {
+      this.notify.publish(res.alerts);
+      return 'nobody';
+    }
     await this.afterSwitch(res.r, res.chain.map((c) => c.userId));
     return 'switched';
   }

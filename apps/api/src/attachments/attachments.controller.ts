@@ -22,7 +22,7 @@ import { attachments, deals } from '../database/schema';
 import { hasRole } from '../auth/actor';
 import { CurrentActor, Public, type CompanyActor } from '../auth/decorators';
 import { AccessService } from '../leads/access.service';
-import { FILE_TYPES, MAX_FILE_BYTES } from './file-types';
+import { MAX_FILE_BYTES, assertUploadType } from './file-types';
 import { StorageService } from './storage.service';
 
 @Controller('attachments')
@@ -38,16 +38,16 @@ export class AttachmentsController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_FILE_BYTES } }))
   async upload(@CurrentActor() a: CompanyActor, @UploadedFile() file?: Express.Multer.File) {
     if (!file) throw new BadRequestException('No file');
-    if (!FILE_TYPES.includes(file.mimetype)) throw new BadRequestException('Use a PDF or a photo (JPG, PNG, WEBP, HEIC)');
+    const type = assertUploadType(file);
     const key = `${a.companyId}/contracts/${randomUUID()}`;
-    await this.storage.put(key, file.buffer, file.mimetype);
+    await this.storage.put(key, file.buffer, type);
     const [row] = await this.db
       .insert(attachments)
       .values({
         companyId: a.companyId,
         storageKey: key,
         fileName: file.originalname.slice(0, 200),
-        mimeType: file.mimetype,
+        mimeType: type,
         size: file.size,
         uploadedBy: a.userId,
       })
