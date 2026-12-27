@@ -67,7 +67,7 @@ export class PayInvoices {
   protected readonly rows = computed(() => {
     const p = this.payment();
     const live = p?.status === 'PENDING' || p?.status === 'APPROVED';
-    const own = new Map((live ? p!.invoices : []).map((x) => [x.id, x.amount]));
+    const own = new Map((live ? p.invoices : []).map((x) => [x.id, x.amount]));
     return (this.unpaid.data()?.items ?? [])
       .map((v) => ({ id: v.id, number: v.supplierNumber, dueDate: v.dueDate, overdue: v.overdue, max: v.left + (own.get(v.id) ?? 0), net: v.amount ? (v.amount - v.vat) / v.amount : 1 }))
       .filter((r) => r.max > 0);

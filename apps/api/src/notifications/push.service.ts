@@ -65,7 +65,7 @@ export class PushService {
       const messages: PushMessage[] = [];
       for (const r of rows) {
         for (const d of devices.filter((x) => x.userId === r.userId)) {
-          const words = alertText(wordsFor((d.locale === 'ar' ? 'ar' : 'en') as Locale), { ...r, type: r.type as NotificationItem['type'] }, r.userId);
+          const words = alertText(wordsFor((d.locale === 'ar' ? 'ar' : 'en')), { ...r, type: r.type as NotificationItem['type'] }, r.userId);
           messages.push({
             to: d.token,
             title: words.title,

@@ -127,7 +127,7 @@ describe('a reservation with a last day', () => {
     expect((await extend('ops', id, plus(20))).status).toBe(403);
     // A team leader of another team doesn't learn that it exists.
     const teamless = (await db.execute(sql`select u.email from users u join memberships m on m.user_id = u.id where m.role = 'TEAM_LEADER' and u.id <> ${U('mahmoud')} and m.org_unit_id not in (select team_id from deals where id = ${id}) limit 1`)).rows[0];
-    if (teamless) expect((await extend(String(teamless['email']).split('@')[0]!, id, plus(20))).status).toBe(404);
+    if (teamless) expect((await extend(String(teamless['email']).split('@')[0], id, plus(20))).status).toBe(404);
     expect((await extend('mahmoud', id, plus(20), '')).status).toBe(400);
     expect((await extend('mahmoud', id, today)).body.code).toBe('EXTEND_PAST');
     expect((await extend('mahmoud', id, plus(181))).body.code).toBe('EXTEND_FAR');

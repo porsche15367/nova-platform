@@ -35,6 +35,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm typecheck
+      - run: pnpm lint
       - run: pnpm test
 
   # The same as a Railway deploy: build the Docker images Railway builds, run the API's pre-deploy and start

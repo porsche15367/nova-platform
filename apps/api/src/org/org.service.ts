@@ -650,7 +650,7 @@ export class OrgService {
     if (!Object.keys(patch).length) return { ok: true };
     await this.db.transaction(async (tx) => {
       const [was] = await tx.select({ name: users.name, email: users.email, phone: users.phone }).from(users).where(eq(users.id, userId)).for('update');
-      const changes = auditChanges(was, patch as Partial<typeof was> & Record<string, string | null>);
+      const changes = auditChanges(was, patch);
       if (!changes.length) return;
       await tx.update(users).set(patch).where(eq(users.id, userId));
       await renameFiles(tx, actor.userId, userId, changes);

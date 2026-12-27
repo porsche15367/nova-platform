@@ -79,14 +79,14 @@ describe('notification counts', () => {
   it('counts and marks only the active company', async () => {
     const [other] = await db.select().from(companies).where(ne(companies.id, seed.companyId)).limit(1);
     expect(other, 'a second company in the seed').toBeTruthy();
-    const [elsewhere] = await send(1, other!.id);
+    const [elsewhere] = await send(1, other.id);
     const s = await state();
     expect(s.unread).toBe(0);
-    expect(s.ids).not.toContain(elsewhere!.id);
+    expect(s.ids).not.toContain(elsewhere.id);
     // Marking it by id from this company does nothing.
-    await agent.post('/api/notifications/read').send({ ids: [elsewhere!.id] });
-    const [row] = await db.select().from(notifications).where(eq(notifications.id, elsewhere!.id));
-    expect(row!.readAt).toBeNull();
+    await agent.post('/api/notifications/read').send({ ids: [elsewhere.id] });
+    const [row] = await db.select().from(notifications).where(eq(notifications.id, elsewhere.id));
+    expect(row.readAt).toBeNull();
   });
 });
 

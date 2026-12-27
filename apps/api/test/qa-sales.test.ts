@@ -649,7 +649,7 @@ describe('5. Auto-switch', () => {
         ...DEFAULT_RULES.autoSwitch,
         sameTeam: { enabled: true, afterMinutes: 0, maxSalesmen: 2 },
         sameUnit: { enabled: true, afterMinutes: 0 },
-      } as CompanyRules['autoSwitch'],
+      },
     });
     try {
       const id = await newLead();

@@ -99,7 +99,7 @@ export function readUnitTable(table: string[][], here?: { project: string; devel
   table.forEach((r, i) => {
     // "-" and "n/a" are how people write an empty cell.
     const get = (c: Col) => {
-      const v = at[c] === undefined ? '' : (r[at[c]!] ?? '').trim();
+      const v = at[c] === undefined ? '' : (r[at[c]] ?? '').trim();
       return /^([-–—]|n\/?a)$/i.test(v) ? '' : v;
     };
     if (i <= h || !COLS.some(get)) return;

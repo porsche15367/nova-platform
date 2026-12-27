@@ -373,7 +373,7 @@ export class LeadPage {
       d['callbackAt'] ? `${t('leads.callbackDate')}: ${this.i.dt(String(d['callbackAt']))}` : undefined,
       d['minutesToAction'] != null ? this.i.dur(Number(d['minutesToAction'])) : undefined,
       e.type === 'CLOCK_EXPIRED' && d['holderName'] ? `${t('common.holder')}: ${d['holderName']}` : undefined,
-      Array.isArray(d['alerted']) ? (d['alerted'] as string[]).map((r) => t(`roles.${r}`)).join(', ') : undefined,
+      Array.isArray(d['alerted']) ? (d['alerted']).map((r) => t(`roles.${r}`)).join(', ') : undefined,
     ].filter(Boolean);
     return { title, detail: detail.join(' · '), urgent: e.type === 'CLOCK_EXPIRED' || e.type === 'AUTO_SWITCHED' };
   }

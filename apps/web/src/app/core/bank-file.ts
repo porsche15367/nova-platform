@@ -47,7 +47,7 @@ function days(cells: string[]): Array<string | null> {
     const iso = /^(\d{4})[/.\-](\d{1,2})[/.\-](\d{1,2})/.exec(c);
     const named = /^(\d{1,2})[\s\-/]*([a-z]{3})[a-z]*[\s\-/,]*(\d{2,4})/i.exec(c);
     if (iso) [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
-    else if (slashed[i]) [y, m, d] = [Number(slashed[i]![3]), Number(slashed[i]![monthFirst ? 1 : 2]), Number(slashed[i]![monthFirst ? 2 : 1])];
+    else if (slashed[i]) [y, m, d] = [Number(slashed[i][3]), Number(slashed[i][monthFirst ? 1 : 2]), Number(slashed[i][monthFirst ? 2 : 1])];
     else if (named) [y, m, d] = [Number(named[3]), MONTHS[named[2].toLowerCase()] ?? 0, Number(named[1])];
     else return null;
     if (y < 100) y += 2000;
@@ -69,7 +69,7 @@ export function readBankTable(table: string[][]): BankFile | null {
   const cols = at as Partial<Record<Col, number>> | null;
   if (h < 0 || !cols) return null;
   const body = table.slice(h + 1);
-  const cell = (r: string[], c: Col) => (cols[c] === undefined ? '' : (r[cols[c]!] ?? '').trim());
+  const cell = (r: string[], c: Col) => (cols[c] === undefined ? '' : (r[cols[c]] ?? '').trim());
   const dates = days(body.map((r) => cell(r, 'date')));
   const rows: BankRow[] = [];
   let unread = 0;

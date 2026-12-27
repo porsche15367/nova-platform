@@ -56,7 +56,7 @@ export class PayTeam {
   protected readonly rows = computed(() => {
     const p = this.payment();
     const live = p?.status === 'PENDING' || p?.status === 'APPROVED';
-    const own = new Map((live ? (p!.team?.shares ?? []) : []).map((s) => [s.id, s.paying]));
+    const own = new Map((live ? (p.team?.shares ?? []) : []).map((s) => [s.id, s.paying]));
     return (this.q.data()?.shares ?? []).map((s) => ({ ...s, max: s.payable + (own.get(s.id) ?? 0) })).filter((r) => r.max > 0);
   });
 

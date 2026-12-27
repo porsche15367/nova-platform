@@ -316,7 +316,7 @@ class Sim {
       developer: kind === 'COLD' || this.rand() < 0.4 ? undefined : developer,
       budgetMin: kind === 'COLD' ? undefined : min,
       budgetMax: kind === 'COLD' ? undefined : Math.round(min * (1.2 + this.rand() * 0.4) / 100_000) * 100_000,
-    } as CreateLeadInput;
+    };
   }
 
   /** A fresh lead: Operations adds it and it moves down the chain. Recent ones may still be on the way down. */
