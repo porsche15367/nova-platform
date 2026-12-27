@@ -108,6 +108,7 @@ export class EscalationService {
           byUserId: null,
           reason: REASONS[step.level],
           autoSwitchLevel: step.level,
+          as: LANDS_ON[step.level],
         });
         return { kind: 'switched' as const, r, previousHolder: lead.holderUserId, chain: await this.alertRecipients(tx, lead, rules) };
       }
@@ -203,7 +204,7 @@ export class EscalationService {
     const to = new Set<string>([lead.holderUserId]);
     if (lead.teamLeaderId) to.add(lead.teamLeaderId);
     if (lead.salesManagerId) to.add(lead.salesManagerId);
-    for (const m of await this.org.membersByRole(lead.companyId, ['GM'])) to.add(m.userId);
+    for (const id of await this.org.desk(lead.companyId, 'GM')) to.add(id);
     const info = await this.assignment.leadInfo(this.db, lead);
     const [holder] = await this.db.select({ name: users.name }).from(users).where(eq(users.id, lead.holderUserId));
     await this.notify.send([...to], {
@@ -257,7 +258,7 @@ export class EscalationService {
   private async meetingMissed(lead: LeadRow, actionId: string) {
     if (await this.hasEventSince(lead.id, 'MEETING_MISSED', await this.actionTime(actionId))) return 'stale';
     const to = new Set([lead.holderUserId, lead.teamLeaderId, lead.salesManagerId].filter((x): x is string => !!x));
-    for (const m of await this.org.membersByRole(lead.companyId, ['GM'])) to.add(m.userId);
+    for (const id of await this.org.desk(lead.companyId, 'GM')) to.add(id);
     const info = await this.assignment.leadInfo(this.db, lead);
     const [holder] = await this.db.select({ name: users.name }).from(users).where(eq(users.id, lead.holderUserId!));
     await this.notify.send([...to], {
@@ -427,8 +428,14 @@ export class EscalationService {
     const roles = (['DIRECTOR', 'GM'] as Role[]).filter((r) => wants.has(r));
     // A lead left in Operations always reaches the GM.
     if (lead.stage === 'OPERATIONS' && !roles.includes('GM')) roles.push('GM');
-    for (const m of await this.org.membersByRole(lead.companyId, roles, tx)) out.push({ userId: m.userId, role: m.role });
-    if (wants.has('CEO')) for (const id of await this.org.ceoIds(tx)) out.push({ userId: id, role: 'CEO' });
+    const above = await this.org.membersByRole(lead.companyId, roles, tx);
+    for (const m of above) out.push({ userId: m.userId, role: m.role });
+    // A lead back in the queue is with all of Operations, not with one of them.
+    if (lead.stage === 'OPERATIONS' && !lead.holderUserId) for (const m of await this.org.membersByRole(lead.companyId, ['OPERATIONS'], tx)) out.push({ userId: m.userId, role: m.role });
+    // With no GM, or with every seat above the holder empty, the CEO hears instead.
+    const noGm = roles.includes('GM') && !above.some((m) => m.role === 'GM');
+    const nobody = !out.some((o) => o.role !== 'HOLDER' && o.userId !== lead.holderUserId);
+    if (wants.has('CEO') || noGm || nobody) for (const id of await this.org.ceoIds(tx)) out.push({ userId: id, role: 'CEO' });
     return out.filter((o, i) => out.findIndex((x) => x.userId === o.userId) === i);
   }
 
@@ -489,6 +496,9 @@ export class EscalationService {
 /** How late something must be before the sweeper steps in, so it doesn't race a job that is about to run. */
 const SWEEP_GRACE_MS = 60_000;
 const SWEEP_BATCH = 200;
+
+/** The role each step looks for, so a team leader who also sells gets the lead as team leader. */
+const LANDS_ON: Record<number, Role> = { 1: 'SALESMAN', 2: 'TEAM_LEADER', 3: 'SALES_MANAGER' };
 
 const REASONS: Record<number, string> = {
   1: 'No action in time. Moved to another salesman in the same team.',

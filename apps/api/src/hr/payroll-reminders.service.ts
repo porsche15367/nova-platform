@@ -65,7 +65,7 @@ export class PayrollReminders {
     const [run] = await this.db.select({ status: payrollRuns.status }).from(payrollRuns).where(and(eq(payrollRuns.companyId, s.companyId), eq(payrollRuns.month, month)));
     if (run && run.status !== 'DRAFT') return;
     const hr = (await this.org.membersByRole(s.companyId, ['HR'])).map((m) => m.userId);
-    const to = hr.length ? hr : (await this.org.membersByRole(s.companyId, ['FINANCE'])).map((m) => m.userId);
+    const to = hr.length ? hr : await this.org.desk(s.companyId, 'FINANCE');
     await this.notify.send(to, { companyId: s.companyId, type: 'PAYROLL_DUE', title: 'Salaries are due soon', body: `They are paid on ${day}. Check them and send them for approval.`, data: { month, day } });
   }
 

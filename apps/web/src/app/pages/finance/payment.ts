@@ -44,7 +44,11 @@ import { PayTeam, shareLine } from './pay-team';
           <a class="link self-start" routerLink="/accounting/payments/new" [queryParams]="{ staff: 1 }">{{ i.t('fin.staff.payHint') }}</a>
         }
         <div class="flex flex-wrap gap-3">
-          <label class="field flex-[1_1_220px]">{{ i.t(staff() ? 'fin.staff.who' : 'fin.payee') }}<input class="input" maxlength="160" [disabled]="!!supplier() || !!team()" [value]="payee()" (input)="payee.set(val($event))" /></label>
+          @if (staff() && staffPeople().length) {
+            <label class="field flex-[1_1_220px]">{{ i.t('fin.staff.who') }}<nv-select [placeholder]="i.t('admin.choose')" [options]="staffPeople()" [value]="staffId()" (valueChange)="staffId.set($event)" /></label>
+          } @else {
+            <label class="field flex-[1_1_220px]">{{ i.t(staff() ? 'fin.staff.who' : 'fin.payee') }}<input class="input" maxlength="160" [disabled]="!!supplier() || !!team()" [value]="payee()" (input)="payee.set(val($event))" /></label>
+          }
           <label class="field flex-[2_1_280px]">{{ i.t('fin.payFor') }}<input class="input" maxlength="300" [value]="memo()" (input)="memo.set(val($event))" /></label>
         </div>
         <div class="flex flex-wrap gap-3">
@@ -333,6 +337,16 @@ export class PaymentPage {
   /** Staff cash: someone takes it to spend for the company, and settles it by a date. */
   protected readonly staff = signal(false);
   protected readonly staffAmount = signal('');
+  /** The employee who takes the cash. Companies that keep no employee files have no list, and type the name. */
+  protected readonly staffId = signal('');
+  private readonly people = query(() => (this.staff() && this.editing() ? ['fin-staff-people'] : null), () => api.finance.staffCashPeople());
+  protected readonly staffPeople = computed<SelectOption[]>(() => {
+    const list = (this.people.data() ?? []).map((p) => ({ value: p.id, label: p.name }));
+    const kept = this.payment();
+    // Someone who left since stays on a payment prepared for them.
+    if (list.length && kept?.staffEmployeeId && !list.some((o) => o.value === kept.staffEmployeeId)) list.push({ value: kept.staffEmployeeId, label: kept.payee });
+    return list;
+  });
   protected readonly settleBy = signal('');
   protected readonly firstInvoice = signal<string | null>(null);
   protected readonly covers = signal<Covers>({ invoices: {}, ahead: '' });
@@ -404,6 +418,7 @@ export class PaymentPage {
         if (regular) void this.payRegular(regular);
         this.staff.set(isNew && staff);
         this.staffAmount.set('');
+        this.staffId.set('');
         this.settleBy.set('');
         if (isNew && from.get('payee')) this.payee.set(from.get('payee')!);
         this.supplier.set(null);
@@ -484,6 +499,7 @@ export class PaymentPage {
     this.regular.set(p.regular);
     this.staff.set(!!p.settleBy);
     this.staffAmount.set(fmtEgp(p.amount));
+    this.staffId.set(p.staffEmployeeId ?? '');
     this.settleBy.set(p.settleBy ?? '');
     this.team.set(p.team);
     this.shares.set(Object.fromEntries((p.team?.shares ?? []).map((s) => [s.id, fmtEgp(s.paying)])));
@@ -501,7 +517,9 @@ export class PaymentPage {
   }
   private read(): PaymentInput | null {
     const need = (key: string) => this.stop(`${this.i.t(key)}: ${this.i.t('fin.required')}`);
-    const payee = this.payee().trim();
+    const picks = this.staff() && this.staffPeople().length > 0;
+    const payee = picks ? (this.staffPeople().find((o) => o.value === this.staffId())?.label ?? '') : this.payee().trim();
+    if (picks && !payee) return this.stop(this.i.t('fin.err.STAFF_PERSON'));
     const memo = this.memo().trim();
     if (payee.length < 2) return need('fin.payee');
     if (memo.length < 2) return need('fin.payFor');
@@ -511,7 +529,7 @@ export class PaymentPage {
     const amount = parseEgp(this.staffAmount());
     if (this.staff() && !amount) return this.stop(this.i.t('fin.staff.need.amount'));
     if (this.staff() && !this.settleBy()) return this.stop(this.i.t('fin.staff.need.by'));
-    const staff = this.staff() ? { amount: amount!, settleBy: this.settleBy() } : null;
+    const staff = this.staff() ? { amount: amount!, settleBy: this.settleBy(), employeeId: picks ? this.staffId() : undefined } : null;
     const team = this.team() ? this.sharePicker()!.read() : null;
     if (typeof team === 'string') return this.stop(team);
     const supplier = this.supplier() ? this.picker()!.read() : null;

@@ -1,14 +1,17 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, eq, inArray, sql } from 'drizzle-orm';
-import { fmtEgp, REMIND_HOUR, REMIND_MAX_MS, takesCosts, type StaffCashDetail, type StaffCashItem, type StaffCashSummary, type StaffSettleInput } from '@nova/shared';
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { fmtEgp, REMIND_HOUR, REMIND_MAX_MS, takesCosts, type PersonRef, type StaffCashDetail, type StaffCashItem, type StaffCashSummary, type StaffSettleInput } from '@nova/shared';
+import { hasRole } from '../auth/actor';
 import type { CompanyActor } from '../auth/decorators';
 import { businessDay } from '../common/time';
 import { DB } from '../common/tokens';
 import { env } from '../config/env';
 import type { Db } from '../database/db';
-import { financeAccounts, financePayments, financeStaffCash } from '../database/schema';
+import { employees, financeAccounts, financePayments, financeStaffCash } from '../database/schema';
+import { keepsFiles } from '../hr/employment';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrgService } from '../org/org.service';
+import { ApproverService } from './approver.service';
 import { BooksService } from './books.service';
 import { EntriesService } from './entries.service';
 import { asRefusal, refuse } from './finance.errors';
@@ -16,20 +19,27 @@ import { asRefusal, refuse } from './finance.errors';
 const LISTED = 200;
 const CLASHES = { finance_staff_cash_left: 'STAFF_CASH_OVER' } as const;
 
-/** Cash people hold for the company (عهدة). It is handed over by an approved payment; settling it needs no second approval. */
+/** Cash people hold for the company (عهدة). It is handed over by an approved payment; settling it needs no second approval, only someone other than the person who holds it. */
+/** Who holds it. Cash handed over before it was linked to an employee goes by the name on it, if one login here has that name. */
+const HOLDER = sql.raw(`case when p.staff_employee_id is not null then h.user_id else (select n.user_id from employees n where n.company_id = p.company_id and lower(trim(n.name)) = lower(trim(p.payee)) limit 1) end`);
+
 @Injectable()
 export class StaffCashService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly books: BooksService,
     private readonly entries: EntriesService,
+    private readonly approver: ApproverService,
   ) {}
 
   private async rows(a: CompanyActor, where: ReturnType<typeof sql>): Promise<StaffCashItem[]> {
     const today = businessDay();
+    const { approver, standIn } = await this.approver.acting(this.db, a.companyId);
+    const approves = hasRole(a, 'CEO') || a.userId === approver?.id || a.userId === standIn?.id;
     const r = await this.db.execute(sql`
-      select p.id, p.number, p.payee, p.memo, p.paid_on::text as given_on, s.settle_by::text as settle_by, s.amount, s.left_over, s.remind_at, s.remind_reason
-        from finance_staff_cash s join finance_payments p on p.id = s.payment_id where s.company_id = ${a.companyId} and ${where}
+      select p.id, p.number, p.payee, p.memo, p.paid_on::text as given_on, s.settle_by::text as settle_by, s.amount, s.left_over, s.remind_at, s.remind_reason,
+             ${HOLDER} as holder, exists (select 1 from memberships m where m.user_id = ${HOLDER} and m.company_id = s.company_id and m.role = 'FINANCE' and m.is_active) as books_it
+        from finance_staff_cash s join finance_payments p on p.id = s.payment_id left join employees h on h.id = p.staff_employee_id where s.company_id = ${a.companyId} and ${where}
        order by (s.left_over = 0), case when s.left_over > 0 then s.settle_by end, p.number desc limit ${LISTED}`);
     return r.rows.map((x) => ({
       paymentId: x.id as string,
@@ -40,6 +50,8 @@ export class StaffCashService {
       settleBy: x.settle_by as string,
       amount: Number(x.amount),
       left: Number(x.left_over),
+      // The accountant settles it, and for cash the accountant holds, whoever approves payments can too.
+      canSettle: x.holder !== a.userId && (hasRole(a, 'FINANCE') || (!!x.books_it && approves)),
       late: Number(x.left_over) > 0 && (x.settle_by as string) < today,
       remind: x.remind_at && Number(x.left_over) > 0 ? { at: new Date(x.remind_at as string).toISOString(), reason: (x.remind_reason as string) ?? '' } : null,
     }));
@@ -75,9 +87,20 @@ export class StaffCashService {
     };
   }
 
+  /** The employees cash can be handed to. */
+  async people(a: CompanyActor): Promise<PersonRef[]> {
+    if (!(await keepsFiles(this.db, a.companyId))) return [];
+    return this.db.select({ id: employees.id, name: employees.name }).from(employees).where(and(eq(employees.companyId, a.companyId), isNull(employees.leftOn))).orderBy(asc(employees.name), asc(employees.id));
+  }
+
   /** Receipts for what was spent, and cash given back. It can take several times until nothing is left. */
   async settle(a: CompanyActor, id: string, b: StaffSettleInput): Promise<StaffCashDetail> {
     if (b.date > businessDay()) refuse('PAID_FUTURE');
+    const cash = await this.get(a, id);
+    if (!cash.canSettle) {
+      if (!hasRole(a, 'FINANCE')) throw new ForbiddenException('Only the accountant can change the books');
+      refuse('STAFF_CASH_OWN');
+    }
     await asRefusal(
       () =>
         this.db.transaction(async (tx) => {
@@ -142,13 +165,15 @@ export class StaffCashReminders {
           from finance_staff_cash s cross join t where s.left_over > 0)
       update finance_staff_cash s set last_sent_at = ${at}::timestamptz from w, finance_payments p
        where w.payment_id = s.payment_id and p.id = s.payment_id and s.left_over > 0 and w.ring_at <= ${at}::timestamptz and coalesce(s.last_sent_at, '-infinity') < greatest(w.ring_at, w.morning)
-      returning s.payment_id, s.company_id, s.left_over, s.settle_by::text as settle_by, p.payee`);
+      returning (select h.user_id from employees h where h.id = p.staff_employee_id) as holder, s.payment_id, s.company_id, s.left_over, s.settle_by::text as settle_by, p.payee`);
     const people = new Map<string, string[]>();
     for (const r of rows) {
       const companyId = r.company_id as string;
-      if (!people.has(companyId)) people.set(companyId, (await this.org.membersByRole(companyId, ['FINANCE'])).map((m) => m.userId));
+      if (!people.has(companyId)) people.set(companyId, await this.org.desk(companyId, 'FINANCE'));
       const amount = Number(r.left_over);
-      await this.notify.send(people.get(companyId)!, {
+      // The accountant can't settle their own cash, so someone else is asked about it.
+      const others = people.get(companyId)!.filter((id) => id !== r.holder);
+      await this.notify.send(others.length ? others : await this.org.desk(companyId, 'GM', r.holder as string), {
         companyId,
         type: 'STAFF_CASH_DUE',
         title: `Has ${r.payee} settled their cash?`,

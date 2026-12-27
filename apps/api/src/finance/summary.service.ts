@@ -103,7 +103,7 @@ export class MonthlyAlerts {
       returning b.company_id`);
     for (const r of rows) {
       const companyId = r['company_id'] as string;
-      const accountants = (await this.org.membersByRole(companyId, ['FINANCE'])).map((m) => m.userId);
+      const accountants = await this.org.desk(companyId, 'FINANCE');
       const about = { companyId, data: { month } };
       await this.notify.send(await this.org.ceoIds(), { ...about, type: 'MONTH_SUMMARY', title: `The summary for ${month} is ready`, body: 'Money in and out, the bank, cheques and anything unusual.' });
       await this.notify.send(accountants, { ...about, type: 'BANK_CHECK', title: `Check the bank for ${month}`, body: 'Match each bank statement with the books, and count the cash.' });

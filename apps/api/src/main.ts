@@ -9,6 +9,8 @@ import { AppModule } from './app.module';
 import { startErrorTracking } from './errors/error-tracking';
 import { ErrorsFilter } from './errors/errors.filter';
 import { RedisIoAdapter } from './socket.adapter';
+import { RequestReminders } from './hr/request-reminders.service';
+import { HandoverService } from './leads/handover.service';
 import { rateLimiter } from './common/rate-limit';
 import { REDIS } from './common/tokens';
 import { ClockWorker } from './worker/clock.worker';
@@ -58,7 +60,7 @@ async function bootstrap() {
     // Local development: run the timer worker in the same process.
     const worker = new ClockWorker(app.get(EscalationService));
     await worker.onApplicationBootstrap();
-    new CollectionWorker(app.get(CollectionReminders), app.get(ChequeReminders), app.get(StaffCashReminders), app.get(RegularReminders), app.get(CommissionFiller), app.get(CommissionReminders), app.get(MonthlyAlerts), app.get(ReservationsService), app.get(FileReminders), app.get(AttendanceClock), app.get(PayrollReminders), app.get(LeavingReminders), app.get(HiringReminders)).onApplicationBootstrap();
+    new CollectionWorker(app.get(CollectionReminders), app.get(ChequeReminders), app.get(StaffCashReminders), app.get(RegularReminders), app.get(CommissionFiller), app.get(CommissionReminders), app.get(MonthlyAlerts), app.get(ReservationsService), app.get(FileReminders), app.get(AttendanceClock), app.get(PayrollReminders), app.get(LeavingReminders), app.get(HiringReminders), app.get(RequestReminders), app.get(HandoverService)).onApplicationBootstrap();
   }
   await app.listen(env().PORT);
   console.log(`API on :${env().PORT}`);

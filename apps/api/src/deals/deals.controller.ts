@@ -10,6 +10,8 @@ import { ReservationsService } from './reservations.service';
 
 const extendSchema = z.object({ until: planDay, reason: z.string().trim().min(3).max(500) });
 
+const statusSchema = z.object({ status: z.enum(FINANCE_STATUSES), reason: z.string().trim().max(500).nullish() });
+
 const listSchema = z.object({
   mine: z.enum(['true', 'false']).optional(),
   status: z.enum(FINANCE_STATUSES).optional(),
@@ -37,12 +39,13 @@ export class DealsController {
     return this.reservations.extend(a, id, b.until, b.reason);
   }
 
+  /** Cancelling needs a reason, which the lead's history and the sales team get. */
   @Put(':id/status')
   status(
     @CurrentActor() a: CompanyActor,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodPipe(z.object({ status: z.enum(FINANCE_STATUSES) }))) b: { status: (typeof FINANCE_STATUSES)[number] },
+    @Body(new ZodPipe(statusSchema)) b: z.infer<typeof statusSchema>,
   ) {
-    return this.deals.setStatus(a, id, b.status);
+    return this.deals.setStatus(a, id, b.status, b.reason ?? null);
   }
 }

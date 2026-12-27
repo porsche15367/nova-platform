@@ -20,6 +20,7 @@ import { LeavingService } from './leaving.service';
 import { PayrollCalc } from './payroll-calc.service';
 import { PayrollOwnService } from './payroll-own.service';
 import { PayrollReminders } from './payroll-reminders.service';
+import { RequestReminders } from './request-reminders.service';
 import { OwnPayController, PayrollController } from './payroll.controller';
 import { PayrollService } from './payroll.service';
 
@@ -27,10 +28,10 @@ import { PayrollService } from './payroll.service';
 @Module({
   imports: [FinanceModule],
   controllers: [EmployeesController, OwnFileController, AttendanceController, OwnAttendanceController, LeaveController, OwnLeaveController, PayrollController, OwnPayController, LeavingController, OwnMovesController, HiringController, OwnHiringController],
-  providers: [EmployeesService, StorageService, FileReminders, AttendanceService, AttendanceClock, LeaveService, PayrollCalc, PayrollService, PayrollOwnService, PayrollReminders, CommissionApprovalsService, AdvancesService, LeavingService, LeavingReminders, HiringService, HiringReminders],
+  providers: [EmployeesService, StorageService, FileReminders, AttendanceService, AttendanceClock, LeaveService, PayrollCalc, PayrollService, PayrollOwnService, PayrollReminders, CommissionApprovalsService, AdvancesService, LeavingService, LeavingReminders, RequestReminders, HiringService, HiringReminders],
 })
 export class HrModule {}
 
 /** The reminders alone, for the worker process. */
-@Module({ imports: [FinanceCoreModule], providers: [FileReminders, AttendanceService, AttendanceClock, PayrollReminders, LeavingReminders, HiringReminders], exports: [FileReminders, AttendanceClock, PayrollReminders, LeavingReminders, HiringReminders] })
+@Module({ imports: [FinanceCoreModule], providers: [FileReminders, AttendanceService, AttendanceClock, PayrollReminders, LeavingReminders, RequestReminders, HiringReminders], exports: [FileReminders, AttendanceClock, PayrollReminders, LeavingReminders, RequestReminders, HiringReminders] })
 export class HrCoreModule {}

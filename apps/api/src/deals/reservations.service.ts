@@ -116,7 +116,7 @@ export class ReservationsService {
           return !!row;
         });
         if (!mine) continue;
-        const finance = (await this.org.membersByRole(r.deal.companyId, ['FINANCE'])).map((m) => m.userId);
+        const finance = await this.org.desk(r.deal.companyId, 'FINANCE');
         // The lead may have moved since: whoever has the client now is the one to call them.
         const salesman = r.stage === 'SALESMAN' && r.holderId ? r.holderId : r.deal.salesmanId;
         const to = [salesman, r.teamLeaderId, ended ? r.salesManagerId : null, ...finance].filter((x): x is string => !!x);

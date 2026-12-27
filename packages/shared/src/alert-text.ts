@@ -44,7 +44,7 @@ export function alertText(
   // Titles such as "You have not checked in yet" name nobody: the day or the amount shows that the alert has its facts.
   const plain = !!pair && !/\{(?!day\})/.test(pair[0]!);
   // Older alerts, and an approval handed over for good, read as they were written.
-  const about = n.type === 'APPROVAL_HANDED' ? d.until : n.type.endsWith('_MANY') ? d.n : (d.client ?? d.payee ?? d.month ?? d.developer ?? d.shareRole ?? d.name ?? d.job ?? d.leaveKind ?? d.letter ?? d.item ?? (plain ? (d.day ?? d.amount) : null));
+  const about = n.type === 'APPROVAL_HANDED' ? d.until : n.type.endsWith('_MANY') || n.type === 'LEADS_LEFT' ? d.n : (d.client ?? d.payee ?? d.month ?? d.developer ?? d.shareRole ?? d.name ?? d.job ?? d.leaveKind ?? d.letter ?? d.item ?? (plain ? (d.day ?? d.amount) : null));
   if (!pair || !about) return { title: n.title, body: n.body };
   const vars: Record<string, string | number> = {
     client: String(d.client),
@@ -66,6 +66,7 @@ export function alertText(
     name: String(d.name ?? ''),
     paper: d.paper ? i.t(`hr.paper.${d.paper}`) : '',
     leave: d.leaveKind ? i.t(`hr.time.kind.${d.leaveKind}`).toLowerCase() : '',
+    what: d.request ? i.t(`alerts.request.${d.request}`) : '',
     letter: d.letter ? i.t(`hr.moves.letter.${d.letter}`) : '',
     role: d.role ? i.t(`roles.${d.role}`) : '',
     unit: String(d.unit ?? ''),

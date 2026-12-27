@@ -8,6 +8,8 @@ import { addDays, businessDay } from '../common/time';
 import { DB } from '../common/tokens';
 import type { Db, DbOrTx, Tx } from '../database/db';
 import { financeAccounts, financeBooks, financeEntries, financeEvents, users } from '../database/schema';
+import { NotificationsService } from '../notifications/notifications.service';
+import { OrgService } from '../org/org.service';
 import { refuse } from './finance.errors';
 
 export type Books = typeof financeBooks.$inferSelect;
@@ -17,7 +19,11 @@ const EVENT_KEYS: Key[] = [{ col: financeEvents.id, dir: 'desc', cast: 'bigint' 
 /** The company's books as a whole: when they start, which months are locked, and who did what. */
 @Injectable()
 export class BooksService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly org: OrgService,
+    private readonly notify: NotificationsService,
+  ) {}
 
   async find(companyId: string, db: DbOrTx = this.db): Promise<Books> {
     const [b] = await db.select().from(financeBooks).where(eq(financeBooks.companyId, companyId));
@@ -171,6 +177,9 @@ export class BooksService {
       await tx.update(financeBooks).set({ lockedThrough: before }).where(eq(financeBooks.companyId, a.companyId));
       await this.log(tx, a, 'MONTH_REOPENED', { month, reason });
     });
+    // Amounts the CEO already read can change again.
+    const ceo = (await this.org.ceoIds()).filter((id) => id !== a.userId);
+    await this.notify.send(ceo, { companyId: a.companyId, type: 'MONTH_REOPENED', title: `${month} was reopened in the books`, body: `${a.name}: ${reason}`, data: { month, by: a.name, reason } });
     return this.months(a);
   }
 

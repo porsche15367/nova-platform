@@ -51,14 +51,14 @@ export class CommissionApprovalsService {
     return { on: true, canApprove: a.userId === approver?.id || a.userId === standIn?.id, waiting: await sharesToApprove(this.db, a.companyId), approved: await this.approved(sql`v.company_id = ${a.companyId}`) };
   }
 
-  /** Approved, and not in a payroll that was approved too. */
+  /** Approved, and not in a payroll that was approved too. What is held because its deal was cancelled is left out. */
   private async approved(where: ReturnType<typeof sql>): Promise<CommissionApproval[]> {
     const { rows } = await this.db.execute(sql`
       select v.id, v.user_id, u.name, d.unit, cl.name as client_name, v.amount, v.approved_by, b.name as by_name, v.approved_on::text as approved_on, r.month
         from commission_approvals v join users u on u.id = v.user_id join users b on b.id = v.approved_by
         join commission_shares s on s.entry_id = v.entry_id and s.user_id = v.user_id join commission_parts c on c.id = s.part_id
         join deals d on d.id = c.deal_id join clients cl on cl.id = d.client_id left join payroll_runs r on r.id = v.run_id
-       where ${where} and r.status is distinct from 'APPROVED' order by v.approved_on desc, v.id limit 500`);
+       where ${where} and r.status is distinct from 'APPROVED' and d.finance_status <> 'CANCELLED' order by v.approved_on desc, v.id limit 500`);
     return rows.map((r) => ({
       id: r.id as string,
       person: { id: r.user_id as string, name: r.name as string },
@@ -123,7 +123,7 @@ export class CommissionApprovalsService {
   async own(companyId: string, userId: string): Promise<OwnPay['commission']> {
     const { rows } = await this.db.execute(sql`
       select t.*, d.unit, cl.name as client_name from (${owedShares(sql`s.company_id = ${companyId} and s.user_id = ${userId}`)}) t
-        join deals d on d.id = t.deal_id join clients cl on cl.id = d.client_id order by t.earned_on, t.entry_id limit 200`);
+        join deals d on d.id = t.deal_id join clients cl on cl.id = d.client_id where d.finance_status <> 'CANCELLED' order by t.earned_on, t.entry_id limit 200`);
     const items: OwnPay['commission']['items'] = [];
     for (const r of rows) {
       const of = { unit: r.unit as string, clientName: r.client_name as string, month: null };

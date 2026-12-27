@@ -169,7 +169,7 @@ describe('payment plans', () => {
     const p = await plan(id);
     expect([p.status, p.projectId, p.versions.length]).toEqual(['MISSING', null, 0]);
     // Once cancelled, it stops waiting and can't take a plan.
-    await (await as('finance')).put(`/api/deals/${id}/status`).send({ status: 'CANCELLED' }).expect(200);
+    await (await as('finance')).put(`/api/deals/${id}/status`).send({ status: 'CANCELLED', reason: 'The client changed their mind' }).expect(200);
     expect((await todo()).some((d) => d.dealId === id)).toBe(false);
     await (await as('ops')).put(`/api/deals/${id}/plan`).send({ name: 'Late', contractDate: '2026-12-01', steps: STEPS, version: 0 }).expect(409);
     await (await as('youssef')).get('/api/deals/plans').expect(403);

@@ -58,7 +58,7 @@ async function sell(lead: string, action: 'RESERVATION' | 'DONE_DEAL', deal: Rec
 
 const list = async (who: string, q = '') => (await (await as(who)).get(`/api/deals?total=true${q}`).expect(200)).body as DealPage;
 const find = (p: DealPage, id: string): DealItem | undefined => p.items.find((d) => d.id === id);
-const setStatus = async (id: string, status: string) => (await (await as('finance')).put(`/api/deals/${id}/status`).send({ status })).status;
+const setStatus = async (id: string, status: string) => (await (await as('finance')).put(`/api/deals/${id}/status`).send({ status, reason: 'The client changed their mind' })).status;
 
 let proj = '';
 async function unit(code: string) {

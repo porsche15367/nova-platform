@@ -37,8 +37,9 @@ export class SettingsController {
     private readonly org: OrgService,
   ) {}
 
-  /** GM and director set anyone's target; an SM only inside their unit; a TL only for their own salesmen. */
+  /** GM and director set anyone's target; an SM only inside their unit; a TL only for their own salesmen. Nobody sets their own. */
   private async canManage(a: CompanyActor, userId: string) {
+    if (userId === a.userId && !hasRole(a, 'CEO')) return false;
     if (hasRole(a, 'CEO', 'GM', 'DIRECTOR')) return true;
     const pos = await this.org.position(a.companyId, userId);
     if (!pos || pos.role !== 'SALESMAN') return false;
@@ -71,7 +72,7 @@ export class SettingsController {
     return mine;
   }
 
-  @Roles('GM', 'SALES_MANAGER', 'TEAM_LEADER')
+  @Roles('GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER')
   @Put('targets')
   async setTarget(@CurrentActor() a: CompanyActor, @Body(new ZodPipe(targetSchema)) b: z.infer<typeof targetSchema>) {
     await this.assertCanManage(a, b.userId);
@@ -79,7 +80,7 @@ export class SettingsController {
     return { ok: true };
   }
 
-  @Roles('GM', 'SALES_MANAGER', 'TEAM_LEADER')
+  @Roles('GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER')
   @Delete('targets/:userId')
   async removeTarget(@CurrentActor() a: CompanyActor, @Param('userId', ParseUUIDPipe) userId: string) {
     await this.assertCanManage(a, userId);

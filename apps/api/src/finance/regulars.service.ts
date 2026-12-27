@@ -205,7 +205,7 @@ export class RegularReminders {
     const people = new Map<string, string[]>();
     for (const r of rows) {
       const companyId = r.company_id as string;
-      if (!people.has(companyId)) people.set(companyId, (await this.org.membersByRole(companyId, ['FINANCE'])).map((m) => m.userId));
+      if (!people.has(companyId)) people.set(companyId, await this.org.desk(companyId, 'FINANCE'));
       const amount = Number(r.amount);
       await this.notify.send(people.get(companyId)!, {
         companyId,

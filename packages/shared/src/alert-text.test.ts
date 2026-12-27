@@ -54,3 +54,14 @@ describe('lead follow-up alerts', () => {
     expect(read('LEADS_HANDED_MANY', { n: 3, holder: 'Omar' }).title).toMatch(/Omar.*3/);
   });
 });
+
+describe('alerts about something that would otherwise be left with nobody', () => {
+  it('read in both languages with every word filled in', () => {
+    const facts = { client: 'Mona', code: 'A-1', by: 'Yasmin', reason: 'x', n: 3, holder: 'Omar', payee: 'Karim', amount: 100_00, month: '2026-12', name: 'Omar', day: '2026-12-26', until: '2026-12-28', request: 'LEAVE' };
+    for (const type of ['DEAL_CANCELLED', 'DEAL_RESTORED', 'LEADS_LEFT', 'APPROVER_MISSING', 'MONTH_REOPENED', 'PAYROLL_TAKEN_BACK', 'LEAVE_COVER', 'REQUEST_WAITING'] as const)
+      for (const lang of ['ar', 'en'] as const) {
+        const t = alertText(wordsFor(lang), { type, data: facts, title: 'fallback', body: 'fallback' } as never);
+        expect(`${t.title} ${t.body}`, `${type} ${lang}`).not.toMatch(/fallback|\{|undefined|LEAVE/);
+      }
+  });
+});

@@ -101,7 +101,7 @@ export class AdvancesService {
     const facts = { name: e.name, amount: x.amount };
     if (e.userId)
       await this.tell(a, [e.userId], b.approve ? 'ADVANCE_AGREED' : 'ADVANCE_REJECTED', b.approve ? 'Your advance is agreed' : 'Your advance was not agreed', b.note ?? `EGP ${fmtEgp(x.amount)}`, { ...facts, reason: b.note, myWork: true });
-    if (b.approve) await this.tell(a, (await this.org.membersByRole(a.companyId, ['FINANCE'])).map((m) => m.userId), 'ADVANCE_TO_PAY', `An advance to pay ${e.name}`, `EGP ${fmtEgp(x.amount)}. HR agreed to it.`, facts);
+    if (b.approve) await this.tell(a, await this.org.desk(a.companyId, 'FINANCE'), 'ADVANCE_TO_PAY', `An advance to pay ${e.name}`, `EGP ${fmtEgp(x.amount)}. HR agreed to it.`, facts);
     return { ok: true };
   }
 

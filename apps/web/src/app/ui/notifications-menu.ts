@@ -96,6 +96,14 @@ const LOOK: Record<NotificationItem['type'], Look> = {
   MONTH_SUMMARY: { icon: 'wallet', tint: 'bg-action-soft text-action' },
   BANK_CHECK: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   CLIENT_LATE: { icon: 'clock', tint: 'bg-urgent-soft text-urgent' },
+  DEAL_CANCELLED: { icon: 'x', tint: 'bg-urgent-soft text-urgent' },
+  DEAL_RESTORED: { icon: 'wallet', tint: 'bg-positive-soft text-positive' },
+  LEADS_LEFT: { icon: 'users', tint: 'bg-urgent-soft text-urgent' },
+  APPROVER_MISSING: { icon: 'wallet', tint: 'bg-urgent-soft text-urgent' },
+  MONTH_REOPENED: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
+  LEAVE_COVER: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
+  REQUEST_WAITING: { icon: 'clock', tint: 'bg-clock-soft text-clock-ink' },
+  PAYROLL_TAKEN_BACK: { icon: 'wallet', tint: 'bg-clock-soft text-clock-ink' },
   PLAN_NEEDED: { icon: 'calendar', tint: 'bg-clock-soft text-clock-ink' },
   PLAN_RETURNED: { icon: 'calendar', tint: 'bg-urgent-soft text-urgent' },
   PLAN_READY: { icon: 'calendar', tint: 'bg-action-soft text-action' },
@@ -122,7 +130,7 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | Ur
   if (n.data['leave']) return s.modules().has('hr') && s.has('CEO', 'HR', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER') ? ['/leave'] : null;
   if (n.data['attendance']) return s.modules().has('hr') && s.has('CEO', 'HR') ? s.url('/attendance', { day: String(n.data['attendance']) }) : null;
   if (n.data['employeeId']) return s.modules().has('hr') && s.has('CEO', 'HR') ? ['/employees', String(n.data['employeeId'])] : null;
-  if (n.type.startsWith('PAYROLL_') || n.type.startsWith('ADVANCE_')) {
+  if (n.type.startsWith('PAYROLL_') || n.type.startsWith('ADVANCE_') || n.data['request'] === 'ADVANCE') {
     if (!s.modules().has('hr') || !s.modules().has('finance') || !s.has('CEO', 'HR', 'FINANCE', 'GM')) return null;
     return n.data['month'] ? ['/payroll', String(n.data['month'])] : ['/payroll'];
   }
@@ -145,6 +153,8 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | Ur
     if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;
     return ['/accounting/staff-cash', String(n.data['staffCashId'])];
   }
+  if (n.type === 'APPROVER_MISSING') return s.modules().has('finance') && s.has('CEO') ? ['/accounting/payments'] : null;
+  if (n.type === 'MONTH_REOPENED') return s.modules().has('finance') && s.has('CEO', 'GM', 'FINANCE') ? ['/accounting/months'] : null;
   if (n.type === 'MONTH_SUMMARY' || n.type === 'BANK_CHECK') {
     if (!s.modules().has('finance') || !s.has('CEO', 'GM', 'FINANCE')) return null;
     return ['/accounting', n.type === 'BANK_CHECK' ? 'bank' : 'summary'];
@@ -159,6 +169,8 @@ export function notificationLink(s: Session, n: NotificationItem): string[] | Ur
   if ((n.type === 'DEAL_CREATED' || n.type === 'UNIT_RELEASED') && s.has('SALESMAN') && s.modules().has('brokerage')) return ['/my-deals'];
   // Whoever can open the lead lands on the reservation and its Extend; Finance works from the deals list.
   if (n.type.startsWith('RESERVATION_') && s.modules().has('brokerage') && n.leadId) return s.leadLink(n.leadId) ?? (s.has('FINANCE') ? ['/deals'] : null);
+  if (n.type === 'LEADS_LEFT' && s.modules().has('brokerage')) return s.has('CEO', 'GM', 'OPERATIONS') ? s.url('/all-leads', { stage: 'OPERATIONS' }) : null;
+  if (n.type === 'LEAVE_COVER' && s.modules().has('brokerage')) return s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER') ? ['/all-leads'] : null;
   if (n.type === 'LEADS_HANDED_MANY' && s.modules().has('brokerage')) return s.has('SALESMAN') ? ['/leads'] : s.has('CEO', 'GM', 'DIRECTOR', 'SALES_MANAGER', 'TEAM_LEADER') ? ['/all-leads'] : null;
   return n.leadId ? s.leadLink(n.leadId) : null;
 }

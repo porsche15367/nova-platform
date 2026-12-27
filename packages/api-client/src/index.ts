@@ -380,7 +380,8 @@ export function createApiClient(opts: ClientOptions) {
           total?: boolean;
         } = {},
       ) => call<DealPage>('GET', '/deals', undefined, q),
-      setStatus: (id: string, status: FinanceStatus) => call('PUT', `/deals/${id}/status`, { status }),
+      /** Cancelling a deal needs a reason: it goes on the client's history and to the sales team. */
+      setStatus: (id: string, status: FinanceStatus, reason?: string) => call('PUT', `/deals/${id}/status`, { status, reason }),
       /** A reservation's new last day (YYYY-MM-DD). */
       extend: (id: string, b: { until: string; reason: string }) => call<{ ok: true; expiresOn: string }>('POST', `/deals/${id}/extend`, b),
     },
@@ -535,6 +536,8 @@ export function createApiClient(opts: ClientOptions) {
       setCommissionTerms: (b: TermsInput) => call<TermsItem[]>('PUT', '/finance/commissions/terms', b),
       removeCommissionTerms: (id: string) => call<TermsItem[]>('DELETE', `/finance/commissions/terms/${id}`),
       staffCash: (q: { all?: boolean; q?: string } = {}) => call<StaffCashItem[]>('GET', '/finance/staff-cash', undefined, q),
+      /** Employees who can be given cash. Empty in a company that keeps no employee files. */
+      staffCashPeople: () => call<PersonRef[]>('GET', '/finance/staff-cash/people'),
       staffCashSummary: () => call<StaffCashSummary>('GET', '/finance/staff-cash/summary'),
       staffCashOne: (id: string) => call<StaffCashDetail>('GET', `/finance/staff-cash/${id}`),
       settleStaffCash: (id: string, b: StaffSettleInput) => call<StaffCashDetail>('POST', `/finance/staff-cash/${id}/settle`, b),

@@ -9,6 +9,8 @@ import { DB } from '../common/tokens';
 import type { Db, DbOrTx, Tx } from '../database/db';
 import { financeAccounts, financeApprovals, financeBooks, financeCheques, financeEntries, financeInvoices, financeLines, financePaymentLines, financePayments, financeSettlements, financeSuppliers, employeeAdvances, employees, notifications, payrollRuns, teamPayouts, users } from '../database/schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { keepsFiles } from '../hr/employment';
+import { OrgService } from '../org/org.service';
 import { payrollOn } from './payroll-on';
 import { ApproverService } from './approver.service';
 import { BooksService } from './books.service';
@@ -45,6 +47,7 @@ const COLUMNS = {
   createdAt: financePayments.createdAt,
   paidOn: financePayments.paidOn,
   reference: financePayments.reference,
+  staffEmployeeId: financePayments.staffEmployeeId,
   reversesEntryId: financePayments.reversesEntryId,
   preparedByName: preparer.name,
   accountId: financeAccounts.id,
@@ -69,6 +72,7 @@ export class PaymentsService {
     private readonly notify: NotificationsService,
     private readonly regulars: RegularsService,
     private readonly payouts: TeamPayoutsService,
+    private readonly org: OrgService,
   ) {}
 
   private select<X extends Record<string, SQL<string | null>>>(extra: X) {
@@ -163,6 +167,7 @@ export class PaymentsService {
     return {
       ...toItem(p, decisions[0] ?? null),
       settleBy: p.settleBy,
+      staffEmployeeId: p.staffEmployeeId,
       regular: p.regularId ? { id: p.regularId, due: p.regularDue! } : null,
       supplier: supplier ?? null,
       invoices,
@@ -180,7 +185,7 @@ export class PaymentsService {
 
   /** Staff cash, paying the team, and paying a supplier: the payee and the lines come from the supplier and their invoices, so the approver sees each one. */
   private async fill(tx: Tx, companyId: string, b: PaymentInput): Promise<PaymentInput> {
-    if (b.staff) return { ...b, supplier: null, lines: [{ accountId: await this.books.accountFor(tx, companyId, 'STAFF_CASH'), amount: b.staff.amount }] };
+    if (b.staff) return { ...b, payee: await this.staffPerson(tx, companyId, b), supplier: null, lines: [{ accountId: await this.books.accountFor(tx, companyId, 'STAFF_CASH'), amount: b.staff.amount }] };
     if (b.advanceId) {
       const [x] = await tx.select({ e: employeeAdvances, name: employees.name }).from(employeeAdvances).innerJoin(employees, eq(employees.id, employeeAdvances.employeeId)).where(and(eq(employeeAdvances.id, b.advanceId), eq(employeeAdvances.companyId, companyId)));
       if (!x) throw new NotFoundException('Advance not found');
@@ -210,6 +215,13 @@ export class PaymentsService {
       lines.push({ accountId: await this.books.accountFor(tx, companyId, 'TAX_HELD'), amount: -held.amount, memo: '' });
     }
     return { ...b, payee: s.name, lines };
+  }
+
+  /** Who takes staff cash: one of the employees, so the cash is on a real person and never settled or approved by them. */
+  private async staffPerson(tx: Tx, companyId: string, b: PaymentInput): Promise<string> {
+    if (!b.staff?.employeeId) return (await keepsFiles(tx, companyId)) ? refuse('STAFF_PERSON') : b.payee;
+    const [e] = await tx.select({ name: employees.name }).from(employees).where(and(eq(employees.id, b.staff.employeeId), eq(employees.companyId, companyId), isNull(employees.leftOn)));
+    return e?.name ?? refuse('STAFF_PERSON');
   }
 
   /** Links the payment to its invoices or shares. The database refuses more than is left on any of them. */
@@ -281,6 +293,7 @@ export class PaymentsService {
       supplierId: b.supplier?.id ?? null,
       heldKind: b.supplier?.held?.kind ?? null,
       settleBy: b.staff?.settleBy ?? null,
+      staffEmployeeId: b.staff?.employeeId ?? null,
       teamUserId: b.team?.id ?? null,
     };
   }
@@ -397,7 +410,7 @@ export class PaymentsService {
           if (p.version !== item.version) refuse('PAYMENT_CHANGED');
           // An approval can still be withdrawn until the money is paid.
           if (p.status !== 'PENDING' && !(p.status === 'APPROVED' && b.decision === 'REJECTED')) refuse('PAYMENT_STATE');
-          if (b.decision === 'APPROVED' && (p.teamUserId === a.userId || (p.advanceId && (await this.advanceOf(tx, p.advanceId)) === a.userId))) refuse('OWN_PAYOUT');
+          if (b.decision === 'APPROVED' && (await this.goesTo(tx, p)) === a.userId) refuse('OWN_PAYOUT');
           const lines = await tx.select().from(financePaymentLines).where(eq(financePaymentLines.paymentId, p.id)).orderBy(asc(financePaymentLines.position));
           const shares = await tx.select({ entryId: teamPayouts.entryId, amount: teamPayouts.amount }).from(teamPayouts).where(eq(teamPayouts.paymentId, p.id));
           const settles = await tx.select({ invoiceId: financeSettlements.invoiceId, amount: financeSettlements.amount }).from(financeSettlements).where(eq(financeSettlements.paymentId, p.id));
@@ -421,8 +434,14 @@ export class PaymentsService {
     return { ok: true };
   }
 
-  private async advanceOf(tx: Tx, id: string): Promise<string | null> {
-    const [e] = await tx.select({ userId: employees.userId }).from(employeeAdvances).innerJoin(employees, eq(employees.id, employeeAdvances.employeeId)).where(eq(employeeAdvances.id, id));
+  /** The person whose pocket the money goes to: commission, an advance or staff cash. */
+  private async goesTo(tx: Tx, p: Payment): Promise<string | null> {
+    if (p.teamUserId) return p.teamUserId;
+    const [e] = p.advanceId
+      ? await tx.select({ userId: employees.userId }).from(employeeAdvances).innerJoin(employees, eq(employees.id, employeeAdvances.employeeId)).where(eq(employeeAdvances.id, p.advanceId))
+      : p.staffEmployeeId
+        ? await tx.select({ userId: employees.userId }).from(employees).where(eq(employees.id, p.staffEmployeeId))
+        : [];
     return e?.userId ?? null;
   }
 
@@ -505,10 +524,21 @@ export class PaymentsService {
     return { paymentId: p.id, number: p.number, payee: p.payee, amount: p.amount, memo: p.memo };
   }
 
+  /** The approver left, or was never named: only the CEO can name one, and until then nothing can be paid. */
+  private async nobodyApproves(a: CompanyActor, p: Payment) {
+    await this.notify.send(await this.org.ceoIds(), {
+      companyId: a.companyId,
+      type: 'APPROVER_MISSING',
+      title: 'Nobody can approve payments',
+      body: `A payment to ${p.payee} is waiting. Choose who approves payments.`,
+      data: { paymentId: p.id, payee: p.payee, amount: p.amount },
+    });
+  }
+
   private async askApproval(a: CompanyActor, p: Payment) {
     const { approver, standIn } = await this.approver.acting(this.db, a.companyId);
     const people = [approver?.id, standIn?.id].filter((x): x is string => !!x);
-    if (!people.length) return;
+    if (!people.length) return this.nobodyApproves(a, p);
     const waiting = await this.db
       .select({ userId: notifications.userId })
       .from(notifications)

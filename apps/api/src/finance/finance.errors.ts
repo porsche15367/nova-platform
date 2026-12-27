@@ -80,6 +80,8 @@ const MESSAGES: Record<FinanceError, string> = {
   SHARE_PAID: 'A payment to the team pays some of this share. Cancel or undo that payment first',
   PAYOUT_OVER: 'This is more than can be paid now. A share can be paid as the developer’s money arrives',
   TEAM_ACCOUNT: 'Pay the team from Commissions, so Nova knows whose share is paid',
+  STAFF_PERSON: 'Choose the employee who takes the cash',
+  STAFF_CASH_OWN: 'Someone else has to settle the cash you hold',
   OWN_PAYOUT: 'You can’t approve a payment to yourself',
   PAYROLL_STATE: 'This payroll has moved on. Reload to see where it is',
   PAYROLL_PAID: 'Some of these salaries are already paid, so the payroll can’t be taken back',

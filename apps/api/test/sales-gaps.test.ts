@@ -179,7 +179,7 @@ describe('a reservation with a last day', () => {
     expect((await record(soldLead, 'DONE_DEAL', { propertyId: u, value: 5_000_000 })).status).toBe(201);
     const cancelled = await reserve(await newLead(), await unit('R-8'));
     const fin = await as('finance');
-    await fin.put(`/api/deals/${cancelled}/status`).send({ status: 'CANCELLED' }).expect(200);
+    await fin.put(`/api/deals/${cancelled}/status`).send({ status: 'CANCELLED', reason: 'The client changed their mind' }).expect(200);
     for (const d of [id, sold, cancelled]) await backdate(d);
     await sweep(plus(13));
     expect(await alerts('RESERVATION_ENDING', id)).toContain('mona');

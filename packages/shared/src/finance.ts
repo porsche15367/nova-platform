@@ -173,6 +173,8 @@ export const FINANCE_ERRORS = [
   'PAYOUT_OVER',
   'TEAM_ACCOUNT',
   'OWN_PAYOUT',
+  'STAFF_PERSON',
+  'STAFF_CASH_OWN',
   'PAYROLL_STATE',
   'PAYROLL_PAID',
   'PAYROLL_PAYS',
@@ -503,6 +505,8 @@ export interface StaffCashItem {
   amount: number;
   /** Not settled yet. */
   left: number;
+  /** Whether the reader may settle it: never the person who holds it. */
+  canSettle: boolean;
   late: boolean;
   remind: { at: string; reason: string } | null;
 }
@@ -694,6 +698,8 @@ export function supplierKey(name: string): string {
 export interface PaymentDetail extends PaymentItem {
   /** Staff cash: when it should be settled. */
   settleBy: string | null;
+  /** Staff cash: the employee who takes it. */
+  staffEmployeeId: string | null;
   /** The turn of a regular payment it pays. */
   regular: { id: string; due: string } | null;
   supplier: { id: string; name: string } | null;
@@ -729,8 +735,8 @@ export interface PaymentInput {
   advanceId?: string | null;
   /** One turn of a regular payment: its date moves on once this is prepared. */
   regular?: { id: string; due: string } | null;
-  /** Cash handed to someone to spend for the company and settle by a date. The payee is that person. */
-  staff?: { amount: number; settleBy: string } | null;
+  /** Cash handed to someone to spend for the company and settle by a date. Where the company keeps employee files, it is one of them. */
+  staff?: { amount: number; settleBy: string; employeeId?: string | null } | null;
   /** Pays someone of the sales team these shares of commission. The payee and the lines then come from here. */
   team?: { id: string; shares: Array<{ id: string; amount: number }> } | null;
   lines: Array<{ accountId: string; amount: number; memo?: string | null }>;

@@ -150,24 +150,28 @@ export class DealsTable {
 
   async setStatus(d: DealItem, status: string) {
     if (status === d.financeStatus) return;
+    let reason: string | undefined;
     if (status === 'CANCELLED') {
-      const ok = await this.confirm.ask({
+      const why = await this.confirm.askReason({
         title: this.i.t('confirm.cancelDealTitle'),
         body: this.i.t(d.reservations.length ? 'confirm.cancelDealReserved' : 'confirm.cancelDealBody'),
         confirm: this.i.t('confirm.cancelDeal'),
         cancel: this.i.t('confirm.keepDeal'),
+        reasonLabel: this.i.t('confirm.cancelDealWhy'),
         danger: true,
       });
-      if (!ok) {
+      if (!why) {
         this.rev.update((n) => n + 1);
         return;
       }
+      reason = why;
     }
     try {
-      await api.deals.setStatus(d.id, status as FinanceStatus);
+      await api.deals.setStatus(d.id, status as FinanceStatus, reason);
       this.changed.emit();
     } catch (e) {
       this.err.set(errorMessage(e));
+      this.rev.update((n) => n + 1);
     }
   }
 }

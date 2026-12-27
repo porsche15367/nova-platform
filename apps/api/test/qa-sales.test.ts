@@ -445,9 +445,9 @@ describe('3. Salesman actions', () => {
     await ops.delete(`/api/inventory/properties/${unit}`).expect(409);
 
     // Finance cancels the done deal: back to reserved; cancels the reservation: available again.
-    await fin.put(`/api/deals/${done.body.dealId}/status`).send({ status: 'CANCELLED' }).expect(200);
+    await fin.put(`/api/deals/${done.body.dealId}/status`).send({ status: 'CANCELLED', reason: 'The client changed their mind' }).expect(200);
     expect(await status()).toBe('RESERVED');
-    await fin.put(`/api/deals/${res.body.dealId}/status`).send({ status: 'CANCELLED' }).expect(200);
+    await fin.put(`/api/deals/${res.body.dealId}/status`).send({ status: 'CANCELLED', reason: 'The client changed their mind' }).expect(200);
     expect(await status()).toBe('AVAILABLE');
   });
 

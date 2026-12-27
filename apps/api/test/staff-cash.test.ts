@@ -28,6 +28,7 @@ const today = cairo(new Date());
 const plus = (n: number) => new Date(Date.parse(today) + n * 86_400_000).toISOString().slice(0, 10);
 
 let accounts: AccountItem[] = [];
+const people: Record<string, string> = {};
 const id = (code: string) => accounts.find((a) => a.code === code)!.id;
 async function send(path: string, b: object, status = 201) {
   return (await (await as('finance')).post(`/api/finance/${path}`).send(b).expect(status)).body;
@@ -35,7 +36,7 @@ async function send(path: string, b: object, status = 201) {
 const read = async (path: string) => (await (await as('finance')).get(`/api/finance/${path}`).expect(200)).body;
 const one = async (p: string): Promise<StaffCashDetail> => read(`staff-cash/${p}`);
 const prepare = (extra: object = {}, status = 201) =>
-  send('payments', { payee: 'Karim', memo: 'Exhibition stand', moneyAccountId: id('1101'), alreadyPaid: false, lines: [], staff: { amount: 5_000_00, settleBy: plus(7) }, ...extra }, status);
+  send('payments', { payee: 'Karim', memo: 'Exhibition stand', moneyAccountId: id('1101'), alreadyPaid: false, lines: [], ...extra, staff: 'staff' in extra && !extra.staff ? null : { amount: 5_000_00, settleBy: plus(7), employeeId: people.Karim, ...(extra as { staff?: object }).staff } }, status);
 async function approve(p: string) {
   const { version } = await read(`payments/${p}`);
   await (await as('ceo')).post('/api/finance/payments/decide').send({ items: [{ id: p, version }], decision: 'APPROVED' }).expect(201);
@@ -69,6 +70,7 @@ beforeAll(async () => {
   password = ((await seedDemo(db, 'pay-password-123')) as { password: string }).password;
   await (await as('finance')).put('/api/finance/books').send({ startMonth: addMonths(today.slice(0, 7), -2) }).expect(200);
   accounts = await read('accounts');
+  for (const r of (await db.execute(sql`select id, name from employees`)).rows) people[(r.name as string).split(' ')[0]] = r.id as string;
   const ceo = (await db.execute(sql`select id from users where email = 'ceo@nova.test'`)).rows[0].id;
   await (await as('ceo')).put('/api/finance/approver').send({ userId: ceo }).expect(200);
   const e = await send('entries', { date: today, memo: 'Opening', opening: true, lines: [{ accountId: id('1101'), amount: 100_000_00 }, { accountId: id('1102'), amount: 100_000_00 }, { accountId: id('3101'), amount: -200_000_00 }] });
@@ -87,7 +89,7 @@ describe('staff cash', () => {
     await send(`payments/${p}/paid`, { date: today });
     const spent = await balance('5204');
     const [s]: StaffCashItem[] = await read('staff-cash');
-    expect(s).toMatchObject({ paymentId: p, name: 'Karim', amount: 5_000_00, left: 5_000_00, settleBy: plus(7), late: false });
+    expect(s).toMatchObject({ paymentId: p, name: 'Karim Adel', amount: 5_000_00, left: 5_000_00, settleBy: plus(7), late: false });
     expect(await balance('1206')).toBe(5_000_00);
     expect(await balance('1101')).toBe(95_000_00);
 

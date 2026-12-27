@@ -50,7 +50,9 @@ import { Books, today } from './books';
           }
           <a class="link self-end" [routerLink]="['/accounting/payments', s.paymentId]">{{ i.t('fin.staff.payment') }}</a>
         </dl>
-        @if (b.canWrite() && s.left) {
+        @if (s.left && b.canWrite() && !s.canSettle) {
+          <p class="m-0 border-t border-line px-5 py-4 text-ink-muted">{{ i.t('fin.err.STAFF_CASH_OWN') }}</p>
+        } @else if (s.left && s.canSettle) {
           @if (form() === 'settle') {
             <form class="flex flex-col gap-4 border-t border-line px-5 py-4" (submit)="$event.preventDefault(); settle(s)">
               <h3 class="m-0 text-base font-semibold">{{ i.t('fin.staff.settleTitle') }}</h3>
@@ -93,7 +95,9 @@ import { Books, today } from './books';
           } @else {
             <div class="flex flex-wrap gap-2 border-t border-line px-5 py-4">
               <button type="button" class="btn btn-primary" (click)="start('settle')">{{ i.t('fin.staff.settle') }}</button>
-              <button type="button" class="btn btn-secondary" (click)="start('later')">{{ i.t('fin.staff.later') }}</button>
+              @if (b.canWrite()) {
+                <button type="button" class="btn btn-secondary" (click)="start('later')">{{ i.t('fin.staff.later') }}</button>
+              }
             </div>
           }
         }

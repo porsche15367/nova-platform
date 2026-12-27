@@ -207,7 +207,7 @@ describe('turning off someone with open leads', () => {
     expect(new Set(holders)).toEqual(new Set([U('youssef'), U('mona')]));
   });
 
-  it('with no team left, the leads go up the line; with nobody at all, the login still goes off', async () => {
+  it('with no team left, the leads go up the line; with nobody at all, they go back to Operations and the GM and CEO are told', async () => {
     const gm = await as('gm');
     const id = await newLead();
     await (await as('ops')).post(`/api/leads/${id}/assign`).send({ toUserId: U('nadia') }).expect(201);
@@ -218,7 +218,14 @@ describe('turning off someone with open leads', () => {
     await gm.post(`/api/org/users/${U('tarek')}/active`).send({ active: false, handover: 'TEAM' }).expect(201);
     expect(await row(id)).toMatchObject({ holderUserId: U('nadia'), stage: 'SALES_MANAGER' });
     await gm.post(`/api/org/users/${U('nadia')}/active`).send({ active: false }).expect(201);
-    expect((await row(id)).holderUserId).toBe(U('nadia'));
+    expect(await row(id)).toMatchObject({ holderUserId: null, stage: 'OPERATIONS', status: 'NEW', teamId: null, salesManagerId: null });
+    expect((await row(id)).clockDeadline).not.toBeNull();
+    const told = await db.select().from(notifications).where(eq(notifications.type, 'LEADS_LEFT'));
+    expect(new Set(told.map((n) => n.userId))).toEqual(new Set([U('gm'), U('ceo'), U('ops')]));
+    expect(told[0].data).toMatchObject({ n: 1 });
+    // Operations hands it out again like any new lead.
+    await (await as('ops')).post(`/api/leads/${id}/assign`).send({ toUserId: U('omar') }).expect(201);
+    expect(await row(id)).toMatchObject({ holderUserId: U('omar'), stage: 'SALES_MANAGER' });
   });
 
   it('ending a place or changing role asks too; changing team does not', async () => {

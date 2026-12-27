@@ -54,7 +54,7 @@ const paymentSchema = z.object({
     })
     .nullish(),
   regular: z.object({ id: z.uuid(), due: day }).nullish(),
-  staff: z.object({ amount: positive, settleBy: day }).nullish(),
+  staff: z.object({ amount: positive, settleBy: day, employeeId: z.uuid().nullish() }).nullish(),
   team: z
     .object({ id: z.uuid(), shares: z.array(z.object({ id: z.uuid(), amount: positive })).min(1).max(100).refine((l) => new Set(l.map((s) => s.id)).size === l.length) })
     .nullish(),

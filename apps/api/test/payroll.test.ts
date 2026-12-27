@@ -270,6 +270,25 @@ describe('payroll', () => {
     expect(line(rowOf(await payroll(M1), 'rania'), 'SALARY')).toBe(Math.round((10_000_00 * 10) / length) + Math.round((20_000_00 * (length - 10)) / length));
   });
 
+  it('holds the commission of a cancelled deal until it is brought back', async () => {
+    const [{ id, lead_id: lead }] = (await db.execute(sql`select id, lead_id from deals where unit = 'P-1'`)).rows as Array<{ id: string; lead_id: string }>;
+    const status = async () => (await db.execute(sql`select status from leads where id = ${lead}`)).rows[0].status;
+    expect((await call<{ code: string }>('finance', 'put', `deals/${id}/status`, { status: 'CANCELLED' }, 400)).code).toBe('CANCEL_REASON');
+    await call('finance', 'put', `deals/${id}/status`, { status: 'CANCELLED', reason: 'The client backed out' });
+    expect(line(rowOf(await payroll(M1), 'youssef'), 'COMMISSION')).toBe(0);
+    expect((await pay('youssef')).commission).toMatchObject({ developer: 0, ceo: 0, next: 0, items: [] });
+    expect((await commission()).approved).toEqual([]);
+    expect(await status()).toBe('INTERESTED');
+    // The CEO hears too, as the team's share was already approved.
+    for (const who of ['youssef', 'mahmoud', 'omar', 'gm', 'ceo']) expect((await alerts(who, 'DEAL_CANCELLED'))[0]?.data, who).toMatchObject({ code: 'P-1', by: 'Laila Hamed', reason: 'The client backed out' });
+    expect(await alerts('finance', 'DEAL_CANCELLED')).toEqual([]);
+    await call('finance', 'put', `deals/${id}/status`, { status: 'IN_REVIEW' });
+    expect(line(rowOf(await payroll(M1), 'youssef'), 'COMMISSION')).toBe(5_000_00);
+    expect(await status()).toBe('DONE_DEAL');
+    const { rows } = await db.execute(sql`select type, data ->> 'reason' as reason from lead_events where lead_id = ${lead} and type in ('DEAL_CANCELLED', 'DEAL_RESTORED') order by id`);
+    expect(rows).toEqual([{ type: 'DEAL_CANCELLED', reason: 'The client backed out' }, { type: 'DEAL_RESTORED', reason: null }]);
+  });
+
   it('is changed by HR, but never by someone for themselves', async () => {
     const add = (who: string, employee: string, kind = 'BONUS', amount = 1_000_00) => ({ who, b: { employeeId: ids[employee], kind, amount, reason: 'Eid bonus' } });
     const own = add('hr', 'hr');
@@ -335,6 +354,20 @@ describe('payroll', () => {
     p = await call<Payroll>('hr', 'post', `hr/payroll/${M1}/take-back`, { reason: 'One more bonus' });
     expect(p).toMatchObject({ status: 'DRAFT', payments: [], entry: null });
     expect(await balance('2103')).toBe(0);
+    expect((await alerts('ceo', 'PAYROLL_TAKEN_BACK'))[0].data).toMatchObject({ month: M1, reason: 'One more bonus' });
+    p = await call<Payroll>('hr', 'post', `hr/payroll/${M1}/send`, { net: p.totals.net });
+
+    // The GM stands in for the CEO, and still can't approve a payroll that pays the GM.
+    await call('ceo', 'post', 'finance/approver/handover', { toUserId: U('gm'), from: businessDay(), until: businessDay() });
+    expect((await payroll(M1, 'gm')).canDecide).toBe(false);
+    expect(await code('gm', 'post', `hr/payroll/${M1}/decide`, { approve: true, net: p.totals.net })).toBe('PAY_OWN');
+    await call('ceo', 'delete', 'finance/approver/handover');
+    // A deal cancelled after the payroll was sent: it goes back to HR, who sends it without that commission or once the deal is back.
+    const [{ id: sold }] = (await db.execute(sql`select id from deals where unit = 'P-1'`)).rows as Array<{ id: string }>;
+    await call('finance', 'put', `deals/${sold}/status`, { status: 'CANCELLED', reason: 'The client backed out' });
+    expect(await code('ceo', 'post', `hr/payroll/${M1}/decide`, { approve: true, net: p.totals.net })).toBe('PAY_CANCELLED');
+    await call('ceo', 'post', `hr/payroll/${M1}/decide`, { approve: false, net: p.totals.net, note: 'A deal was cancelled' });
+    await call('finance', 'put', `deals/${sold}/status`, { status: 'SENT_TO_FINANCE' });
     p = await call<Payroll>('hr', 'post', `hr/payroll/${M1}/send`, { net: p.totals.net });
     p = await call<Payroll>('ceo', 'post', `hr/payroll/${M1}/decide`, { approve: true, net: p.totals.net });
 

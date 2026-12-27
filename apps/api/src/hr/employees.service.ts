@@ -490,7 +490,8 @@ export class EmployeesService {
 
   async addPaper(a: CompanyActor, id: string, file: { buffer: Buffer; originalname: string; mimetype: string; size: number }, b: { kind: EmployeePaper; expiresOn?: string | null }) {
     if (b.expiresOn && !PAPERS_THAT_EXPIRE.includes(b.kind)) throw new BadRequestException('This paper has no expiry date');
-    await this.find(this.db, a.companyId, id);
+    const e = await this.find(this.db, a.companyId, id);
+    if (e.userId === a.userId && !hasRole(a, 'CEO')) hrRefuse('OWN_FILE');
     const key = `${a.companyId}/employees/${id}/${randomUUID()}`;
     await this.storage.put(key, file.buffer, file.mimetype);
     return this.db.transaction(async (tx) => {
@@ -516,7 +517,8 @@ export class EmployeesService {
 
   async removePaper(a: CompanyActor, id: string, paperId: string) {
     await this.db.transaction(async (tx) => {
-      await this.lock(tx, a.companyId, id);
+      const e = await this.lock(tx, a.companyId, id);
+      if (e.userId === a.userId && !hasRole(a, 'CEO')) hrRefuse('OWN_FILE');
       const [d] = await tx
         .update(employeeDocuments)
         .set({ removedAt: new Date() })

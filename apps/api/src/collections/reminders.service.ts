@@ -52,7 +52,7 @@ export class CollectionReminders {
       if (mine) list.push(r);
     }
     if (!list.length) return;
-    const to = (await this.org.membersByRole(companyId, ['FINANCE'])).map((m) => m.userId);
+    const to = await this.org.desk(companyId, 'FINANCE');
     if (list.length > ONE_BY_ONE) {
       await this.notify.send(to, { companyId, type: 'COLLECT_MANY', title: `${list.length} client payments to follow up`, body: 'Ask the developers whether they were paid.', data: { n: list.length } });
       return;
@@ -69,12 +69,13 @@ export class CollectionReminders {
     }
   }
 
-  /** A week after the due date, the salesman hears once that their client is late. No commission is mentioned. */
+  /** A week after the due date, whoever has the client hears once that they are late: the salesman, or someone above them if they left. No commission is mentioned. */
   private async tellSalesmen(now: Date) {
     const limit = addDays(businessDay(now), -LATE_AFTER_DAYS);
     const { rows } = await this.db.execute(sql`with d as (${openDeals()} and d.finance_status in ('SENT_TO_FINANCE', 'IN_REVIEW')
         and exists (select 1 from companies co where co.id = d.company_id and 'finance' = any (co.modules)))
-      select d.*, cl.name as client_name from d join clients cl on cl.id = d.client_id
+      select d.*, cl.name as client_name, case when l.stage = 'SALESMAN' then l.holder_user_id end as holder_id, l.team_leader_id, l.sales_manager_id
+        from d join clients cl on cl.id = d.client_id join leads l on l.id = d.lead_id
       where d.open and d.plan_status = 'CHECKED' and d.due_date::date <= ${limit}::date and d.late_told_due is distinct from d.due_date::date limit 500`);
     for (const r of rows) {
       const lateToldDue = r['due_date'] as string;
@@ -85,7 +86,10 @@ export class CollectionReminders {
         .onConflictDoUpdate({ target: dealCollections.dealId, set: { lateToldDue }, setWhere: sql`${dealCollections.lateToldDue} is distinct from ${lateToldDue}::date` })
         .returning({ id: dealCollections.dealId });
       if (!mine) continue;
-      await this.notify.send([r['salesman_id'] as string], {
+      const line = [r['holder_id'], r['salesman_id'], r['team_leader_id'], r['sales_manager_id']].filter((x): x is string => !!x);
+      const here = await this.org.working(companyId, line);
+      const who = line.find((id) => here.has(id));
+      await this.notify.send(who ? [who] : await this.org.desk(companyId, 'GM'), {
         companyId,
         type: 'CLIENT_LATE',
         title: `${r['client_name']} is late paying the developer`,
