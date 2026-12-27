@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { LeadsController } from './leads/leads.controller';
 import { LeadsService } from './leads/leads.service';
+import { LeadActionsService } from './leads/lead-actions.service';
+import { LeadQueriesService } from './leads/lead-queries.service';
 import { AccessService } from './leads/access.service';
 import { AssignmentService } from './leads/assignment.service';
 import { EscalationService } from './leads/escalation.service';
@@ -23,6 +25,8 @@ import { UnitImportService } from './inventory/unit-import.service';
 
 const providers = [
   LeadsService,
+  LeadActionsService,
+  LeadQueriesService,
   AccessService,
   AssignmentService,
   EscalationService,

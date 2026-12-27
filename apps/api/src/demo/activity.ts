@@ -7,6 +7,7 @@ import type { Db } from '../database/db';
 import { attachments, campaigns, companies, companySettings, deals as dealsTable, leadActions, leads, memberships, users } from '../database/schema';
 import type { CompanyActor } from '../auth/decorators';
 import { LeadsService } from '../leads/leads.service';
+import { LeadActionsService } from '../leads/lead-actions.service';
 import { EscalationService } from '../leads/escalation.service';
 import { ClockService } from '../clock/clock.service';
 import { DealsService } from '../deals/deals.service';
@@ -104,6 +105,7 @@ class Sim {
   private rand = mulberry32(20261219);
   private readonly db: Db;
   private readonly leads: LeadsService;
+  private readonly actions: LeadActionsService;
   private readonly esc: EscalationService;
   private readonly clock: ClockService;
   private readonly deals: DealsService;
@@ -119,6 +121,7 @@ class Sim {
   constructor(app: INestApplicationContext) {
     this.db = app.get<Db>(DB);
     this.leads = app.get(LeadsService);
+    this.actions = app.get(LeadActionsService);
     this.esc = app.get(EscalationService);
     this.clock = app.get(ClockService);
     this.deals = app.get(DealsService);
@@ -401,7 +404,7 @@ class Sim {
       this.stats.deals++;
       if (action === 'RESERVATION' && this.rand() < 0.5) next = (48 + this.rand() * 96) * 60;
     }
-    await this.leads.recordAction(this.as(email), leadId, input);
+    await this.actions.recordAction(this.as(email), leadId, input);
     this.stats.actions++;
     if (next !== null) this.followUp(leadId, next);
   }

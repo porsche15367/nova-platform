@@ -6,6 +6,8 @@ import { pageQuery } from '../common/page';
 import { planDay } from '../deals/plan.schema';
 import { CurrentActor, Roles, type CompanyActor } from '../auth/decorators';
 import { LeadsService } from './leads.service';
+import { LeadActionsService } from './lead-actions.service';
+import { LeadQueriesService } from './lead-queries.service';
 
 /** Who referred a client: one of the company's clients by phone, an employee, or somebody else by name. */
 const referrerSchema = z.discriminatedUnion('kind', [
@@ -98,11 +100,15 @@ function rowError(e: z.ZodError) {
 
 @Controller('leads')
 export class LeadsController {
-  constructor(private readonly leads: LeadsService) {}
+  constructor(
+    private readonly leads: LeadsService,
+    private readonly actions: LeadActionsService,
+    private readonly queries: LeadQueriesService,
+  ) {}
 
   @Get()
   list(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(listSchema)) q: z.infer<typeof listSchema>) {
-    return this.leads.list(a, q);
+    return this.queries.list(a, q);
   }
 
   /** Older history for a lead, newest pages first (the lead itself carries the newest page). */
@@ -112,36 +118,36 @@ export class LeadsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Query(new ZodPipe(z.object(pageQuery))) q: { limit?: number; cursor?: string },
   ) {
-    return this.leads.historyPage(a, id, q);
+    return this.queries.historyPage(a, id, q);
   }
 
   @Get('waiting-count')
   waitingCount(@CurrentActor() a: CompanyActor) {
-    return this.leads.waitingCount(a);
+    return this.queries.waitingCount(a);
   }
 
   /** Booked meetings in the caller's reach: today's, coming up, and still waiting for a result. */
   @Get('meeting-counts')
   meetingCounts(@CurrentActor() a: CompanyActor) {
-    return this.leads.meetingCounts(a);
+    return this.queries.meetingCounts(a);
   }
 
   /** Callbacks and meetings of one day, today when no day is given. */
   @Get('agenda')
   agenda(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(z.object({ day: planDay.optional() }))) q: { day?: string }) {
-    return this.leads.agenda(a, q.day);
+    return this.queries.agenda(a, q.day);
   }
 
   /** Employees who may have referred a client, by name. */
   @Roles(...REFERRAL_EDITORS)
   @Get('referrers')
   referrers(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(z.object({ q: z.string().max(60).optional() }))) q: { q?: string }) {
-    return this.leads.referrers(a, q.q ?? '');
+    return this.queries.referrers(a, q.q ?? '');
   }
 
   @Get('counts')
   counts(@CurrentActor() a: CompanyActor, @Query(new ZodPipe(myFiltersSchema)) f: z.infer<typeof myFiltersSchema>) {
-    return this.leads.myCounts(a, f);
+    return this.queries.myCounts(a, f);
   }
 
   @Get('check-phone')
@@ -170,7 +176,7 @@ export class LeadsController {
 
   @Get(':id')
   detail(@CurrentActor() a: CompanyActor, @Param('id', ParseUUIDPipe) id: string) {
-    return this.leads.detail(a, id);
+    return this.queries.detail(a, id);
   }
 
   @Get(':id/targets')
@@ -224,6 +230,6 @@ export class LeadsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodPipe(actionSchema)) b: z.infer<typeof actionSchema>,
   ) {
-    return this.leads.recordAction(a, id, b);
+    return this.actions.recordAction(a, id, b);
   }
 }
